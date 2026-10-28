@@ -1,0 +1,12 @@
+# livros protegidos por direitos autorais: cada integrante mantém sua cópia local
+livros/
+
+# discos simulados gerados pela bancada (resultados em CSV ficam em results/)
+data/
+
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.ruff_cache/
+.hypothesis/

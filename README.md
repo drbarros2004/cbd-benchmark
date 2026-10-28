@@ -1,0 +1,55 @@
+# cbd-benchmark
+
+Bancada de teste para avaliação de desempenho de operações relacionais. A métrica principal é o **número de blocos transferidos entre memória secundária e buffer pool** sob diferentes configurações do gerente de armazenamento.
+
+- [PROPOSTA.md](PROPOSTA.md): enunciado do trabalho
+- [ROADMAP.md](ROADMAP.md): entregáveis, escopo por prioridade e fases
+- [AGENTS.md](AGENTS.md): arquitetura, invariantes e convenções (lido pelos agentes de IA)
+
+## Setup
+
+1. Clone o repositório.
+2. Copie os livros para `livros/`, que está no `.gitignore` e não é versionado:
+   - `livros/elmasri-navathe-fundamentals.pdf`
+   - `livros/silberschatz-db-system-concepts-7ed.pdf`
+3. Ambiente Python: *a definir* (versão, gerenciador, dependências).
+
+## Convenções
+
+- Código em inglês; comentários, commits e documentação em português.
+- Conventional Commits, com trailer `Origem: ai-raw` na saída bruta da IA, sem nenhuma edição, e `Origem: review` em cada correção, um commit por defeito.
+- Prompts usados ficam em `ia-log/`.
+
+## Skills de IA recomendadas
+
+Apenas sugestões, disponíveis no Claude Code e no Codex: ninguém precisa usá-las, e a ordem da tabela não é um fluxo de trabalho.
+
+| Skill | Quando usar |
+|---|---|
+| `ponytail` | sempre: força a menor solução que funciona e segura o volume de código |
+| `mattpocock-skills:grilling` | antes de começar um componente: a IA entrevista você até cada decisão ficar fechada |
+| `mattpocock-skills:domain-modeling` | registrar termos em `CONTEXT.md` e decisões em ADRs (alimentam as decisões de projeto do relatório técnico) |
+| `mattpocock-skills:codebase-design` | desenhar a interface entre camadas |
+| `mattpocock-skills:tdd` | testes contra o SQLite e contra as fórmulas de custo |
+| `mattpocock-skills:diagnosing-bugs` | contagem divergente da fórmula, invariante quebrado |
+| `mattpocock-skills:code-review` | revisar uma branch contra os padrões e a PROPOSTA antes do PR |
+
+O code review que conta para a nota é o **do grupo**. A IA pode ajudar a encontrar defeitos, mas quem escreve o commit de review precisa saber explicar cada um.
+
+## Referências
+
+Além dos dois livros:
+
+- **CMU 15-445/645 – Intro to Database Systems** (Fall 2025): [site do curso](https://15445.courses.cs.cmu.edu/fall2025/schedule.html) com slides e notas, e [aulas no YouTube](https://www.youtube.com/playlist?list=PLSE8ODhjZXjYMAgsGH-GtY5rJYZ6zjsd5). As aulas que cobrem este trabalho:
+
+  | Aula | Tema | Camada |
+  |---|---|---|
+  | 03, 05 | Database Storage I e II (páginas, slotted page, layout de registros) | arquivos, armazenamento |
+  | 04 | Memory Management (buffer pool, políticas de substituição) | buffer |
+  | 07 | Hash Tables (estático, extensível, linear) | armazenamento |
+  | 08, 09 | Indexes & Filters (B+ tree) | armazenamento |
+  | 11 | Sorting & Aggregations (ordenação externa, agregação) | monitor |
+  | 12 | Join Algorithms | monitor |
+  | 13 | Query Execution I (modelo de iterador) | monitor |
+
+- **BusTub** ([cmu-db/bustub](https://github.com/cmu-db/bustub)): o SGBD didático em C++ dos projetos do curso. O Project #1 (Buffer Pool Manager) é o mais próximo da camada 4 desta bancada.

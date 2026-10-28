@@ -1,0 +1,78 @@
+# AGENTS.md
+
+Bancada de teste que mede **blocos transferidos entre disco simulado e buffer pool** para comparar configurações físicas de um SGBD. Enunciado e terminologia: [PROPOSTA.md](PROPOSTA.md). Escopo e fases: [ROADMAP.md](ROADMAP.md).
+
+## Idioma e documentação
+
+- Identificadores de código (módulos, classes, funções, variáveis) em **inglês**.
+- Comentários, docstrings, mensagens de commit, issues e documentação em **português**.
+- A documentação descreve o projeto e as decisões do grupo. Ela também é lida por quem avalia o trabalho, então não comenta a avaliação.
+- Use poucas referências cruzadas entre docs: parafraseie o trecho curto em vez de apontar "seção N" ou âncoras, e, quando precisar de um link, aponte para o arquivo.
+- As instruções para agentes de IA ficam somente neste arquivo.
+
+## Arquitetura em camadas
+
+Cada camada usa apenas a interface da camada imediatamente abaixo:
+
+| Camada | Pasta | Papel |
+|---|---|---|
+| 1. Bancada | `bench/` | gera a base, monta configurações, roda operações, grava CSV em `results/` |
+| 2. Mini Monitor | `cbd/monitor/` | uma primitiva por algoritmo (`join_block_nested_loop`, `semijoin_hash`…), iterador open/next/close |
+| 3. Armazenamento | `cbd/storage/` | formato de registro, organizações primárias, índices, catálogo |
+| 4. Arquivos + Buffer | `cbd/files/`, `cbd/buffer/` | disco simulado em blocos; pool de páginas e contadores |
+
+**Regra central:** todo acesso a bloco passa pelo `BufferPool` (`with pool.page(...)`). Apenas `cbd/files/` abre arquivos de dados, e só o `BufferPool` chama o `FileManager`. É isso que torna as contagens comparáveis entre configurações.
+
+## Invariantes
+
+Os pontos de atenção para code review do enunciado, escritos como regras. Toda mudança de código preserva estes itens, e eles também são o checklist da revisão:
+
+- Toda leitura ou gravação de bloco é contada pelo Buffer Pool.
+- Todo pin tem unpin, garantido pelo `with`; quem altera a página abre com `write=True`.
+- A busca binária opera sobre **blocos** (lê o bloco do meio), não sobre registros.
+- A B+ tree mantém a ocupação mínima, encadeia as folhas e propaga divisões até a raiz.
+- Busca e remoção em hash percorrem a cadeia de overflow inteira.
+- Bitmap NOT é feito com AND do bitmap de existência.
+- Ordenação externa e junções mantêm em memória no máximo `work_frames` blocos de registros; *runs* e partições vão para disco pelo pool.
+- Todo deslocamento e tamanho de campo é checado contra o tamanho do bloco.
+## Minimalismo
+
+Escreva código **enxuto**, no espírito da skill *ponytail*: biblioteca padrão antes de código próprio, reuso de funções que já existem no repositório, sem camadas ou opções "para depois" e com docstrings de uma linha. Enxuto significa menos verboso, não gambiarra: o código continua correto nos casos de borda, checa limites e cumpre os invariantes acima.
+
+Interfaces (`Protocol`) só existem onde o experimento varia a implementação (política de substituição, organização, índice). Uma única implementação é uma classe concreta.
+
+## Fluxo de IA e commits
+
+Mensagens seguem [Conventional Commits](https://www.conventionalcommits.org/pt-br/v1.0.0/) (`feat`, `fix`, `test`, `docs`, `chore`, `refactor`), com escopo pela camada ou componente: `feat(buffer): política Clock`.
+
+O trabalho é avaliado principalmente pelo code review do grupo sobre o código gerado pela IA. O relatório de IA e o POST_MORTEM precisam mostrar o código **bruto** da IA e cada correção feita sobre ele. Essa rastreabilidade depende dos trailers no rodapé dos commits: são eles que ligam cada revisão ao código que ela corrigiu. Um commit sem a marca certa é uma revisão que se perde da evidência.
+
+Exemplos:
+
+```
+feat(buffer): política Clock
+
+Origem: ai-raw
+Prompt: ia-log/2026-10-29-buffer-clock.md
+```
+
+```
+fix(buffer): unpin ausente no scan de heap
+
+O scan saía do laço sem unpin quando o registro não passava no
+filtro. Encontrado pelo teste de pins pendentes. Viola: todo pin
+tem unpin.
+
+Origem: review
+Corrige: a1b2c3d
+```
+
+- `Origem: ai-raw` marca a saída da IA exatamente como veio, mesmo que não rode. O prompt correspondente vai para `ia-log/`, e o trailer `Prompt:` aponta para ele.
+- `Origem: review` marca a correção de **um** defeito do código da IA. O corpo diz qual era o defeito, como foi encontrado (teste, revisão, fórmula) e qual invariante ele violava. `Corrige:` traz o hash do commit `ai-raw` corrigido.
+- Commits sem `Origem:` são trabalho do grupo que não corrige código da IA (docs, testes, configuração).
+
+Os trailers podem ser adicionados com `git commit --trailer "Origem: review" --trailer "Corrige: a1b2c3d"`. Para consultar: `git log --grep '^Origem: review'`.
+
+## Fontes
+
+Fórmulas de custo e algoritmos de referência: `livros/` (local, fora do git), com Elmasri & Navathe, *Fundamentals of Database Systems*, e Silberschatz, Korth & Sudarshan, *Database System Concepts* 7ª ed. Ao usar uma fórmula, cite livro, capítulo e página no comentário ou no doc.
