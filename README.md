@@ -4,6 +4,8 @@ Bancada de teste para avaliação de desempenho de operações relacionais. A m�
 
 - [PROPOSTA.md](PROPOSTA.md): enunciado do trabalho
 - [ROADMAP.md](ROADMAP.md): entregáveis, escopo por prioridade e fases
+- [CONTEXT.md](CONTEXT.md): vocabulário do projeto
+- `docs/adr/`: decisões de projeto e suas justificativas
 - [AGENTS.md](AGENTS.md): arquitetura, invariantes e convenções (lido pelos agentes de IA)
 
 ## Setup
@@ -12,7 +14,8 @@ Bancada de teste para avaliação de desempenho de operações relacionais. A m�
 2. Copie os livros para `livros/`, que está no `.gitignore` e não é versionado:
    - `livros/elmasri-navathe-fundamentals.pdf`
    - `livros/silberschatz-db-system-concepts-7ed.pdf`
-3. Ambiente Python: *a definir* (versão, gerenciador, dependências).
+3. Ambiente: Python 3.12+ e [uv](https://docs.astral.sh/uv/). Ferramentas: `ruff` (lint e formatação, obrigatório), `pytest`.
+4. Relatórios em LaTeX. Typst é a alternativa, caso o grupo queira testar uma ferramenta nova e o setup seja simples.
 
 ## Convenções
 

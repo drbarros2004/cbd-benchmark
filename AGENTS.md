@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Bancada de teste que mede **blocos transferidos entre disco simulado e buffer pool** para comparar configurações físicas de um SGBD. Enunciado e terminologia: [PROPOSTA.md](PROPOSTA.md). Escopo e fases: [ROADMAP.md](ROADMAP.md).
+Bancada de teste que mede **blocos transferidos entre disco simulado e buffer pool** para comparar configurações físicas de um SGBD. Enunciado: [PROPOSTA.md](PROPOSTA.md). Vocabulário do projeto (use estes termos em código, docs e commits): [CONTEXT.md](CONTEXT.md). Decisões de projeto: `docs/adr/`. Escopo e fases: [ROADMAP.md](ROADMAP.md).
 
 ## Idioma e documentação
 
@@ -21,7 +21,9 @@ Cada camada usa apenas a interface da camada imediatamente abaixo:
 | 3. Armazenamento | `cbd/storage/` | formato de registro, organizações primárias, índices, catálogo |
 | 4. Arquivos + Buffer | `cbd/files/`, `cbd/buffer/` | disco simulado em blocos; pool de páginas e contadores |
 
-**Regra central:** todo acesso a bloco passa pelo `BufferPool` (`with pool.page(...)`). Apenas `cbd/files/` abre arquivos de dados, e só o `BufferPool` chama o `FileManager`. É isso que torna as contagens comparáveis entre configurações.
+Demais pastas: `tests/` (espelha `cbd/` e `bench/`), `results/` (CSVs versionados), `ia-log/`, `relatorios/` (fontes LaTeX), `docs/adr/` e `docs/notas/`.
+
+**Regra central:** todo acesso a bloco passa pelo `BufferPool`. Apenas `cbd/files/` abre arquivos de dados, e só o `BufferPool` chama o `FileManager`. O catálogo também é um arquivo do disco simulado, lido pelo pool. É isso que torna as contagens comparáveis entre configurações.
 
 ## Invariantes
 
@@ -33,13 +35,27 @@ Os pontos de atenção para code review do enunciado, escritos como regras. Toda
 - A B+ tree mantém a ocupação mínima, encadeia as folhas e propaga divisões até a raiz.
 - Busca e remoção em hash percorrem a cadeia de overflow inteira.
 - Bitmap NOT é feito com AND do bitmap de existência.
-- Ordenação externa e junções mantêm em memória no máximo `work_frames` blocos de registros; *runs* e partições vão para disco pelo pool.
+- Ordenação externa e junções mantêm em memória no máximo os *M* frames da área de trabalho; *runs* e partições vão para disco pelo pool.
 - Todo deslocamento e tamanho de campo é checado contra o tamanho do bloco.
 ## Minimalismo
 
 Escreva código **enxuto**, no espírito da skill *ponytail*: biblioteca padrão antes de código próprio, reuso de funções que já existem no repositório, sem camadas ou opções "para depois" e com docstrings de uma linha. Enxuto significa menos verboso, não gambiarra: o código continua correto nos casos de borda, checa limites e cumpre os invariantes acima.
 
 Interfaces (`Protocol`) só existem onde o experimento varia a implementação (política de substituição, organização, índice). Uma única implementação é uma classe concreta.
+
+O gargalo do trabalho é o **entendimento**: todo integrante precisa conseguir ler e explicar o código. Entre duas formas corretas, escolha a mais legível, com bom senso: legível é Python idiomático e direto, não código verboso nem explicado em excesso.
+
+## Verificação
+
+- `ruff check` e `ruff format --check` passam sem erros em todo commit. O lint é obrigatório.
+- Os resultados das primitivas são conferidos contra o SQLite com os mesmos dados.
+- Testes são poucos e certeiros: cada um protege um comportamento ou invariante que poderia quebrar. Uma propriedade com Hypothesis substitui dezenas de casos escritos à mão. A suíte é um entregável do relatório de IA, e o que conta é a qualidade, não a quantidade.
+
+## Pull requests
+
+- Idealmente, um PR por issue. Issues muito atômicas podem ir juntas no mesmo PR.
+- Idealmente, cada PR tem uma aprovação de outro integrante, de preferência de quem consome a interface alterada.
+- Merge por merge commit ou rebase-merge. **Squash merge apaga os commits `Origem: ai-raw` e `Origem: review`** e com eles a rastreabilidade das revisões, por isso ele fica desativado.
 
 ## Fluxo de IA e commits
 
@@ -67,7 +83,7 @@ Origem: review
 Corrige: a1b2c3d
 ```
 
-- `Origem: ai-raw` marca a saída da IA exatamente como veio, mesmo que não rode. O prompt correspondente vai para `ia-log/`, e o trailer `Prompt:` aponta para ele.
+- `Origem: ai-raw` marca a saída da IA exatamente como veio, mesmo que não rode. O prompt vai para `ia-log/AAAA-MM-DD-<componente>.md`, com ferramenta, modelo e o prompt literal, e o trailer `Prompt:` aponta para esse arquivo.
 - `Origem: review` marca a correção de **um** defeito do código da IA. O corpo diz qual era o defeito, como foi encontrado (teste, revisão, fórmula) e qual invariante ele violava. `Corrige:` traz o hash do commit `ai-raw` corrigido.
 - Commits sem `Origem:` são trabalho do grupo que não corrige código da IA (docs, testes, configuração).
 
