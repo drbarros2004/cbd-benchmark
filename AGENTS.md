@@ -17,13 +17,13 @@ Cada camada usa apenas a interface da camada imediatamente abaixo:
 | Camada | Pasta | Papel |
 |---|---|---|
 | 1. Bancada | `bench/` | gera a base, monta configurações, roda operações, grava CSV em `results/` |
-| 2. Mini Monitor | `cbd/monitor/` | uma primitiva por algoritmo (`join_block_nested_loop`, `semijoin_hash`…), iterador open/next/close |
-| 3. Armazenamento | `cbd/storage/` | formato de registro, organizações primárias, índices, catálogo |
-| 4. Arquivos + Buffer | `cbd/files/`, `cbd/buffer/` | disco simulado em blocos; pool de páginas e contadores |
+| 2. Mini Monitor | `minidb/monitor/` | uma primitiva por algoritmo (`join_block_nested_loop`, `semijoin_hash`…), iterador open/next/close |
+| 3. Armazenamento | `minidb/storage/` | formato de registro, organizações primárias, índices, catálogo |
+| 4. Arquivos + Buffer | `minidb/files/`, `minidb/buffer/` | disco simulado em blocos; pool de páginas e contadores |
 
-Demais pastas: `tests/` (espelha `cbd/` e `bench/`), `results/` (CSVs versionados), `ia-log/`, `relatorios/` (fontes LaTeX), `docs/adr/` e `docs/notas/`.
+Demais pastas: `tests/` (espelha `minidb/` e `bench/`), `results/` (CSVs versionados), `ia-log/`, `relatorios/` (fontes LaTeX), `docs/adr/` e `docs/notas/`.
 
-**Regra central:** todo acesso a bloco passa pelo `BufferPool`. Apenas `cbd/files/` abre arquivos de dados, e só o `BufferPool` chama o `FileManager`. O catálogo também é um arquivo do disco simulado, lido pelo pool. É isso que torna as contagens comparáveis entre configurações.
+**Regra central:** todo acesso a bloco passa pelo `BufferPool`. Apenas `minidb/files/` abre arquivos de dados, e só o `BufferPool` chama o `FileManager`. O catálogo também é um arquivo do disco simulado, lido pelo pool. É isso que torna as contagens comparáveis entre configurações.
 
 ## Invariantes
 

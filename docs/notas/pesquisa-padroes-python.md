@@ -30,7 +30,7 @@ with pool.page(bid, write=True) as data:
 ```
 
 - Quem altera a página declara `write=True` na entrada, e o dirty é ligado na saída. Ninguém precisa lembrar de chamar `mark_dirty`.
-- `_pin` e `_unpin` são privados: fora de `cbd/buffer/`, o único acesso a páginas é o `with`.
+- `_pin` e `_unpin` são privados: fora de `minidb/buffer/`, o único acesso a páginas é o `with`.
 
 ## 2. Página como `bytearray` + `struct`
 
@@ -46,7 +46,7 @@ with pool.page(bid, write=True) as data:
 **Fecha:** leitura de blocos fora do Buffer Pool (contagem subestimada).
 
 - Duas responsabilidades separadas: o *file manager* lê e grava blocos identificados por `BlockId = (file_id, block_no)`, e o *buffer pool* decide o que fica em memória.
-- `open()`, `os.read` e `seek` aparecem **apenas** em `cbd/files/`. O `FileManager` é instanciado dentro do `BufferPool` e não é exposto às camadas de cima.
+- `open()`, `os.read` e `seek` aparecem **apenas** em `minidb/files/`. O `FileManager` é instanciado dentro do `BufferPool` e não é exposto às camadas de cima.
 - **Teste de invariante** (vale para todas as operações): sem prefetch, `file_manager.reads == pool.misses`. Uma leitura física sem a falta correspondente é um acesso por fora do pool.
 
 ## 4. Interfaces só onde há mais de uma implementação
