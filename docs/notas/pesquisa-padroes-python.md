@@ -97,7 +97,7 @@ def scan(pool, heap):
 ## 8. Testes
 
 - **pytest** para testes unitários e de invariante.
-- **Oráculo:** `sqlite3`, da biblioteca padrão, carregado com os mesmos dados. A comparação é entre multiconjuntos (`collections.Counter`) dos resultados, porque a ordem não importa (exceto em `FindOrdered` e na ordenação).
+- **Implementação de referência:** `sqlite3`, da biblioteca padrão, carregado com os mesmos dados. A comparação é entre multiconjuntos (`collections.Counter`) dos resultados, porque a ordem não importa (exceto em `FindOrdered` e na ordenação).
 - **Estresse e propriedades:** [Hypothesis](https://hypothesis.readthedocs.io/) gera sequências aleatórias de insert/delete e verifica invariantes depois de cada passo: ocupação mínima e folhas encadeadas na B+ tree, cadeia de overflow no hash, pool sem pins pendentes ao final. Isso produz os "testes de estresse" do relatório de IA quase de graça.
 - Teste de fórmula: para cada operação, `medido` comparado com `estimado` dentro de uma tolerância declarada. Quando a diferença ultrapassa a tolerância, o teste falha e a explicação vira texto do relatório.
 

@@ -81,6 +81,10 @@ _Evitar_: teste, rodada
 Execução de uma operação sobre uma configuração, que produz um conjunto de indicadores.
 _Evitar_: teste, run
 
+**Implementação de referência**:
+SQLite carregado com os mesmos dados da bancada, usado para conferir se o resultado de cada primitiva está correto. Não participa das contagens.
+_Evitar_: oráculo, gabarito
+
 **Repetição**:
 Nova execução de uma mesma medição sobre dados gerados com outra seed. Com a seed fixa, a contagem de blocos é determinística.
 _Evitar_: rodada

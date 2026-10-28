@@ -48,7 +48,7 @@ O gargalo do trabalho é o **entendimento**: todo integrante precisa conseguir l
 ## Verificação
 
 - `ruff check` e `ruff format --check` passam sem erros em todo commit. O lint é obrigatório.
-- Os resultados das primitivas são conferidos contra o SQLite com os mesmos dados.
+- Os resultados das primitivas são conferidos contra a implementação de referência (SQLite com os mesmos dados).
 - Testes são poucos e certeiros: cada um protege um comportamento ou invariante que poderia quebrar. Uma propriedade com Hypothesis substitui dezenas de casos escritos à mão. A suíte é um entregável do relatório de IA, e o que conta é a qualidade, não a quantidade.
 
 ## Pull requests
