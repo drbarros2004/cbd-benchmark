@@ -15,11 +15,17 @@ class BlockId:
 
 @dataclass
 class IOStats:
-    """Contadores de acessos físicos; sequenciais = reads + writes - seeks."""
+    """Contadores de acessos físicos; leituras sequenciais = reads - read_seeks, idem gravações."""
 
     reads: int = 0
     writes: int = 0
-    seeks: int = 0
+    read_seeks: int = 0
+    write_seeks: int = 0
+
+    @property
+    def seeks(self) -> int:
+        """Total de seeks, o S de b * tT + S * tS (Silberschatz, seção 15.2, p. 692)."""
+        return self.read_seeks + self.write_seeks
 
 
 class FileManager:
@@ -89,4 +95,5 @@ class FileManager:
         for stats in (self.total, self.per_file[block.file_id]):
             stats.reads += not write
             stats.writes += write
-            stats.seeks += seek
+            stats.read_seeks += seek and not write
+            stats.write_seeks += seek and write

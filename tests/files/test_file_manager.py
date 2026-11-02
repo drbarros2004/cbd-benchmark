@@ -17,13 +17,13 @@ def test_scan_is_one_seek_and_seek_counts_across_files(fm):
     buf = memoryview(bytearray(BS))
     for n in range(5):
         fm.write(BlockId(a, n), buf)
-    assert (fm.total.writes, fm.total.seeks) == (5, 1)
+    assert (fm.total.writes, fm.total.write_seeks) == (5, 1)
     # alternar entre arquivos quebra a sequência mesmo com blocos consecutivos
     fm.read(BlockId(a, 0), buf)
     fm.read(BlockId(b, 0), buf)
     fm.read(BlockId(a, 1), buf)
     assert fm.per_file[a].seeks == 3
-    assert (fm.total.reads, fm.total.seeks) == (3, 4)
+    assert (fm.total.reads, fm.total.read_seeks, fm.total.seeks) == (3, 3, 4)
 
 
 def test_roundtrip_and_unwritten_block_reads_as_zeros(fm):
