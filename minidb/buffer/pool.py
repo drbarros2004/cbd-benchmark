@@ -38,7 +38,7 @@ class ReplacementPolicy(Protocol):
     """Escolhe qual frame expulsar dentro de uma área; frames pinados nunca são candidatos."""
 
     def access(self, frame: int) -> None:
-        """Registra uma requisição ao frame (acerto ou carga após falta)."""
+        """Registra o uso do frame, chamado no unpin: a página é a usada por último."""
 
     def evict(self, candidates: set[int]) -> int:
         """Escolhe o frame a expulsar entre os não pinados; quem o esvazia é o pool."""
