@@ -4,7 +4,7 @@ O buffer pool é repartido por tipo de página em quatro áreas de tamanho fixo:
 
 As áreas fixas também dão a retenção preferencial de índice e catálogo: um scan de uma tabela grande passa pela área de dados e não expulsa a raiz da B+ tree.
 
-Como cada área escolhe a vítima só entre as suas páginas, cada uma tem a sua política, e a configuração diz qual. A razão é que cada área tem um padrão de acesso diferente. Exemplo com 2 frames por área, um nested-loop que relê 3 vezes os blocos A, B e C da relação interna e, a cada passo, faz uma busca no índice (R L1, R L2, R L3, com R a raiz):
+Como cada área escolhe a página a expulsar só entre as suas, cada uma tem a sua política, e a configuração diz qual. A razão é que cada área tem um padrão de acesso diferente. Exemplo com 2 frames por área, um nested-loop que relê 3 vezes os blocos A, B e C da relação interna e, a cada passo, faz uma busca no índice (R L1, R L2, R L3, com R a raiz):
 
 | Configuração | Faltas em dados | Faltas no índice | Total |
 |---|---|---|---|
