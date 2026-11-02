@@ -1,5 +1,6 @@
 """Gerente de arquivos: lê e grava blocos inteiros e conta os acessos físicos."""
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -25,26 +26,67 @@ class FileManager:
     """Único ponto do código que abre arquivos de dados; usado só pelo BufferPool."""
 
     def __init__(self, directory: Path, block_size: int) -> None:
+        self.directory = Path(directory)
+        self.directory.mkdir(parents=True, exist_ok=True)
         self.block_size = block_size
         self.total = IOStats()
         self.per_file: dict[int, IOStats] = {}
+        self._fds: list[int] = []
+        self._ids: dict[str, int] = {}
+        # último acesso físico ao disco inteiro, para separar sequencial de seek
+        self._last: BlockId | None = None
 
     def create(self, name: str) -> int:
         """Cria um arquivo vazio e devolve seu file_id."""
-        raise NotImplementedError
+        return self._open(name, os.O_CREAT | os.O_TRUNC)
 
     def open(self, name: str) -> int:
         """Abre um arquivo existente e devolve seu file_id."""
-        raise NotImplementedError
+        return self._open(name, 0)
+
+    def _open(self, name: str, flags: int) -> int:
+        if name in self._ids:
+            raise ValueError(f"arquivo {name!r} já está aberto")
+        self._fds.append(os.open(self.directory / name, os.O_RDWR | flags))
+        file_id = len(self._fds) - 1
+        self._ids[name] = file_id
+        self.per_file[file_id] = IOStats()
+        return file_id
 
     def read(self, block: BlockId, buf: memoryview) -> None:
         """Copia o bloco do disco para buf, que tem block_size bytes."""
-        raise NotImplementedError
+        fd = self._check(block, buf)
+        data = os.pread(fd, self.block_size, block.block_no * self.block_size)
+        # bloco além do fim do arquivo ainda não foi gravado: lê como zeros
+        buf[: len(data)] = data
+        buf[len(data) :] = bytes(self.block_size - len(data))
+        self._count(block, write=False)
 
     def write(self, block: BlockId, buf: memoryview) -> None:
         """Grava buf, de block_size bytes, na posição do bloco."""
-        raise NotImplementedError
+        fd = self._check(block, buf)
+        if os.pwrite(fd, buf, block.block_no * self.block_size) != self.block_size:
+            raise OSError(f"gravação incompleta de {block}")
+        self._count(block, write=True)
 
     def close(self) -> None:
         """Fecha todos os arquivos abertos."""
-        raise NotImplementedError
+        for fd in self._fds:
+            os.close(fd)
+        self._fds.clear()
+        self._ids.clear()
+
+    def _check(self, block: BlockId, buf: memoryview) -> int:
+        if len(buf) != self.block_size:
+            raise ValueError(f"buffer de {len(buf)} bytes, bloco tem {self.block_size}")
+        if block.block_no < 0 or not 0 <= block.file_id < len(self._fds):
+            raise ValueError(f"bloco inválido: {block}")
+        return self._fds[block.file_id]
+
+    def _count(self, block: BlockId, write: bool) -> None:
+        seek = self._last != BlockId(block.file_id, block.block_no - 1)
+        self._last = block
+        for stats in (self.total, self.per_file[block.file_id]):
+            stats.reads += not write
+            stats.writes += write
+            stats.seeks += seek

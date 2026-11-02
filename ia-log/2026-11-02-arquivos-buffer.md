@@ -33,3 +33,4 @@ O prompt abaixo foi escrito pela sessão do Claude Code que coordena o trabalho,
 ## Etapas geradas a partir deste prompt
 
 1. Interface (`BlockId`, `FileManager`, `BufferPool.page` e companhia), com corpos `NotImplementedError`.
+2. Gerente de arquivos (`minidb/files/file_manager.py`).
