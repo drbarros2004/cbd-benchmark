@@ -8,9 +8,9 @@ Exemplo: a intercalação de duas runs A e B de 4 blocos cada lê a1 b1 a2 b2 e 
 |---|---|---|---|---|
 | Sem leitura antecipada | 8 | 8 | 8 | 0 |
 | Leitura antecipada de 1 bloco | 8 | 4 | 4 | 4 |
-| Página com 2 blocos | 8 | 4 | 4 | 0 |
+| Página com 2 blocos | 8 | 4 | 4 | 4 |
 
-O número de blocos lidos não muda; os seeks caem pela metade nos dois últimos casos, a mesma ideia de ler vários blocos de cada run por vez que o Silberschatz usa na intercalação (seção 15.4.2, p. 702). A leitura antecipada ainda eleva a taxa de acerto sem economizar leituras. Sem ela, as leituras físicas são iguais às faltas do pool, o que confere que nenhuma leitura escapa do pool.
+O número de blocos lidos não muda; os seeks caem pela metade nos dois últimos casos, e a taxa de acerto sobe igualmente, a mesma ideia de ler vários blocos de cada run por vez que o Silberschatz usa na intercalação (seção 15.4.2, p. 702). As duas linhas de baixo dão os mesmos números, e só a página de vários blocos não precisa de mecanismo novo. Sem leitura antecipada, toda leitura física vem de uma falta do pool, o que confere que nenhuma leitura escapa do pool.
 
 ## Opções consideradas
 
