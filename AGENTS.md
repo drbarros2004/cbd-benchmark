@@ -84,7 +84,7 @@ Corrige: a1b2c3d
 
 - `Origem: ai-raw` marca a saída da IA exatamente como veio, mesmo que não rode. O prompt vai para `ia-log/AAAA-MM-DD-<componente>.md`, com ferramenta, modelo e o prompt literal, e o trailer `Prompt:` aponta para esse arquivo.
 - `Origem: review` marca a correção de **um** defeito do código da IA. O corpo diz qual era o defeito, como foi encontrado (teste, revisão, fórmula) e qual invariante ele violava. `Corrige:` traz o hash do commit `ai-raw` corrigido.
-- Commits sem `Origem:` são trabalho do grupo que não corrige código da IA (docs, testes, configuração).
+- Commits sem `Origem:` são trabalho do grupo que não corrige código da IA (docs, testes escritos pelo grupo, configuração). Testes gerados pela IA são `Origem: ai-raw` como qualquer outro código dela.
 
 Os trailers podem ser adicionados com `git commit --trailer "Origem: review" --trailer "Corrige: a1b2c3d"`. Para consultar: `git log --grep '^Origem: review'`.
 
