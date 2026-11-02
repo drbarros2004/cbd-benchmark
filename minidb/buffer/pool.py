@@ -80,7 +80,7 @@ class BufferPool:
 
     @contextmanager
     def page(self, block: BlockId, write: bool = False) -> Iterator[memoryview]:
-        """Pina o bloco e entrega seus block_size bytes; quem altera passa write=True."""
+        """Pina o bloco e o entrega como memoryview, solto no unpin; quem altera usa write=True."""
         raise NotImplementedError
         yield
 
