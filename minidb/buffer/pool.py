@@ -40,8 +40,8 @@ class ReplacementPolicy(Protocol):
     def access(self, frame: int) -> None:
         """Registra uma requisição ao frame (acerto ou carga após falta)."""
 
-    def victim(self, candidates: set[int]) -> int:
-        """Escolhe a vítima entre os frames não pinados."""
+    def evict(self, candidates: set[int]) -> int:
+        """Escolhe o frame a expulsar entre os não pinados; quem o esvazia é o pool."""
 
 
 class BufferPool:
