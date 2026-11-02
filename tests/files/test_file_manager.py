@@ -42,3 +42,17 @@ def test_rejects_wrong_buffer_size_and_bad_block(fm):
         fm.write(BlockId(f, 0), memoryview(bytearray(BS + 1)))
     with pytest.raises(ValueError):
         fm.read(BlockId(f, -1), memoryview(bytearray(BS)))
+
+
+def test_closing_one_file_keeps_its_counters_and_never_reuses_its_id(fm):
+    buf = memoryview(bytearray(BS))
+    a = fm.create("run_0")
+    fm.write(BlockId(a, 1), buf)
+    fm.close(a)
+    b = fm.create("run_0")
+    fm.write(BlockId(b, 1), buf)
+    assert b != a
+    assert fm.per_file[a].writes == fm.per_file[b].writes == 1
+    assert sum(s.writes for s in fm.per_file.values()) == fm.total.writes
+    with pytest.raises(ValueError):
+        fm.read(BlockId(a, 1), buf)

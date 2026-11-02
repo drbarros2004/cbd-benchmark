@@ -37,8 +37,8 @@ class FileManager:
         self.block_size = block_size
         self.total = IOStats()
         self.per_file: dict[int, IOStats] = {}
-        self._fds: list[int] = []
-        self._ids: dict[str, int] = {}
+        self._fds: dict[int, int] = {}  # file_id -> descritor, só dos abertos
+        self._ids: dict[str, int] = {}  # nome -> file_id, só dos abertos
         # último acesso físico ao disco inteiro, para separar sequencial de seek
         self._last: BlockId | None = None
 
@@ -53,8 +53,9 @@ class FileManager:
     def _open(self, name: str, flags: int) -> int:
         if name in self._ids:
             raise ValueError(f"arquivo {name!r} já está aberto")
-        self._fds.append(os.open(self.directory / name, os.O_RDWR | flags))
-        file_id = len(self._fds) - 1
+        # per_file nunca encolhe, então um file_id nunca é reusado
+        file_id = len(self.per_file)
+        self._fds[file_id] = os.open(self.directory / name, os.O_RDWR | flags)
         self._ids[name] = file_id
         self.per_file[file_id] = IOStats()
         return file_id
@@ -75,19 +76,19 @@ class FileManager:
             raise OSError(f"gravação incompleta de {block}")
         self._count(block, write=True)
 
-    def close(self) -> None:
-        """Fecha todos os arquivos abertos."""
-        for fd in self._fds:
-            os.close(fd)
-        self._fds.clear()
-        self._ids.clear()
+    def close(self, file_id: int | None = None) -> None:
+        """Fecha o arquivo, ou todos; os contadores do arquivo fechado continuam em per_file."""
+        for i in list(self._fds) if file_id is None else [file_id]:
+            os.close(self._fds.pop(i))
+        self._ids = {name: i for name, i in self._ids.items() if i in self._fds}
 
     def _check(self, block: BlockId, buf: memoryview) -> int:
         if len(buf) != self.block_size:
             raise ValueError(f"buffer de {len(buf)} bytes, bloco tem {self.block_size}")
-        if block.block_no < 0 or not 0 <= block.file_id < len(self._fds):
+        fd = self._fds.get(block.file_id)
+        if block.block_no < 0 or fd is None:
             raise ValueError(f"bloco inválido: {block}")
-        return self._fds[block.file_id]
+        return fd
 
     def _count(self, block: BlockId, write: bool) -> None:
         seek = self._last != BlockId(block.file_id, block.block_no - 1)
