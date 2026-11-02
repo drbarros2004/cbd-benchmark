@@ -16,7 +16,7 @@ Como cada área escolhe a página a expulsar só entre as suas, cada uma tem a s
 | Tudo MRU | 6 | 5 | 11 |
 | Dados em MRU, demais áreas em LRU | 6 | 4 | 10 |
 
-A MRU é a melhor para o ciclo da relação interna (Silberschatz, seção 13.5.2, p. 608), e a LRU guarda a raiz, que é usada em toda busca. Medimos essas três configurações: as duas primeiras são a comparação entre políticas, e a terceira mostra cada área com a política adequada ao seu padrão.
+A MRU é a melhor para o ciclo da relação interna (Silberschatz, seção 13.5.2, p. 608), e a LRU guarda a raiz, que é usada em toda busca. Medimos essas três configurações: as duas primeiras são a comparação entre políticas, e a terceira mostra cada área com a política adequada ao seu padrão. As métricas do pool (requisições, acertos, faltas e gravações) são contadas por área, e o total é a soma: só assim o resultado mostra em qual área cada configuração ganha ou perde faltas.
 
 ## Opções consideradas
 
