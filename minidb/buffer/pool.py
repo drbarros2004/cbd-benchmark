@@ -35,7 +35,7 @@ class PoolStats:
 
 
 class ReplacementPolicy(Protocol):
-    """Escolhe qual frame expulsar; frames pinados nunca são candidatos."""
+    """Escolhe qual frame expulsar dentro de uma área; frames pinados nunca são candidatos."""
 
     def access(self, frame: int) -> None:
         """Registra uma requisição ao frame (acerto ou carga após falta)."""
@@ -52,7 +52,7 @@ class BufferPool:
         directory: Path,
         block_size: int,
         frames: Mapping[Area, int],
-        policy: ReplacementPolicy,
+        policies: Mapping[Area, ReplacementPolicy],
         blocks_per_page: int = 1,
     ) -> None:
         self.block_size = block_size
