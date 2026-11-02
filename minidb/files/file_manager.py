@@ -43,7 +43,7 @@ class FileManager:
         self._last: BlockId | None = None
 
     def create(self, name: str) -> int:
-        """Cria um arquivo vazio e devolve seu file_id."""
+        """Cria o arquivo, esvaziando-o se já existir, e devolve seu file_id."""
         return self._open(name, os.O_CREAT | os.O_TRUNC)
 
     def open(self, name: str) -> int:
