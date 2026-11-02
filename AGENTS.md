@@ -17,8 +17,8 @@ Cada camada usa apenas a interface da camada imediatamente abaixo:
 | Camada | Pasta | Papel |
 |---|---|---|
 | 1. Bancada | `bench/` | gera a base, monta configurações, roda operações, grava CSV em `results/` |
-| 2. Mini Monitor | `minidb/monitor/` | uma primitiva por algoritmo (`join_block_nested_loop`, `semijoin_hash`…), iterador open/next/close |
-| 3. Armazenamento | `minidb/storage/` | formato de registro, organizações primárias, índices, catálogo |
+| 2. Mini Monitor | `minidb/monitor/` | uma primitiva por algoritmo (`join_block_nested_loop`, `join_sort_merge`, `join_partition_hash`, seleções), iterador open/next/close |
+| 3. Armazenamento | `minidb/storage/` | formato de registro, organizações primárias (heap, B+ tree, hash estático), índices secundários, catálogo |
 | 4. Arquivos + Buffer | `minidb/files/`, `minidb/buffer/` | disco simulado em blocos; pool de páginas e contadores |
 
 Demais pastas: `tests/` (espelha `minidb/` e `bench/`), `results/` (CSVs versionados), `ia-log/`, `relatorios/` (fontes LaTeX), `docs/adr/` e `docs/notas/`.
@@ -34,8 +34,7 @@ Os pontos de atenção para code review do enunciado, escritos como regras. Toda
 - A busca binária opera sobre **blocos** (lê o bloco do meio), não sobre registros.
 - A B+ tree mantém a ocupação mínima, encadeia as folhas e propaga divisões até a raiz.
 - Busca e remoção em hash percorrem a cadeia de overflow inteira.
-- Bitmap NOT é feito com AND do bitmap de existência.
-- Ordenação externa e junções mantêm em memória no máximo os *M* frames da área de trabalho; *runs* e partições vão para disco pelo pool.
+- Ordenação externa e junções mantêm em memória no máximo os *M* frames da área de trabalho, sem listas ou dicionários maiores que ela; *runs* e partições vão para disco pelo pool.
 - Todo deslocamento e tamanho de campo é checado contra o tamanho do bloco.
 ## Minimalismo
 

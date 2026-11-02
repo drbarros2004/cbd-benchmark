@@ -2,7 +2,7 @@
 
 Ordem de trabalho e entregáveis. Tarefas granulares ficam nas **issues**; este arquivo diz *o que* vem *antes de quê*.
 
-> Data de entrega: **a confirmar** (≈ final de novembro de 2026).
+> Data de entrega: **22/11/2026**.
 
 ## Entregáveis
 
@@ -20,48 +20,78 @@ Ordem de trabalho e entregáveis. Tarefas granulares ficam nas **issues**; este 
 - [ ] **Slides** postados no AVA + apresentação oral
 - [ ] **Folha de rosto (PDF)** com nomes e DRE; **todos** os integrantes postam
 
-## Escopo por prioridade
+## Escopo
 
-O núcleo é o que sustenta a pergunta central do trabalho: **contagem de blocos pelo buffer pool, junções e estimado × medido**. Cada nível só começa quando o anterior está medindo.
+O enunciado fecha o escopo: cinco organizações primárias, os métodos de acesso da tabela de cada uma, e só junção e seleção como operações. Tudo abaixo é obrigatório; a ordem é a de dependência.
 
-### Nível A — núcleo
+### Base
 
 - CI no GitHub Actions: `ruff check`, `ruff format --check` e `pytest` em todo push e PR
-- Gerente de arquivos: blocos de tamanho fixo, cabeçalho, blocos livres, contadores de leituras, gravações e seeks
-- Buffer pool configurável: número de páginas, blocos por página e repartição em áreas (dados, índices, catálogo, trabalho), cada área fixa, autoajustável ou compartilhada
-- Buffer pool: pin/unpin/dirty, write-back com gravação forçada, LRU, MRU, FIFO, Clock, métricas (requisições, acertos, faltas, taxa de acerto, gravações de dirty pages na expulsão e forçadas)
-- Registro de tamanho fixo em slotted page
-- Heap file
-- B+ tree (como organização primária e como índice secundário: mesma estrutura)
-- Ordenação externa (pré-requisito do sort-merge)
-- Junções por igualdade: nested-loop, block nested-loop, indexed nested-loop, sort-merge, hash join particionado
-- Gerador da base (universidade) com Faker pt_BR, seed explícita e fator `scale`. Escala 1: 40 cursos, 1.000 disciplinas, 5.000 turmas, 20.000 alunos e 200.000 inscrições
-- Orquestrador + CSV: uma linha por medição (identificação, contagens por fase, custo estimado e tempo), mais a ocupação em blocos de cada estrutura antes e depois das cargas de manutenção, um arquivo por experimento em `results/`
-- Fórmulas de custo dos livros ao lado do medido
+- Gerente de arquivos: blocos de tamanho fixo, cabeçalho, blocos livres, contadores de leituras e gravações por arquivo e globais, separando acessos sequenciais de seeks
+- Buffer pool: número de páginas, blocos por página e áreas (dados, índices, catálogo, trabalho); pin/unpin/dirty, write-back com gravação forçada; **duas** políticas de substituição; métricas (requisições, acertos, faltas, taxa de acerto, gravações na expulsão e forçadas)
+- Registro em slotted page, com campos variáveis, multivalorados (lista de e-mails, de telefones, de pré-requisitos) e null bitmap
+- Catálogo como arquivo do disco simulado
 - Log de IA e commits `ai-raw`/`review` desde o primeiro componente
 
-### Nível B — esperado
+### Organizações e métodos de acesso
 
-- Arquivo ordenado (busca binária por bloco, arquivo de extensão)
-- Hash estático e extensível (organização e índice)
-- Bitmap simples, com bitmap de existência
-- Toss-immediate, retenção preferencial de páginas de índice e de catálogo
-- Registros de tamanho variável
-- Seleção: igualdade, faixa, IN, conjuntiva/disjuntiva
-- Outer, semi e antijunção como variações dos algoritmos do nível A
-- Três tamanhos de bloco (1 KB, 8 KB e 32 KB); distribuição Zipf
+| Organização primária | Acesso direto | Índice secundário |
+|---|---|---|
+| Heap | varredura | hash em campo UNIQUE; B+ tree em campo NOT UNIQUE |
+| B+ tree (UNIQUE ou NOT UNIQUE) | pela própria árvore | B+ tree em campo NOT UNIQUE |
+| Hash estático (UNIQUE ou NOT UNIQUE) | pelo bucket | B+ tree em campo NOT UNIQUE |
 
-### Nível C — depois do B
+Daí saem três estruturas, cada uma usada como organização e como índice:
 
-- Hybrid hash join, theta join, junções múltiplas
-- Projeção com eliminação de duplicatas, operações de conjunto, agregação (sort e hash)
-- Índice composto, índice ordenado de nível único e ISAM
-- Manutenção com custo de cada índice; estado do arquivo após inserções e remoções
-- Registro grande (foto do aluno) em duas variantes comparáveis: dentro do registro, com blocagem estendida (spanned), e fora do registro, como BLOB
+- **Heap**, com free-space map ou free list e critério de compactação
+- **B+ tree** com folhas encadeadas, ocupação mínima e divisões propagadas até a raiz; como índice NOT UNIQUE, cada chave aparece uma vez na folha com a lista de ponteiros de registro
+- **Hash estático** com cadeia de overflow, tamanho da tabela e função de hash escolhidos pela carga
 
-### Fora do escopo (justificar no relatório)
+A **ordenação externa** entra como pré-requisito do sort-merge, não como operação medida.
 
-Grid file, hash particionado, bitmap comprimido, hash linear, CLOB, cluster multitabela, particionamento de tabelas, prefetching.
+### Operações
+
+- **Junção:** três tipos (mestre-detalhe por PK-FK; equijoin em campo UNIQUE; equijoin em campo NOT UNIQUE) × três algoritmos (nested-loop em blocos, sort-merge, hash join particionado) × cenários de acesso a–e × três combinações de tamanho (pequena ⋈ pequena, pequena ⋈ grande, grande ⋈ grande)
+- **Seleção:** igualdade em campo UNIQUE, faixa em campo UNIQUE, faixa em campo NOT UNIQUE × cenários a–c × seletividades de 0,1% e 50%
+
+### Bancada
+
+- Gerador da base com Faker pt_BR, seed explícita e fator `scale`. Escala 1: 40 cursos, 1.000 disciplinas, 5.000 turmas, 20.000 alunos, 20.000 detalhes de aluno e 200.000 inscrições
+- Orquestrador + CSV: uma linha por medição (identificação, contagens por fase, custo estimado e tempo), mais a ocupação em blocos de cada estrutura após a carga e após uma carga de manutenção, um arquivo por experimento em `results/`
+- Fórmulas de custo dos livros ao lado do medido
+- Repetições: no mínimo três, até a variação ficar abaixo de 5%
+
+### Fora do escopo
+
+O enunciado retira: arquivo ordenado, hash dinâmico, bitmap, índice ordenado de nível único, ISAM, índice composto e grid file; projeção, ordenação, conjuntos e agregação como operações; outer, semi, anti e theta join, junções múltiplas e indexed nested-loop; variação da seletividade da junção; BLOB e CLOB.
+
+## Matriz de experimentos
+
+A junção dá 3 tipos × 3 algoritmos × 5 cenários × 3 tamanhos = 135 combinações, vezes 2 políticas de substituição; a seleção dá cerca de 15, vezes 2 políticas. Cada cenário ainda pode ser realizado com B+ tree ou hash, e o grupo escolhe uma realização por cenário e a justifica.
+
+Nenhum dos três algoritmos usa índice para buscar registros, então os cenários de acesso só mudam o custo quando o algoritmo aproveita a estrutura:
+
+- **Nested-loop em blocos:** não aproveita nada. Muda só o tamanho do arquivo lido (folhas parcialmente cheias, blocos de overflow), e por isso as células dele variam pouco entre cenários.
+- **Sort-merge:** pula a ordenação do lado organizado em B+ tree pelo campo da junção, que é lido pelas folhas em ordem. Ler em ordem por um índice secundário custa um acesso por registro e costuma perder para ordenar.
+- **Hash join particionado:** pula o particionamento quando os dois lados estão em hash pelo campo da junção com a mesma função e o mesmo número de buckets.
+
+As consultas de exemplo do enunciado cobrem parte da matriz:
+
+| Tipo de junção | pequena ⋈ pequena | pequena ⋈ grande | grande ⋈ grande |
+|---|---|---|---|
+| Mestre-detalhe | Curso ⋈ Disciplina | Curso ⋈ Aluno | Aluno ⋈ Inscrição |
+| UNIQUE | a definir | a definir | Aluno ⋈ Detalhes por CPF |
+| NOT UNIQUE | a definir | Turma ⋈ Aluno pelo professor | a definir |
+
+As células vazias pedem tabelas ou campos novos no gerador, o que o enunciado permite. Se Disciplina e Turma são pequenas depende de *M* e do tamanho do bloco, e isso é verificado depois que eles forem fixados.
+
+## Pontos a esclarecer com o professor
+
+1. Os tipos de junção 2 e 3 usam campos "que não ditam a organização primária", mas os cenários b, c e d põem o campo da junção na organização primária. Os cenários b a d valem só para a junção mestre-detalhe?
+2. "Índice secundário *clustering*" na B+ tree e no hash: um índice secundário não determina a ordem do arquivo, então não é de agrupamento nos dois livros. A leitura do grupo é uma B+ tree secundária sobre campo NOT UNIQUE, com uma entrada por valor.
+3. A seleção por igualdade em campo UNIQUE devolve um registro, e as seletividades de 0,1% e 50% se aplicam só às seleções por faixa.
+4. No heap, o índice secundário em campo UNIQUE é hash e não serve para faixa: a seleção por faixa em campo UNIQUE no cenário c cai na varredura. O grupo mede assim mesmo, e o resultado entra na conclusão.
+5. Os indicadores pedem a ocupação "antes e depois das cargas de manutenção", mas inserção e remoção não estão entre as operações medidas. O grupo roda uma carga de manutenção só para medir a ocupação.
 
 ## Organização do grupo
 
@@ -70,12 +100,18 @@ Cada parte tem uma pessoa dona, que a entende a fundo:
 | Parte | Dono |
 |---|---|
 | Arquivos e buffer pool | |
-| Formato de registro, heap, arquivo ordenado e catálogo | |
-| B+ tree, hash e bitmap | |
-| Mini Monitor: ordenação externa e junções | |
+| Formato de registro, heap e catálogo | |
+| B+ tree e hash estático | |
+| Mini Monitor: ordenação externa, junções e seleção | |
 | Bancada: gerador da base, orquestrador, fórmulas de custo e gráficos | |
 
-As decisões internas de cada componente (ordem da B+ tree, função de hash, gerência de espaço livre, áreas do buffer pool…) ficam com o dono, quando o componente começar. Elas aparecem listadas na issue e são registradas nela ou num ADR.
+As decisões internas de cada componente ficam com o dono, quando o componente começar. Elas aparecem listadas na issue e são registradas nela ou num ADR. O enunciado pede que o grupo decida, entre outras:
+
+- tamanho do bloco entre 2 KB, 4 KB e 8 KB, e blocagem *spanned* ou *unspanned*;
+- as duas políticas de substituição. LRU × MRU é o contraste que o Silberschatz discute para o nested-loop (seção 13.5.2, p. 608–609): MRU é a política ótima para a relação interna, o oposto do que o LRU supõe;
+- toss-immediate, retenção preferencial de páginas de índice e catálogo, e prefetching;
+- ordem da B+ tree, ocupação mínima e carga em massa ou registro a registro;
+- função de hash, tamanho dos buckets, tratamento de overflow e fator de carga.
 
 Idealmente, o PR de uma parte é revisado por quem consome a interface dela (por exemplo, o dono do armazenamento revisa o buffer pool). Assim o entendimento se espalha pelo grupo, e cada revisão vira material para o relatório de IA.
 
@@ -83,8 +119,7 @@ Idealmente, o PR de uma parte é revisado por quem consome a interface dela (por
 
 | Semana | Foco | Pronto quando |
 |---|---|---|
-| 1 (27/10–02/11) | decisões, interfaces entre camadas, gerente de arquivos, buffer pool, registro fixo, heap, gerador | um scan de heap reporta leituras físicas que batem com a fórmula |
-| 2 (03–09/11) | B+ tree, ordenação externa, nível B das organizações e índices | B+ tree passa nos testes de invariante com Hypothesis |
-| 3 (10–16/11) | junções, seleção, orquestrador completo, validação contra SQLite | matriz de junções do nível A roda e gera CSV |
-| 4 (17–23/11) | experimentos, gráficos, relatórios, POST_MORTEM, slides | todos os entregáveis marcados acima |
-| folga | revisão, ensaio da apresentação | |
+| 1 (03–09/11) | interfaces entre camadas, gerente de arquivos, buffer pool, registro, heap, catálogo, gerador | um scan de heap reporta leituras físicas que batem com a fórmula |
+| 2 (10–16/11) | B+ tree, hash estático, índices secundários, ordenação externa, seleção | B+ tree e hash passam nos testes de invariante com Hypothesis; seleções conferem com o SQLite |
+| 3 (17–20/11) | junções, orquestrador completo, experimentos | a matriz de junções roda e gera CSV |
+| 21–22/11 | gráficos, relatórios, POST_MORTEM, slides, entrega | todos os entregáveis marcados acima |

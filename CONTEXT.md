@@ -1,6 +1,6 @@
 # Bancada CBD
 
-Bancada que mede o número de blocos transferidos entre o disco simulado e o buffer pool para comparar configurações físicas de um SGBD sob cargas de trabalho relacionais.
+Bancada que mede o número de blocos transferidos entre o disco simulado e o buffer pool para comparar configurações físicas de um SGBD em junções e seleções.
 
 ## Linguagem
 
@@ -40,16 +40,43 @@ Par (número do bloco, número do slot) que localiza um registro no arquivo.
 _Evitar_: RID, ctid, endereço
 
 **Chave lógica**:
-Valor da chave primária usado por um índice secundário no lugar do ponteiro de registro, quando a organização primária move registros entre blocos.
+Valor do campo de organização usado por um índice secundário no lugar do ponteiro de registro, quando a organização primária move registros entre blocos (divisão de folha na B+ tree).
 
-**Registro pequeno**:
-Registro de Inscrição: poucos campos, todos de tamanho fixo.
+**Bucket**:
+Bloco endereçado pela função de hash, com sua cadeia de blocos de overflow.
 
-**Registro médio**:
-Registro de Aluno sem foto, com campos de tamanho variável e multivalorados.
+### Organizações e acesso
 
-**Registro grande**:
-Registro de Aluno com a foto dentro do registro, maior que a maioria dos blocos.
+**Organização primária**:
+Estrutura do arquivo de dados que decide em que bloco cada registro fica: heap, B+ tree ou hash estático, as duas últimas sobre um campo UNIQUE ou NOT UNIQUE. São cinco ao todo.
+_Evitar_: índice primário (para a estrutura do arquivo)
+
+**Campo de organização**:
+Campo cujo valor decide a posição do registro na B+ tree ou no hash. O heap não tem.
+_Evitar_: chave de busca, campo de indexação, chave de ordenação (o campo pode ser NOT UNIQUE)
+
+**Índice secundário**:
+Estrutura separada do arquivo de dados, sobre um campo que não é o de organização. Sobre campo UNIQUE de um heap, é um hash; sobre campo NOT UNIQUE, é uma B+ tree sem repetição de chave nas folhas: cada valor aparece uma vez, com a lista de ponteiros de registro.
+
+**Acesso direto**:
+Acesso sem índice secundário: varredura do heap, ou busca pela própria organização primária na B+ tree e no hash.
+
+**Cenário de acesso**:
+O que cada campo do predicado tem: nada, a organização primária ou um índice secundário. A junção tem os cenários a–e e a seleção, a–c, com as letras do enunciado.
+_Evitar_: configuração (reservado ao conjunto completo)
+
+### Operações
+
+**Tabela mestre** / **Tabela detalhe**:
+Na junção mestre-detalhe, a mestre tem a PK e a detalhe tem a FK que a referencia (Curso e Aluno, Aluno e Inscrição).
+
+**Relação externa** / **Relação interna**:
+No nested-loop, a externa é lida uma vez e a interna uma vez por grupo de blocos da externa. No hash join, a interna é a de construção (*build*) e a externa a de sondagem (*probe*).
+_Evitar_: tabela da esquerda/direita
+
+**Seletividade**:
+Fração dos registros que satisfazem o predicado. Baixa é 0,1% e alta é 50%, como no enunciado: seletividade alta devolve muitos registros.
+_Evitar_: "consulta seletiva" (sugere o sentido inverso)
 
 ### Notação de custo
 
@@ -66,11 +93,8 @@ _Evitar_: bfr
 
 ### Bancada
 
-**Combinação**:
-Organização primária com seus índices, como K1 a K15.
-
 **Configuração**:
-Combinação avaliada sob uma configuração de buffer pool e uma de blocagem: o conjunto completo sob o qual as operações são executadas.
+Organização primária e índices de cada tabela, sob uma configuração de buffer pool e um tamanho de bloco: o conjunto completo sob o qual as operações são executadas.
 _Evitar_: cenário, setup
 
 **Experimento**:
@@ -94,7 +118,7 @@ Parte do buffer pool reservada às operações de ordenação e junção.
 _Evitar_: memória disponível, buffer de trabalho
 
 **Tabela pequena**:
-Tabela cujo número de blocos não passa do número de frames da área de trabalho: cabe inteira nela.
+Tabela cujo número de blocos não passa do número de frames da área de trabalho: cabe inteira nela. É a "menor" das combinações de tamanho da junção.
 
 **Tabela média**:
 Tabela maior que a área de trabalho, mas com até aproximadamente *M*² blocos: a ordenação externa termina com uma passada de intercalação, e o hash join não precisa de particionamento recursivo.

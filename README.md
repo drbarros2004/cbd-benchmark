@@ -1,9 +1,9 @@
 # cbd-benchmark
 
-Bancada de teste para avaliação de desempenho de operações relacionais. A métrica principal é o **número de blocos transferidos entre memória secundária e buffer pool** sob diferentes configurações do gerente de armazenamento.
+Bancada de teste para avaliação de desempenho de junções e seleções. A métrica principal é o **número de blocos transferidos entre memória secundária e buffer pool** sob diferentes configurações do gerente de armazenamento: organização primária (heap, B+ tree, hash estático), índices secundários e gerência do buffer pool.
 
-- [PROPOSTA.md](PROPOSTA.md): enunciado do trabalho
-- [ROADMAP.md](ROADMAP.md): entregáveis, escopo por prioridade e fases
+- [PROPOSTA.md](PROPOSTA.md): enunciado do trabalho, transcrito do PDF
+- [ROADMAP.md](ROADMAP.md): entregáveis, escopo, matriz de experimentos, dúvidas para o professor e fases
 - [CONTEXT.md](CONTEXT.md): vocabulário do projeto
 - `docs/adr/`: decisões de projeto e suas justificativas
 - [AGENTS.md](AGENTS.md): arquitetura, invariantes e convenções (lido pelos agentes de IA)
@@ -49,9 +49,9 @@ Além dos dois livros:
   |---|---|---|
   | 03, 05 | Database Storage I e II (páginas, slotted page, layout de registros) | arquivos, armazenamento |
   | 04 | Memory Management (buffer pool, políticas de substituição) | buffer |
-  | 07 | Hash Tables (estático, extensível, linear) | armazenamento |
+  | 07 | Hash Tables (hash estático) | armazenamento |
   | 08, 09 | Indexes & Filters (B+ tree) | armazenamento |
-  | 11 | Sorting & Aggregations (ordenação externa, agregação) | monitor |
+  | 11 | Sorting & Aggregations (ordenação externa, usada pelo sort-merge) | monitor |
   | 12 | Join Algorithms | monitor |
   | 13 | Query Execution I (modelo de iterador) | monitor |
 
