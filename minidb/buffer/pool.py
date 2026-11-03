@@ -1,4 +1,4 @@
-"""Buffer pool com pin/unpin pelo `with`, dirty por `write=True` e write-back na expulsão."""
+"""Buffer pool com pin/unpin pelo `with`, dirty por `write=True` e gravação na expulsão."""
 
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
@@ -80,7 +80,7 @@ class BufferPool:
 
     @contextmanager
     def page(self, block: BlockId, write: bool = False) -> Iterator[memoryview]:
-        """Pina o bloco e o entrega como memoryview, solto no unpin; quem altera usa write=True."""
+        """Pina a página e entrega o bloco (memoryview solto no unpin); alterar exige write=True."""
         raise NotImplementedError
         yield
 
