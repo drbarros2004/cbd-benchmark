@@ -190,7 +190,8 @@ def test_block_nested_loop_example(tmp_path, policy, reads):
     # ADR 0007: R de 10 blocos na área de trabalho com M = 4, S de 5 blocos em 3 frames de dados
     pool = make_pool(tmp_path, policy=policy, data=3, work=4)
     r, s = cold_file(pool, "r", 10), cold_file(pool, "s", 5)
-    # M - 2 = 2 blocos de R pinados por vez (Silberschatz, seção 15.5.2, p. 707)
+    # M - 2 blocos de R pinados por vez (Silberschatz, seção 15.5.2, p. 707)
+    assert pool.frames(Area.WORK) - 2 == 2
     for b in range(1, 11, 2):
         with pool.page(BlockId(r, b), area=Area.WORK), pool.page(BlockId(r, b + 1), area=Area.WORK):
             touch(pool, s, *range(1, 6))

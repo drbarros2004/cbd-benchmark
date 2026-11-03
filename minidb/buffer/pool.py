@@ -206,6 +206,10 @@ class BufferPool:
             raise RuntimeError(f"página pinada ou dirty em {areas}")
         self._drop(frames)
 
+    def frames(self, area: Area) -> int:
+        """Número de frames da área; o da área de trabalho é o M das fórmulas de custo."""
+        return sum(f.area == area for f in self._frames)
+
     def pool_stats(self, area: Area | None = None) -> PoolStats:
         """Cópia das métricas da área, ou a soma de todas."""
         if area is not None:
