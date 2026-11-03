@@ -152,7 +152,7 @@ class BufferPool:
 
     def num_blocks(self, file_id: int) -> int:
         """Número de blocos do arquivo, contando o cabeçalho e os livres."""
-        # cópia derivada, sem pedir o cabeçalho: um scan com o pool frio custa b_r
+        # cópia derivada, sem pedir o cabeçalho: um scan de tabela fora do pool custa b_r
         return self._num_blocks[file_id]
 
     def free_blocks(self, file_id: int) -> int:
@@ -301,7 +301,7 @@ class BufferPool:
             frame.page = None
 
     def _new_block(self, block: BlockId) -> memoryview:
-        """Põe o bloco recém-alocado no pool zerado e dirty, sem lê-lo do disco."""
+        """Põe o bloco novo no pool zerado e dirty, sem lê-lo do disco."""
         first = self._first(block)
         i = self._table.get(first)
         if i is None:

@@ -47,19 +47,16 @@ _Evitar_: miss (fora do código), page fault
 Conjunto fixo de frames do buffer pool: dados, índice, catálogo ou trabalho. Uma página só expulsa outra da mesma área, e cada área tem a sua política de substituição. Cada arquivo tem uma área padrão, e o operador pode pedir outra para o que segura ou cria.
 _Evitar_: partição (reservado ao hash join), região
 
-**Pool frio**:
-Estado do buffer pool no começo de cada medição: as áreas de dados, índice e trabalho vazias e a de catálogo mantida.
-_Evitar_: cache limpo
-
 **Slot**:
-Posição de um registro dentro de uma página, registrada no diretório de slots do início da página.
+Posição de um registro dentro de uma página, registrada como um par (posição, tamanho) no array do cabeçalho da página, na estrutura de slotted page do Silberschatz (seção 13.2.2).
 
 **Ponteiro de registro**:
 Par (número do bloco, número do slot) que localiza um registro no arquivo.
 _Evitar_: RID, ctid, endereço
 
-**Chave lógica**:
-Valor do campo de organização usado por um índice secundário no lugar do ponteiro de registro, quando a organização primária move registros entre blocos (divisão de folha na B+ tree).
+**Índice lógico**:
+Índice secundário que guarda, no lugar do ponteiro de registro, o valor do campo de organização, usado quando a organização primária move registros entre blocos (divisão de folha na B+ tree). O nome é o do Elmasri (seção 17.6.1, p. 638–639).
+_Evitar_: chave lógica
 
 **Bucket**:
 Bloco endereçado pela função de hash, com sua cadeia de blocos de overflow.
@@ -81,7 +78,7 @@ Estrutura separada do arquivo de dados, sobre um campo que não é o de organiza
 Acesso sem índice secundário: varredura do heap, ou busca pela própria organização primária na B+ tree e no hash.
 
 **Cenário de acesso**:
-O que cada campo do predicado tem: nada, a organização primária ou um índice secundário. A junção tem os cenários a–e e a seleção, a–c, com as letras do enunciado.
+O que cada campo do predicado tem: nada, a organização primária ou um índice secundário. A junção tem os cenários a–e e a seleção, a–c, com as letras do enunciado. O enunciado os chama de configurações; o nome cenário é do grupo, porque aqui configuração é o conjunto completo.
 _Evitar_: configuração (reservado ao conjunto completo)
 
 ### Operações
@@ -121,8 +118,8 @@ Conjunto de medições que varia um único fator em torno de uma configuração-
 _Evitar_: teste, rodada
 
 **Medição**:
-Execução de uma operação sobre uma configuração, que produz um conjunto de indicadores.
-_Evitar_: teste, run
+Execução de uma operação sobre uma configuração, que produz um conjunto de indicadores. Começa com as áreas de dados, índice e trabalho vazias, e a de catálogo mantida.
+_Evitar_: teste, run, pool frio, cache limpo
 
 **Implementação de referência**:
 SQLite carregado com os mesmos dados da bancada, usado para conferir se o resultado de cada primitiva está correto. Não participa das contagens.

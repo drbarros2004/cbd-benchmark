@@ -17,7 +17,7 @@ def make_pool(path, k=1, policy=LRU, **frames):
     return BufferPool(path, BS, sizes, {area: policy() for area in Area}, k)
 
 
-def cold_file(pool, name, n, area=Area.DATA):
+def file_on_disk(pool, name, n, area=Area.DATA):
     """Arquivo com n blocos de dados, gravados e fora do pool, sem leitura física."""
     file_id = pool.create_file(name, area)
     for _ in range(n):
@@ -34,9 +34,9 @@ def touch(pool, file_id, *blocks):
 
 
 @pytest.mark.parametrize("k", [1, 2])
-def test_cold_scan_reads_each_block_once(tmp_path, k):
+def test_scan_from_disk_reads_each_block_once(tmp_path, k):
     pool = make_pool(tmp_path, k=k, data=4)
-    f = cold_file(pool, "t", 5)
+    f = file_on_disk(pool, "t", 5)
     touch(pool, f, *range(1, 6))
     # as leituras são os blocos carregados nas faltas: 5 com k = 1 ou 2
     assert pool.io_stats().reads == 5
@@ -45,7 +45,7 @@ def test_cold_scan_reads_each_block_once(tmp_path, k):
 
 def test_dirty_page_is_written_on_eviction(tmp_path):
     pool = make_pool(tmp_path)
-    f = cold_file(pool, "t", 3)
+    f = file_on_disk(pool, "t", 3)
     before = pool.pool_stats(), pool.io_stats()
     with pool.page(BlockId(f, 1), write=True) as view:
         view[0] = 7
@@ -60,7 +60,7 @@ def test_dirty_page_is_written_on_eviction(tmp_path):
 
 def test_pins_are_released_and_a_fully_pinned_area_fails(tmp_path):
     pool = make_pool(tmp_path)
-    f = cold_file(pool, "t", 3)
+    f = file_on_disk(pool, "t", 3)
     with pool.page(BlockId(f, 1)) as view:
         pass
     with pytest.raises(ValueError):
@@ -75,7 +75,7 @@ def test_pins_are_released_and_a_fully_pinned_area_fails(tmp_path):
 
 def test_block_outside_allocated_blocks_fails(tmp_path):
     pool = make_pool(tmp_path)
-    f = cold_file(pool, "t", 2)
+    f = file_on_disk(pool, "t", 2)
     for b in (3, -1):
         with pytest.raises(ValueError):
             touch(pool, f, b)
@@ -84,7 +84,7 @@ def test_block_outside_allocated_blocks_fails(tmp_path):
 
 def test_free_list_and_header_in_pool(tmp_path):
     pool = make_pool(tmp_path)
-    f = cold_file(pool, "t", 0)
+    f = file_on_disk(pool, "t", 0)
     blocks = [pool.allocate(f) for _ in range(100)]
     # o cabeçalho continua no pool entre as alocações
     stats = pool.pool_stats(Area.DATA)
@@ -101,7 +101,7 @@ def test_free_list_and_header_in_pool(tmp_path):
 
 def test_reopened_file_reads_header_and_free_list_through_the_pool(tmp_path):
     pool = make_pool(tmp_path)
-    f = cold_file(pool, "t", 3)
+    f = file_on_disk(pool, "t", 3)
     pool.free(BlockId(f, 2))
     pool.close()
     pool = make_pool(tmp_path)
@@ -146,7 +146,7 @@ def test_policy_matches_model(policy, pick, steps):
 
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
         pool = make_pool(d, policy=policy, data=FRAMES)
-        f = cold_file(pool, "t", PAGES)
+        f = file_on_disk(pool, "t", PAGES)
         base, actual = pool.pool_stats(Area.DATA).misses, []
         for outer, inner, write in steps:
             # inner é pedida com outer pinada
@@ -176,8 +176,8 @@ def test_policy_per_area_example(tmp_path, data, index, data_misses, index_misse
     # ADR 0007: 2 frames por área, nested-loop A B C em 3 passadas e uma busca por passada
     policies = {area: index() for area in Area} | {Area.DATA: data()}
     pool = BufferPool(tmp_path, BS, {area: 2 for area in Area}, policies)
-    s = cold_file(pool, "s", 3)
-    ix = cold_file(pool, "ix", 4, Area.INDEX)
+    s = file_on_disk(pool, "s", 3)
+    ix = file_on_disk(pool, "ix", 4, Area.INDEX)
     for leaf in (2, 3, 4):
         touch(pool, s, 1, 2, 3)
         touch(pool, ix, 1, leaf)  # raiz, depois a folha
@@ -189,7 +189,7 @@ def test_policy_per_area_example(tmp_path, data, index, data_misses, index_misse
 def test_block_nested_loop_example(tmp_path, policy, reads):
     # ADR 0007: R de 10 blocos na área de trabalho com M = 4, S de 5 blocos em 3 frames de dados
     pool = make_pool(tmp_path, policy=policy, data=3, work=4)
-    r, s = cold_file(pool, "r", 10), cold_file(pool, "s", 5)
+    r, s = file_on_disk(pool, "r", 10), file_on_disk(pool, "s", 5)
     # M - 2 blocos de R pinados por vez
     assert pool.frames(Area.WORK) - 2 == 2
     for b in range(1, 11, 2):

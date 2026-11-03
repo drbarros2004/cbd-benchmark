@@ -28,7 +28,7 @@ O enunciado fecha o escopo: cinco organizações primárias, os métodos de aces
 
 - CI no GitHub Actions: `ruff check`, `ruff format --check` e `pytest` em todo push e PR
 - Gerente de arquivos: blocos de tamanho fixo, cabeçalho, blocos livres, contadores de leituras e gravações por arquivo e globais, separando acessos sequenciais de seeks
-- Buffer pool: número de páginas, blocos por página e áreas (dados, índices, catálogo, trabalho); pin/unpin/dirty, write-back com gravação forçada; **duas** políticas de substituição; métricas (requisições, acertos, faltas, taxa de acerto, gravações na expulsão e forçadas)
+- Buffer pool: número de páginas, blocos por página e áreas (dados, índices, catálogo, trabalho); pin/unpin/dirty, gravação na expulsão e gravação forçada; **duas** políticas de substituição; métricas (requisições, acertos, faltas, taxa de acerto, gravações na expulsão e forçadas)
 - Registro em slotted page, com campos variáveis, multivalorados (lista de e-mails, de telefones, de pré-requisitos) e null bitmap
 - Catálogo como arquivo do disco simulado
 - Log de IA e commits `ai-raw`/`review` desde o primeiro componente
@@ -51,7 +51,7 @@ A **ordenação externa** entra como pré-requisito do sort-merge, não como ope
 
 ### Operações
 
-- **Junção:** três tipos (mestre-detalhe por PK-FK; equijoin em campo UNIQUE; equijoin em campo NOT UNIQUE) × três algoritmos (nested-loop em blocos, sort-merge, hash join particionado) × cenários de acesso a–e × três combinações de tamanho (pequena ⋈ pequena, pequena ⋈ grande, grande ⋈ grande)
+- **Junção:** três tipos (mestre-detalhe por PK-FK; equijoin em campo UNIQUE; equijoin em campo NOT UNIQUE) × três algoritmos (nested-loop em blocos, sort-merge, partition-hash join) × cenários de acesso a–e × três combinações de tamanho (pequena ⋈ pequena, pequena ⋈ grande, grande ⋈ grande)
 - **Seleção:** igualdade em campo UNIQUE, faixa em campo UNIQUE, faixa em campo NOT UNIQUE × cenários a–c × seletividades de 0,1% e 50%
 
 ### Bancada
@@ -73,7 +73,7 @@ Nenhum dos três algoritmos usa índice para buscar registros, então os cenári
 
 - **Nested-loop em blocos:** não aproveita nada. Muda só o tamanho do arquivo lido (folhas parcialmente cheias, blocos de overflow), e por isso as células dele variam pouco entre cenários.
 - **Sort-merge:** pula a ordenação do lado organizado em B+ tree pelo campo da junção, que é lido pelas folhas em ordem. Ler em ordem por um índice secundário custa um acesso por registro e costuma perder para ordenar.
-- **Hash join particionado:** pula o particionamento quando os dois lados estão em hash pelo campo da junção com a mesma função e o mesmo número de buckets.
+- **Partition-hash join:** pula o particionamento quando os dois lados estão em hash pelo campo da junção com a mesma função e o mesmo número de buckets.
 
 As consultas de exemplo do enunciado cobrem parte da matriz:
 
