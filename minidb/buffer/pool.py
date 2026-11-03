@@ -40,6 +40,7 @@ class PoolStats:
 
     @property
     def hit_rate(self) -> float:
+        """Acertos sobre requisições; 0 sem requisições."""
         return self.hits / self.requests if self.requests else 0.0
 
 
