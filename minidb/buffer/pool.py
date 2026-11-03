@@ -84,7 +84,7 @@ class BufferPool:
         raise NotImplementedError
         yield
 
-    def flush(self, file_id: int | None = None) -> None:
+    def force_write(self, file_id: int | None = None) -> None:
         """Gravação forçada das páginas dirty do arquivo, ou de todas."""
         raise NotImplementedError
 
