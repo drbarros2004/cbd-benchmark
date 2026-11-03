@@ -83,7 +83,7 @@ Exemplo com um nested-loop em blocos, a relação externa R de 100 blocos, a int
 
 O pin acontece ao entrar no `with` de `page()` e o unpin ao sair, e cada frame tem um contador de pins: a página só pode ser expulsa com o contador em zero, como descrevem o Silberschatz (seção 13.5.1.2, p. 605) e o Elmasri (seção 16.3.1, p. 558). O contador é necessário quando a mesma página é aberta duas vezes ao mesmo tempo, como na junção de uma tabela com ela mesma: com um pin de sim ou não, sair do laço interno despinaria a página enquanto o externo ainda a usa. Não há `pin()` e `unpin()` públicos.
 
-`page()` entrega o bloco como um `memoryview` dos bytes do frame, sem cópia, e o solta no unpin. Usar o `memoryview` depois do `with` levanta erro, em vez de alterar um frame que talvez já guarde outra página, sem ligar o dirty. A janela tem só os bytes do bloco: numa página de 2 blocos, gravar além do bloco pedido dá erro, em vez de corromper o bloco vizinho. Quem altera a página abre com `write=True`, o que a marca como dirty.
+`page()` entrega o bloco como um `memoryview` dos bytes do frame, sem cópia, e o solta no unpin. Usar o `memoryview` depois do `with` levanta erro, em vez de alterar um frame que talvez já guarde outra página, sem ligar o dirty. A proteção vale só para o próprio `memoryview`: uma fatia dele, como `view[0:4]`, guardada numa variável continua apontando para o frame depois do `with`. Por isso nenhuma fatia do bloco sai do `with`, e a revisão confere isso. O cursor das operações de arquivo não precisa delas, porque copia os registros do bloco antes de soltar a página. A janela tem só os bytes do bloco: numa página de 2 blocos, gravar além do bloco pedido dá erro, em vez de corromper o bloco vizinho. Quem altera a página abre com `write=True`, o que a marca como dirty.
 
 Se todos os frames de uma área estão pinados quando chega uma falta, o pool levanta erro: com uma operação por vez, esperar travaria para sempre, e o erro aponta um operador que usa mais frames do que a área tem.
 
@@ -92,6 +92,7 @@ Se todos os frames de uma área estão pinados quando chega uma falta, o pool le
 - **Pin de sim ou não**: quebra o caso da tabela juntada com ela mesma.
 - **`pin()` e `unpin()` públicos, além do `with`**: o cursor que atravessa várias chamadas já copia o bloco e solta a página, e métodos públicos permitiriam um pin sem unpin.
 - **Entregar um `bytearray`**: a fatia de um bloco numa página de vários blocos seria uma cópia, e a alteração se perderia; também não protegeria o uso depois do unpin.
+- **Entregar um objeto próprio que conta as fatias abertas**: pegaria a fatia guardada depois do `with`, mas cada camada teria de convertê-lo antes de usar `struct`, por um caso que a revisão encontra.
 
 ## 7. Gravação forçada
 

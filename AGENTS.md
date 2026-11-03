@@ -30,7 +30,7 @@ Demais pastas: `tests/` (espelha `minidb/` e `bench/`), `results/` (CSVs version
 Os pontos de atenção para code review do enunciado, escritos como regras. Toda mudança de código preserva estes itens, e eles também são o checklist da revisão:
 
 - Toda leitura ou gravação de bloco é contada pelo Buffer Pool.
-- Todo pin tem unpin, garantido pelo `with`; quem altera a página abre com `write=True`.
+- Todo pin tem unpin, garantido pelo `with`; quem altera a página abre com `write=True`, e nenhuma fatia do bloco sai do `with`.
 - A busca binária opera sobre **blocos** (lê o bloco do meio), não sobre registros.
 - A B+ tree mantém a ocupação mínima, encadeia as folhas e propaga divisões até a raiz.
 - Busca e remoção em hash percorrem a cadeia de overflow inteira.
