@@ -58,16 +58,16 @@ Antes desta etapa, o integrante dono da parte 1 tomou as decisões das seções 
 > - Todo acesso a bloco passa pelo `FileManager`, e só o `BufferPool` o chama. Toda leitura física vem de uma falta.
 > - Código enxuto, como pede o `AGENTS.md`: biblioteca padrão, sem camadas nem opções além das que os ADRs pedem, docstrings de uma linha, identificadores em inglês e comentários em português. Cite livro, seção e página quando o código seguir uma regra dos livros.
 > - `ruff check` e `ruff format --check` limpos.
-> - Se os ADRs deixarem alguma escolha em aberto, não decida: escolha o mais simples, marque com um comentário `# DECISÃO:` e liste no fim da resposta.
+> - Se os ADRs deixarem alguma escolha em aberto, não decida: escolha o mais simples, marque com um comentário `# DECISÃO:` e liste no fim da resposta. Uma delas, com certeza, é em que área fica a página de cabeçalho de cada arquivo.
 >
 > Testes em `tests/buffer/` e `tests/files/`, poucos e certeiros, cada um protegendo um comportamento que poderia quebrar:
 >
 > - um scan de N blocos de dados com o pool frio dá N leituras físicas e N faltas com 1 bloco por página, e ⌈N/2⌉ faltas com 2;
-> - as leituras físicas do `FileManager` são iguais aos blocos carregados nas faltas, e as gravações físicas são iguais às gravações na expulsão mais as forçadas;
+> - as leituras físicas do `FileManager` são iguais aos blocos carregados nas faltas e, com 1 bloco por página, as gravações físicas são iguais às gravações na expulsão mais as forçadas;
 > - uma página dirty é gravada na expulsão;
 > - nenhum pin fica pendente, usar o `memoryview` depois do `with` levanta erro, e uma área com todos os frames pinados levanta erro numa falta;
 > - pedir um bloco fora dos blocos alocados levanta erro;
-> - uma propriedade com Hypothesis compara cada política com um modelo simples de LRU e MRU sobre sequências de acessos, com o uso marcado no unpin;
-> - o exemplo da política por área do ADR 0007 (tabela com 13, 11 e 10 faltas) sai igual.
+> - uma propriedade com Hypothesis compara o pool, com cada política, com um modelo de LRU e MRU escrito no próprio teste (uma lista em ordem de uso), sobre sequências de acessos às páginas de uma área, com o uso marcado no unpin;
+> - os exemplos do ADR 0007 saem iguais: a tabela da política por área (13, 11 e 10 faltas) e o nested-loop em blocos com R de 10 blocos na área de trabalho, S de 5 blocos, M = 4 e 3 frames na área de dados (35 leituras com LRU e 25 com MRU).
 >
 > Pronto quando: os testes passam, o `ruff` está limpo e a resposta termina com a lista dos `# DECISÃO:` e do que parecer errado na interface.
