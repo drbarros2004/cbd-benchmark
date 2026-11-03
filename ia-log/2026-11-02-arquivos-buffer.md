@@ -34,3 +34,40 @@ O prompt abaixo foi escrito pela sessão do Claude Code que coordena o trabalho,
 
 1. Interface (`BlockId`, `FileManager`, `BufferPool.page` e companhia), com corpos `NotImplementedError`.
 2. Gerente de arquivos (`minidb/files/file_manager.py`).
+3. Buffer pool (`minidb/buffer/`), com o prompt da seção seguinte.
+
+## Etapa 3: buffer pool
+
+Antes desta etapa, o integrante dono da parte 1 tomou as decisões das seções 2.1 e 2.2 do enunciado numa conversa com o Claude Code, que foram revistas duas vezes por uma sessão independente e registradas em `docs/adr/0006-gerente-de-arquivos.md` e `docs/adr/0007-gerente-de-buffer-pool.md`. A interface (`minidb/buffer/pool.py`) foi alinhada a essas decisões antes do prompt abaixo.
+
+- **Ferramenta:** Claude Code (app desktop)
+- **Modelo:** Claude Opus 5.5 (`claude-opus-5-5`)
+
+### Prompt literal
+
+> Implemente o buffer pool da bancada (`minidb/buffer/`) e o formato do cabeçalho e da lista de blocos livres (`minidb/files/`). Antes de escrever código, leia `AGENTS.md`, `CONTEXT.md`, `docs/adr/0006-gerente-de-arquivos.md`, `docs/adr/0007-gerente-de-buffer-pool.md`, `docs/adr/0003-operacoes-de-arquivo-do-enunciado.md`, `docs/adr/0005-primitivas-do-monitor-como-iteradores.md`, `minidb/files/file_manager.py` e `minidb/buffer/pool.py`. As decisões estão nos dois primeiros ADRs; o código segue o que eles dizem, inclusive os exemplos numéricos, que devem sair iguais da implementação.
+>
+> O que implementar:
+>
+> 1. Em `minidb/files/`, as funções que leem e escrevem os quatro campos do cabeçalho e o ponteiro para o próximo bloco livre dentro de um bloco. Todo deslocamento é checado contra o tamanho do bloco.
+> 2. Em `minidb/buffer/`, as políticas LRU e MRU, implementando o `ReplacementPolicy` de `pool.py`.
+> 3. O `BufferPool`, com a interface de `pool.py` exatamente como está: mesmos nomes, parâmetros e docstrings. Se algo na interface parecer errado ou faltar, não mude: aponte no fim da resposta.
+>
+> Regras:
+>
+> - Todo acesso a bloco passa pelo `FileManager`, e só o `BufferPool` o chama. Toda leitura física vem de uma falta.
+> - Código enxuto, como pede o `AGENTS.md`: biblioteca padrão, sem camadas nem opções além das que os ADRs pedem, docstrings de uma linha, identificadores em inglês e comentários em português. Cite livro, seção e página quando o código seguir uma regra dos livros.
+> - `ruff check` e `ruff format --check` limpos.
+> - Se os ADRs deixarem alguma escolha em aberto, não decida: escolha o mais simples, marque com um comentário `# DECISÃO:` e liste no fim da resposta.
+>
+> Testes em `tests/buffer/` e `tests/files/`, poucos e certeiros, cada um protegendo um comportamento que poderia quebrar:
+>
+> - um scan de N blocos de dados com o pool frio dá N leituras físicas e N faltas com 1 bloco por página, e ⌈N/2⌉ faltas com 2;
+> - as leituras físicas do `FileManager` são iguais aos blocos carregados nas faltas, e as gravações físicas são iguais às gravações na expulsão mais as forçadas;
+> - uma página dirty é gravada na expulsão;
+> - nenhum pin fica pendente, usar o `memoryview` depois do `with` levanta erro, e uma área com todos os frames pinados levanta erro numa falta;
+> - pedir um bloco fora dos blocos alocados levanta erro;
+> - uma propriedade com Hypothesis compara cada política com um modelo simples de LRU e MRU sobre sequências de acessos, com o uso marcado no unpin;
+> - o exemplo da política por área do ADR 0007 (tabela com 13, 11 e 10 faltas) sai igual.
+>
+> Pronto quando: os testes passam, o `ruff` está limpo e a resposta termina com a lista dos `# DECISÃO:` e do que parecer errado na interface.
