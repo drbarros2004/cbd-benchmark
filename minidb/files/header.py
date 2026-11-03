@@ -3,9 +3,8 @@
 import struct
 from typing import NamedTuple
 
-# inteiros sem sinal de 32 bits, little-endian, no início do bloco.
-# unpack_from e pack_into levantam struct.error se o campo passar do fim do bloco
-# ou se o valor não couber no campo: é a checagem contra o tamanho do bloco.
+# inteiros sem sinal de 32 bits, little-endian; unpack_from e pack_into levantam
+# struct.error se o campo passar do fim do bloco.
 _HEADER = struct.Struct("<4I")
 _NEXT_FREE = struct.Struct("<I")
 
