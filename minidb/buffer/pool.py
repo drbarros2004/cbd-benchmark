@@ -2,7 +2,7 @@
 
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
-from dataclasses import astuple, dataclass, replace
+from dataclasses import dataclass, replace
 from enum import StrEnum
 from pathlib import Path
 from typing import Protocol
@@ -210,7 +210,14 @@ class BufferPool:
         """Cópia das métricas da área, ou a soma de todas."""
         if area is not None:
             return replace(self._stats[area])
-        return PoolStats(*map(sum, zip(*map(astuple, self._stats.values()), strict=True)))
+        all_stats = self._stats.values()
+        return PoolStats(
+            requests=sum(s.requests for s in all_stats),
+            hits=sum(s.hits for s in all_stats),
+            misses=sum(s.misses for s in all_stats),
+            eviction_writes=sum(s.eviction_writes for s in all_stats),
+            forced_writes=sum(s.forced_writes for s in all_stats),
+        )
 
     def io_stats(self, file_id: int | None = None) -> IOStats:
         """Cópia dos contadores físicos do arquivo, ou os globais."""
