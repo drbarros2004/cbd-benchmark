@@ -99,6 +99,23 @@ def test_free_list_and_header_in_pool(tmp_path):
     assert pool.free_blocks(f) == 19
 
 
+def test_reopened_file_reads_header_and_free_list_through_the_pool(tmp_path):
+    pool = make_pool(tmp_path)
+    f = cold_file(pool, "t", 3)
+    pool.free(BlockId(f, 2))
+    pool.close()
+    pool = make_pool(tmp_path)
+    f = pool.open_file("t", Area.DATA)
+    assert (pool.num_blocks(f), pool.free_blocks(f)) == (4, 1)
+    assert pool.allocate(f) == BlockId(f, 2)
+    # o cabeçalho na abertura e o bloco livre na alocação: cada leitura vem de uma falta
+    assert pool.io_stats().reads == pool.pool_stats().misses == 2
+    pool.close()
+    other = BufferPool(tmp_path, 2 * BS, {Area.DATA: 2}, {Area.DATA: LRU()})
+    with pytest.raises(ValueError):
+        other.open_file("t", Area.DATA)
+
+
 PAGES, FRAMES = 6, 3
 step = st.tuples(st.integers(1, PAGES), st.none() | st.integers(1, PAGES), st.booleans())
 
