@@ -32,6 +32,7 @@ class Area(StrEnum):
 class PoolStats:
     """Métricas do buffer pool pedidas no enunciado."""
 
+    # um campo novo também precisa entrar na soma de BufferPool.pool_stats()
     requests: int = 0
     hits: int = 0
     misses: int = 0
