@@ -23,7 +23,7 @@ O experimento de blocos por página usa *k* = 1, 2 e 4 com a memória constante 
 
 ## 2. Repartição por tipo de página ou por operação
 
-As duas. Cada arquivo tem uma área padrão, a do seu tipo de página (dados, índice ou catálogo), mas quem pede a página pode escolher outra. A ordenação externa e as junções pedem na área de trabalho o que seguram ou criam: os blocos da relação externa que ficam pinados no nested-loop, as *runs* e as partições. O que só leem de passagem, como a relação interna do nested-loop, passa pela área padrão do arquivo. Se a página pedida já está no pool em outra área, o pedido é um acerto lá mesmo.
+As duas. Cada arquivo tem uma área padrão, a do seu tipo de página (dados, índice ou catálogo), mas quem pede a página pode escolher outra. A ordenação externa e as junções pedem na área de trabalho o que seguram ou criam: os blocos da relação externa que ficam pinados no nested-loop, as *runs* e as partições. O que só leem de passagem, como a relação interna do nested-loop, passa pela área padrão do arquivo. Se a página pedida já está no pool em outra área, o pedido é um acerto lá mesmo. Por isso, numa junção de uma tabela com ela mesma, os blocos da relação externa que a interna já trouxe ficam pinados na área de dados, e a contagem sai da fórmula; as junções da bancada são entre tabelas diferentes.
 
 Assim o tamanho da área de trabalho é o *M* das fórmulas de custo, que o Silberschatz define como a memória disponível para o operador (seções 15.2 e 15.4.1, p. 694 e 701): uma tabela de 1000 blocos com *M* = 10 gera sempre ⌈*b_r* / *M*⌉ = 100 runs (seção 15.4.2, p. 702), o nested-loop em blocos segura *M* − 2 blocos da relação externa por vez (seção 15.5.2, p. 707), e uma tabela pequena é a que cabe na área de trabalho.
 
@@ -57,7 +57,7 @@ Cada área tem a sua política, e a configuração diz qual, porque cada área t
 | Tudo MRU | 6 | 5 | 11 |
 | Dados em MRU, demais áreas em LRU | 6 | 4 | 10 |
 
-Medimos essas três configurações: as duas primeiras são a comparação entre políticas, e a terceira mostra cada área com a política adequada ao seu padrão.
+Medimos essas três configurações: as duas primeiras são a comparação entre políticas, e a terceira mostra cada área com a política adequada ao seu padrão. A coluna do índice supõe que a busca solta cada nó antes de pedir o seguinte, com um nó pinado por vez na descida; se a raiz ficasse pinada até a folha ser lida, ela viraria a usada por último ao ser solta, e a MRU também teria 4 faltas no índice.
 
 Uma página conta como usada no unpin, quando é solta: uma página pinada durante várias outras requisições estava em uso até ser solta. É como o Silberschatz descreve a MRU (seção 13.5.2, p. 609), e como a página que fica muito tempo pinada vai para a área de trabalho, na área de dados a escolha quase não muda as contagens. A política recebe só dois avisos: o uso de um frame e o pedido de escolher, entre os frames sem pin da área, qual expulsar. Quem sabe o que está pinado é só o pool.
 
@@ -73,7 +73,7 @@ Uma página conta como usada no unpin, quando é solta: uma página pinada duran
 
 Não há toss-immediate. Essa estratégia libera o frame de uma página assim que o operador termina de usá-la, como o bloco da relação externa no nested-loop depois do seu último registro (Silberschatz, seção 13.5.2, p. 608), para que blocos que não voltam não ocupem o lugar de páginas que seriam reusadas. Na bancada, a repartição já faz esse papel: o operador pede na área de trabalho o que segura, e só o que lê de passagem passa pela área padrão do arquivo.
 
-Exemplo com um nested-loop em blocos, a relação externa R de 100 blocos, a interna S de 2 e 3 frames na área de dados. Os blocos de R ficam na área de trabalho e são substituídos grupo a grupo; a área de dados só vê S1 e S2, que cabem nela. São 102 faltas com LRU ou MRU, com ou sem toss. Se R passasse pela área de dados, os blocos terminados de R ficariam presos sob a MRU, que nunca os escolhe por não serem os usados por último, e a contagem subiria para 299; esse é o caso que o toss resolve, e ele não ocorre aqui. Nas outras primitivas também não há página reusada a proteger: seleções e scans leem cada bloco uma vez, e a ordenação e o hash join leem as entradas uma vez para gerar runs e partições, que ficam na área de trabalho.
+Exemplo com um nested-loop em blocos, a relação externa R de 100 blocos, a interna S de 2 e 3 frames na área de dados. Os blocos de R ficam na área de trabalho e são substituídos grupo a grupo; a área de dados só vê S1 e S2, que cabem nela. São 102 faltas com LRU ou MRU, com ou sem toss. Se R passasse pela área de dados, pinado enquanto S é lida, cada bloco de R viraria o usado por último ao ser solto: a MRU o expulsaria logo, mas a LRU expulsaria S1 a cada passada, e a contagem subiria para 300. Esse é o caso que o toss resolve, e ele não ocorre aqui. Nas outras primitivas também não há página reusada a proteger: seleções e scans leem cada bloco uma vez, e a ordenação e o hash join leem as entradas uma vez para gerar runs e partições, que ficam na área de trabalho.
 
 **Opções consideradas**
 
