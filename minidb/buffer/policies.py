@@ -1,4 +1,4 @@
-"""Políticas de substituição LRU e MRU (Silberschatz, seção 13.5.2, p. 608–609)."""
+"""Políticas de substituição LRU e MRU."""
 
 
 class LRU:

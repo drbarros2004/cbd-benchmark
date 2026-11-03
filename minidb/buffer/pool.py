@@ -63,7 +63,6 @@ class _Frame:
     buf: bytearray
     page: BlockId | None = None
     # contador, não sim ou não: a mesma página pode estar aberta duas vezes
-    # (Silberschatz, seção 13.5.1.2, p. 605; Elmasri, seção 16.3.1, p. 558)
     pins: int = 0
     dirty: bool = False
 
@@ -194,7 +193,6 @@ class BufferPool:
 
     def force_write(self, file_id: int | None = None) -> None:
         """Gravação forçada das páginas dirty do arquivo, ou de todas."""
-        # Silberschatz, seção 13.5.1.5, p. 607
         for frame in self._frames:
             if frame.dirty and file_id in (None, frame.page.file_id):
                 self._write(frame)

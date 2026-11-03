@@ -8,6 +8,7 @@ Bancada de teste que mede **blocos transferidos entre disco simulado e buffer po
 - Comentários, docstrings, mensagens de commit, issues e documentação em **português**.
 - A documentação descreve o projeto e as decisões do grupo. Ela também é lida por quem avalia o trabalho, então não comenta a avaliação.
 - Use poucas referências cruzadas entre docs: parafraseie o trecho curto em vez de apontar "seção N" ou âncoras, e, quando precisar de um link, aponte para o arquivo.
+- Comentários no código não apontam para ADR: explicam o porquê em poucas palavras ou não existem. A exceção são os testes que reproduzem um exemplo numérico de um ADR, porque os números vêm de lá.
 - As instruções para agentes de IA ficam somente neste arquivo.
 
 ## Arquitetura em camadas
@@ -90,4 +91,4 @@ Os trailers podem ser adicionados com `git commit --trailer "Origem: review" --t
 
 ## Fontes
 
-Fórmulas de custo e algoritmos de referência: `livros/` (local, fora do git), com Elmasri & Navathe, *Fundamentals of Database Systems*, e Silberschatz, Korth & Sudarshan, *Database System Concepts* 7ª ed. Ao usar uma fórmula, cite livro, seção e página no comentário ou no doc.
+Fórmulas de custo e algoritmos de referência: `livros/` (local, fora do git), com Elmasri & Navathe, *Fundamentals of Database Systems*, e Silberschatz, Korth & Sudarshan, *Database System Concepts* 7ª ed. Ao usar uma fórmula ou um algoritmo dos livros, cite livro, seção e página no ADR ou no relatório. No código, a citação fica só na função que calcula uma fórmula de custo, que quem revisa confere contra a página do livro.

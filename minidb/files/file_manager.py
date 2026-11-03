@@ -24,7 +24,7 @@ class IOStats:
 
     @property
     def seeks(self) -> int:
-        """Total de seeks, o S de b * tT + S * tS (Silberschatz, seção 15.2, p. 692)."""
+        """Total de seeks, o S de b * tT + S * tS."""
         return self.read_seeks + self.write_seeks
 
 
