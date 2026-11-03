@@ -32,6 +32,25 @@ Gravação de uma página dirty no disco no momento em que ela é expulsa do buf
 Gravação de uma página no disco por pedido explícito, independente de expulsão.
 _Evitar_: flush, forced output
 
+**Requisição**:
+Pedido de uma página ao buffer pool. Termina em acerto ou em falta.
+
+**Acerto**:
+Requisição de uma página que já está no buffer pool.
+_Evitar_: hit (fora do código)
+
+**Falta**:
+Requisição de uma página que não está no buffer pool e por isso é lida do disco.
+_Evitar_: miss (fora do código), page fault
+
+**Área**:
+Conjunto fixo de frames do buffer pool: dados, índice, catálogo ou trabalho. Uma página só expulsa outra da mesma área, e cada área tem a sua política de substituição. Cada arquivo tem uma área padrão, e o operador pode pedir outra para o que segura ou cria.
+_Evitar_: partição (reservado ao hash join), região
+
+**Pool frio**:
+Estado do buffer pool no começo de cada medição: as áreas de dados, índice e trabalho vazias e a de catálogo mantida.
+_Evitar_: cache limpo
+
 **Slot**:
 Posição de um registro dentro de uma página, registrada no diretório de slots do início da página.
 

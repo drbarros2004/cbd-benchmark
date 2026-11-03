@@ -15,7 +15,16 @@ Bancada de teste para avaliação de desempenho de junções e seleções. A mé
    - `livros/elmasri-navathe-fundamentals.pdf`
    - `livros/silberschatz-db-system-concepts-7ed.pdf`
 3. Ambiente: Python 3.12+ e [uv](https://docs.astral.sh/uv/). Ferramentas: `ruff` (lint e formatação, obrigatório), `pytest`.
-4. Relatórios em LaTeX. Typst é a alternativa, caso o grupo queira testar uma ferramenta nova e o setup seja simples.
+4. Comandos do dia a dia:
+
+   ```bash
+   uv sync                  # monta o ambiente a partir do uv.lock
+   uv run pytest            # testes
+   uv run ruff check        # lint
+   uv run ruff format       # formata o código
+   ```
+
+5. Relatórios em LaTeX. Typst é a alternativa, caso o grupo queira testar uma ferramenta nova e o setup seja simples.
 
 ## Convenções
 
