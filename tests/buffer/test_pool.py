@@ -110,7 +110,12 @@ def test_reopened_file_reads_header_and_free_list_through_the_pool(tmp_path):
     assert pool.allocate(f) == BlockId(f, 2)
     # o cabeçalho na abertura e o bloco livre na alocação: cada leitura vem de uma falta
     assert pool.io_stats().reads == pool.pool_stats().misses == 2
-    pool.close()
+
+
+def test_open_file_rejects_another_block_size(tmp_path):
+    pool = make_pool(tmp_path)
+    pool.create_file("t", Area.DATA)
+    pool.close()  # grava o cabeçalho, com blocos de BS bytes
     other = BufferPool(tmp_path, 2 * BS, {Area.DATA: 2}, {Area.DATA: LRU()})
     with pytest.raises(ValueError):
         other.open_file("t", Area.DATA)
