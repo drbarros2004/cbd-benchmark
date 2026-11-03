@@ -78,6 +78,8 @@ class FileManager:
 
     def close(self, file_id: int | None = None) -> None:
         """Fecha o arquivo, ou todos; os contadores do arquivo fechado continuam em per_file."""
+        if file_id is not None and file_id not in self._fds:
+            raise ValueError(f"arquivo {file_id} não está aberto")
         for i in list(self._fds) if file_id is None else [file_id]:
             os.close(self._fds.pop(i))
         self._ids = {name: i for name, i in self._ids.items() if i in self._fds}

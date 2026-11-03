@@ -56,3 +56,5 @@ def test_closing_one_file_keeps_its_counters_and_never_reuses_its_id(fm):
     assert sum(s.writes for s in fm.per_file.values()) == fm.total.writes
     with pytest.raises(ValueError):
         fm.read(BlockId(a, 1), buf)
+    with pytest.raises(ValueError):
+        fm.close(a)
