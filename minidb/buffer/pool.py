@@ -154,8 +154,7 @@ class BufferPool:
 
     def num_blocks(self, file_id: int) -> int:
         """Número de blocos do arquivo, contando o cabeçalho e os livres."""
-        # DECISÃO: vem da cópia derivada, sem pedir o cabeçalho ao pool, para que um
-        # scan com o pool frio custe b_r leituras, como nos exemplos do ADR 0007
+        # cópia derivada, sem pedir o cabeçalho: um scan com o pool frio custa b_r (ADR 0006)
         return self._num_blocks[file_id]
 
     def free_blocks(self, file_id: int) -> int:
