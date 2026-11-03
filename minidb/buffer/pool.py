@@ -301,8 +301,8 @@ class BufferPool:
         if i is None:
             i = self._load(first, self._area[block.file_id])
             if first != block:
-                # DECISÃO: com mais de um bloco por página, trazer a página lê os blocos
-                # dela já alocados, e essa leitura conta como requisição e falta
+                # com mais de um bloco por página, trazer a página lê os blocos dela já
+                # alocados, e toda leitura física vem de uma falta (ADR 0007)
                 self._stats[self._frames[i].area].requests += 1
                 self._stats[self._frames[i].area].misses += 1
         frame = self._frames[i]
