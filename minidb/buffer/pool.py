@@ -90,7 +90,7 @@ class BufferPool:
         ]
         self._table: dict[BlockId, int] = {}  # primeiro bloco da página -> frame
         self._area: dict[int, Area] = {}  # área padrão de cada arquivo aberto
-        # cópia derivada do cabeçalho, atualizada a cada alocação (ADR 0006)
+        # cópia derivada do cabeçalho, atualizada a cada alocação
         self._num_blocks: dict[int, int] = {}
 
     def create_file(self, name: str, area: Area) -> int:
@@ -143,8 +143,6 @@ class BufferPool:
             raise ValueError("o cabeçalho nunca fica livre")
         with self.page(BlockId(block.file_id, 0), write=True) as view:
             header = read_header(view)
-            # DECISÃO: o bloco liberado é pedido ao pool como qualquer página
-            # (requisição e, se não estiver no pool, falta) para gravar o ponteiro
             with self.page(block, write=True) as free_view:
                 write_next_free(free_view, header.first_free)
             write_header(
@@ -154,7 +152,7 @@ class BufferPool:
 
     def num_blocks(self, file_id: int) -> int:
         """Número de blocos do arquivo, contando o cabeçalho e os livres."""
-        # cópia derivada, sem pedir o cabeçalho: um scan com o pool frio custa b_r (ADR 0006)
+        # cópia derivada, sem pedir o cabeçalho: um scan com o pool frio custa b_r
         return self._num_blocks[file_id]
 
     def free_blocks(self, file_id: int) -> int:
@@ -173,7 +171,6 @@ class BufferPool:
         i = self._table.get(first)
         hit = i is not None
         if i is None:
-            # DECISÃO: o cabeçalho também vai para a área padrão do arquivo
             i = self._load(first, area or self._area[block.file_id])
         frame = self._frames[i]
         stats = self._stats[frame.area]
@@ -183,14 +180,13 @@ class BufferPool:
         frame.pins += 1
         view = self._view(frame, block.block_no - first.block_no)
         if not write:
-            # DECISÃO: sem write=True o bloco é só leitura, e gravar nele levanta TypeError
             view = view.toreadonly()
         try:
             yield view
         finally:
             view.release()
             frame.pins -= 1
-            # DECISÃO: o dirty é ligado no unpin, não no pin: uma gravação forçada com a
+            # o dirty é ligado no unpin, não no pin: uma gravação forçada com a
             # página ainda pinada não perde o que for alterado depois dela
             frame.dirty |= write
             self._policies[frame.area].access(i)
@@ -261,7 +257,7 @@ class BufferPool:
         frame.dirty = False
 
     def _load(self, first: BlockId, area: Area) -> int:
-        """Traz a página para um frame da área, lendo só os blocos alocados (ADR 0007)."""
+        """Traz a página para um frame da área, lendo só os blocos alocados."""
         i = self._victim(area)
         frame = self._frames[i]
         frame.buf[:] = bytes(len(frame.buf))  # blocos ainda não alocados ficam zerados
@@ -295,20 +291,20 @@ class BufferPool:
             frame.page = None
 
     def _new_block(self, block: BlockId) -> memoryview:
-        """Põe o bloco recém-alocado no pool zerado e dirty, sem lê-lo do disco (ADR 0006)."""
+        """Põe o bloco recém-alocado no pool zerado e dirty, sem lê-lo do disco."""
         first = self._first(block)
         i = self._table.get(first)
         if i is None:
             i = self._load(first, self._area[block.file_id])
             if first != block:
                 # com mais de um bloco por página, trazer a página lê os blocos dela já
-                # alocados, e toda leitura física vem de uma falta (ADR 0007)
+                # alocados, e toda leitura física vem de uma falta
                 self._stats[self._frames[i].area].requests += 1
                 self._stats[self._frames[i].area].misses += 1
         frame = self._frames[i]
         view = self._view(frame, block.block_no - first.block_no)
         view[:] = bytes(self.block_size)
         frame.dirty = True
-        # DECISÃO: a alocação conta como uso para a política, já que não há unpin
+        # a alocação conta como uso para a política, já que não há unpin
         self._policies[frame.area].access(i)
         return view

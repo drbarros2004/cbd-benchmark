@@ -38,7 +38,7 @@ def test_cold_scan_reads_each_block_once(tmp_path, k):
     pool = make_pool(tmp_path, k=k, data=4)
     f = cold_file(pool, "t", 5)
     touch(pool, f, *range(1, 6))
-    # as leituras são os blocos carregados nas faltas: 5 com k = 1 ou 2 (ADR 0007)
+    # as leituras são os blocos carregados nas faltas: 5 com k = 1 ou 2
     assert pool.io_stats().reads == 5
     assert pool.pool_stats(Area.DATA).misses == math.ceil(5 / k)
 
@@ -86,7 +86,7 @@ def test_free_list_and_header_in_pool(tmp_path):
     pool = make_pool(tmp_path)
     f = cold_file(pool, "t", 0)
     blocks = [pool.allocate(f) for _ in range(100)]
-    # o cabeçalho continua no pool entre as alocações (ADR 0006)
+    # o cabeçalho continua no pool entre as alocações
     stats = pool.pool_stats(Area.DATA)
     assert (stats.misses, stats.hits) == (1, 99)
     for b in blocks[:20]:
