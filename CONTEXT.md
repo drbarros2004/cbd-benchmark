@@ -91,7 +91,7 @@ No nested-loop, a externa é lida uma vez e a interna uma vez por grupo de bloco
 _Evitar_: tabela da esquerda/direita
 
 **Seletividade**:
-Fração dos registros que satisfazem o predicado. Baixa é 0,1% e alta é 50%, como no enunciado: seletividade alta devolve muitos registros.
+Fração dos registros que satisfazem o predicado. Baixa é 1% e alta é 50%, como no enunciado: seletividade alta devolve muitos registros.
 _Evitar_: "consulta seletiva" (sugere o sentido inverso)
 
 ### Notação de custo
