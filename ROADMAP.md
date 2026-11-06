@@ -52,7 +52,7 @@ A **ordenação externa** entra como pré-requisito do sort-merge, não como ope
 ### Operações
 
 - **Junção:** NATURAL JOIN mestre-detalhe por PK-FK × três algoritmos (nested-loop em blocos, sort-merge, partition-hash join) × cenários de acesso a–e × três combinações de tamanho (pequena ⋈ pequena, pequena ⋈ grande, grande ⋈ grande)
-  - Prioridade menor: equijoin em campo UNIQUE, Aluno ⋈ Detalhes_do_Aluno pelo CPF, com os três algoritmos. Usa tabelas e campo que já estão no esquema, e cada aluno casa com um detalhe.
+  - Prioridade menor: equijoin em campo UNIQUE, Aluno ⋈ Detalhes_do_Aluno pelo CPF, com os três algoritmos. Usa tabelas e campo que já estão no esquema, e cada aluno casa com um detalhe. As duas tabelas são grandes, então cobre só grande ⋈ grande, e o relatório declara essa cobertura parcial como escolha.
   - Opcional, só se sobrar tempo: equijoin em campo NOT UNIQUE. É muitos-para-muitos, o resultado pode passar do tamanho das entradas, e o sort-merge precisa casar grupos de valores repetidos dos dois lados.
 - **Seleção:** igualdade em campo UNIQUE e faixa em campo NOT UNIQUE × cenários a–c × seletividades de 1% e 50%
   - A faixa em campo UNIQUE, opcional no enunciado, também é medida: usa a mesma primitiva da faixa em NOT UNIQUE sobre estruturas que já existem.
