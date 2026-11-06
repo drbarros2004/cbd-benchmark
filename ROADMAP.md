@@ -8,7 +8,7 @@ Ordem de trabalho e entregáveis. Tarefas granulares ficam nas **issues**; este 
 
 - [ ] **Repositório:** código, script de geração da base, script da bancada, CSVs em `results/`
 - [ ] **Relatório técnico (PDF)**
-  - [ ] (a) decisões de projeto: blocos, blocagem, base, campos, chaves, estruturas e cabeçalhos, campos de ordenação, funções de hash, ordem das árvores, configurações do buffer pool
+  - [ ] (a) decisões de projeto, cada uma justificada contra as opções preteridas: blocos, blocagem, base, campos, chaves, estruturas e cabeçalhos, campos de ordenação, funções de hash, ordem das árvores, configurações do buffer pool
   - [ ] (b) tabelas e gráficos: medido × estimado
   - [ ] (c) conclusão: recomendações de organização, índices e buffer pool por tipo de carga
 - [ ] **Relatório de IA (PDF)**
@@ -22,13 +22,13 @@ Ordem de trabalho e entregáveis. Tarefas granulares ficam nas **issues**; este 
 
 ## Escopo
 
-O enunciado fecha o escopo: cinco organizações primárias, os métodos de acesso da tabela de cada uma, e só junção e seleção como operações. Tudo abaixo é obrigatório; a ordem é a de dependência.
+O enunciado fecha o escopo: cinco organizações primárias, os métodos de acesso da tabela de cada uma, e só junção e seleção como operações. Tudo abaixo é obrigatório, salvo o que está marcado como prioridade menor ou opcional; a ordem é a de dependência.
 
 ### Base
 
 - CI no GitHub Actions: `ruff check`, `ruff format --check` e `pytest` em todo push e PR
 - Gerente de arquivos: blocos de tamanho fixo, cabeçalho, blocos livres, contadores de leituras e gravações por arquivo e globais, separando acessos sequenciais de seeks
-- Buffer pool: número de páginas, blocos por página e áreas (dados, índices, catálogo, trabalho); pin/unpin/dirty, gravação na expulsão e gravação forçada; **duas** políticas de substituição; métricas (requisições, acertos, faltas, taxa de acerto, gravações na expulsão e forçadas)
+- Buffer pool: número de páginas, blocos por página e áreas (dados, índices, catálogo, trabalho); pin/unpin/dirty, gravação na expulsão e gravação forçada; política de substituição escolhida para cada operação, entre LRU e MRU; métricas (requisições, acertos, faltas, taxa de acerto, gravações na expulsão e forçadas)
 - Registro em slotted page, com campos variáveis, multivalorados (lista de e-mails, de telefones, de pré-requisitos) e null bitmap
 - Catálogo como arquivo do disco simulado
 - Log de IA e commits `ai-raw`/`review` desde o primeiro componente
@@ -51,8 +51,11 @@ A **ordenação externa** entra como pré-requisito do sort-merge, não como ope
 
 ### Operações
 
-- **Junção:** três tipos (mestre-detalhe por PK-FK; equijoin em campo UNIQUE; equijoin em campo NOT UNIQUE) × três algoritmos (nested-loop em blocos, sort-merge, partition-hash join) × cenários de acesso a–e × três combinações de tamanho (pequena ⋈ pequena, pequena ⋈ grande, grande ⋈ grande)
-- **Seleção:** igualdade em campo UNIQUE, faixa em campo UNIQUE, faixa em campo NOT UNIQUE × cenários a–c × seletividades de 0,1% e 50%
+- **Junção:** NATURAL JOIN mestre-detalhe por PK-FK × três algoritmos (nested-loop em blocos, sort-merge, partition-hash join) × cenários de acesso a–e × três combinações de tamanho (pequena ⋈ pequena, pequena ⋈ grande, grande ⋈ grande)
+  - Prioridade menor: equijoin em campo UNIQUE, Aluno ⋈ Detalhes_do_Aluno pelo CPF, com os três algoritmos. Usa tabelas e campo que já estão no esquema, e cada aluno casa com um detalhe.
+  - Opcional, só se sobrar tempo: equijoin em campo NOT UNIQUE. É muitos-para-muitos, o resultado pode passar do tamanho das entradas, e o sort-merge precisa casar grupos de valores repetidos dos dois lados.
+- **Seleção:** igualdade em campo UNIQUE e faixa em campo NOT UNIQUE × cenários a–c × seletividades de 1% e 50%
+  - A faixa em campo UNIQUE, opcional no enunciado, também é medida: usa a mesma primitiva da faixa em NOT UNIQUE sobre estruturas que já existem.
 
 ### Bancada
 
@@ -67,7 +70,7 @@ O enunciado retira: arquivo ordenado, hash dinâmico, bitmap, índice ordenado d
 
 ## Matriz de experimentos
 
-A junção dá 3 tipos × 3 algoritmos × 5 cenários × 3 tamanhos = 135 combinações, vezes 2 políticas de substituição; a seleção dá cerca de 15, vezes 2 políticas. Cada cenário ainda pode ser realizado com B+ tree ou hash, e o grupo escolhe uma realização por cenário e a justifica.
+A junção mestre-detalhe dá 3 algoritmos × 5 cenários × 3 tamanhos = 45 combinações, e o equijoin pelo CPF acrescenta 3 algoritmos em cada cenário em que roda. A seleção dá 15: 3 da igualdade, que devolve um registro, e 6 de cada faixa. A política de substituição não multiplica a matriz, porque cada operação roda com a política escolhida para ela; só o nested-loop é medido também com a preterida, para justificar a escolha. Cada cenário ainda pode ser realizado com B+ tree ou hash, e o grupo escolhe uma realização por cenário e a justifica.
 
 Nenhum dos três algoritmos usa índice para buscar registros, então os cenários de acesso só mudam o custo quando o algoritmo aproveita a estrutura:
 
@@ -80,18 +83,19 @@ As consultas de exemplo do enunciado cobrem parte da matriz:
 | Tipo de junção | pequena ⋈ pequena | pequena ⋈ grande | grande ⋈ grande |
 |---|---|---|---|
 | Mestre-detalhe | Curso ⋈ Disciplina | Curso ⋈ Aluno | Aluno ⋈ Inscrição |
-| UNIQUE | a definir | a definir | Aluno ⋈ Detalhes por CPF |
-| NOT UNIQUE | a definir | Turma ⋈ Aluno pelo professor | a definir |
+| UNIQUE (prioridade menor) | — | — | Aluno ⋈ Detalhes por CPF |
+| NOT UNIQUE (opcional) | — | Turma ⋈ Aluno pelo professor | — |
 
-As células vazias pedem tabelas ou campos novos no gerador, o que o enunciado permite. Se Disciplina e Turma são pequenas depende de *M* e do tamanho do bloco, e isso é verificado depois que eles forem fixados.
+Os equijoins ficam só com as células das consultas de exemplo: as demais pediriam tabelas ou campos novos no gerador para uma parte opcional.
+
+Na seleção por faixa em campo UNIQUE sobre heap, o índice secundário é hash e não serve para faixa, então o cenário c cai na varredura. O grupo mede assim mesmo, e o resultado entra na conclusão. Se Disciplina e Turma são pequenas depende de *M* e do tamanho do bloco, e isso é verificado depois que eles forem fixados.
 
 ## Pontos a esclarecer com o professor
 
-1. Os tipos de junção 2 e 3 usam campos "que não ditam a organização primária", mas os cenários b, c e d põem o campo da junção na organização primária. Os cenários b a d valem só para a junção mestre-detalhe?
+1. Os equijoins usam campos "que não ditam a organização primária", mas os cenários b, c e d põem o campo da junção na organização primária. Os cenários b a d valem só para a junção mestre-detalhe? Até a resposta, o equijoin pelo CPF roda nos cenários a e e, os que não contradizem o texto.
 2. "Índice secundário *clustering*" na B+ tree e no hash: um índice secundário não determina a ordem do arquivo, então não é de agrupamento nos dois livros. A leitura do grupo é uma B+ tree secundária sobre campo NOT UNIQUE, com uma entrada por valor.
-3. A seleção por igualdade em campo UNIQUE devolve um registro, e as seletividades de 0,1% e 50% se aplicam só às seleções por faixa.
-4. No heap, o índice secundário em campo UNIQUE é hash e não serve para faixa: a seleção por faixa em campo UNIQUE no cenário c cai na varredura. O grupo mede assim mesmo, e o resultado entra na conclusão.
-5. Os indicadores pedem a ocupação "antes e depois das cargas de manutenção", mas inserção e remoção não estão entre as operações medidas. O grupo roda uma carga de manutenção só para medir a ocupação.
+3. A seleção por igualdade em campo UNIQUE devolve um registro, e as seletividades de 1% e 50% se aplicam só às seleções por faixa.
+4. Os indicadores pedem a ocupação "antes e depois das cargas de manutenção", mas inserção e remoção não estão entre as operações medidas. O grupo roda uma carga de manutenção só para medir a ocupação.
 
 ## Organização do grupo
 
@@ -108,7 +112,7 @@ Cada parte tem uma pessoa dona, que a entende a fundo:
 As decisões internas de cada componente ficam com o dono, quando o componente começar. Elas aparecem listadas na issue e são registradas nela ou num ADR. O enunciado pede que o grupo decida, entre outras:
 
 - tamanho do bloco entre 2 KB, 4 KB e 8 KB, e blocagem *spanned* ou *unspanned*;
-- as duas políticas de substituição. LRU × MRU é o contraste que o Silberschatz discute para o nested-loop (seção 13.5.2, p. 608–609): MRU é a política ótima para a relação interna, o oposto do que o LRU supõe;
+- a política de substituição de cada operação, entre LRU, MRU, FIFO e Clock. No nested-loop, a MRU é a política ótima para a relação interna, o oposto do que a LRU supõe (Silberschatz, seção 13.5.2, p. 608–609);
 - toss-immediate, retenção preferencial de páginas de índice e catálogo, e prefetching;
 - ordem da B+ tree, ocupação mínima e carga em massa ou registro a registro;
 - função de hash, tamanho dos buckets, tratamento de overflow e fator de carga.
