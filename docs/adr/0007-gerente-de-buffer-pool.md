@@ -57,7 +57,7 @@ Daí a escolha:
 | Dados | MRU | LRU |
 | Índice, catálogo e trabalho | LRU | LRU |
 
-Nas demais primitivas, a política da área de dados não muda as contagens: seleções e scans leem cada bloco uma vez, e a ordenação e o hash join leem as entradas uma vez. A LRU fica como padrão porque protege as páginas reusadas quando há reuso, como a raiz do índice.
+Nas demais primitivas, a política da área de dados quase não muda as contagens: scans leem cada bloco uma vez, e a ordenação e o hash join leem as entradas uma vez. A exceção é a seleção via índice secundário, em que ponteiros de registro diferentes levam ao mesmo bloco de dados: num heap de 1000 blocos, uma faixa de 50% com 10.000 registros pede cada bloco cerca de 10 vezes, e quantos desses pedidos acertam depende da política e da ordem dos ponteiros no índice. Essa ordem é decidida com o índice secundário, e a comparação entre as políticas nessa seleção, junto com ela. Até lá, a LRU fica como padrão, porque protege as páginas reusadas, como a raiz do índice.
 
 Cada área tem a sua política porque cada área tem um padrão de acesso diferente. Exemplo com 2 frames por área, o nested-loop acima e, a cada passada, uma busca no índice (R L1, R L2, R L3, com R a raiz):
 
@@ -69,7 +69,7 @@ Cada área tem a sua política porque cada área tem um padrão de acesso difere
 
 Só a terceira linha acerta as duas áreas, e é ela a escolha para o nested-loop. Na bancada, o nested-loop não usa índice, então ela empata com "tudo MRU"; a tabela é a justificativa da política por área, não um experimento. A coluna do índice supõe que a busca solta cada nó antes de pedir o seguinte, com um nó pinado por vez na descida; se a raiz ficasse pinada até a folha ser lida, ela viraria a usada por último ao ser solta, e a MRU também teria 4 faltas no índice.
 
-A matriz é medida só com a política escolhida. Para justificar a escolha contra a preterida, um experimento pequeno mede o nested-loop com LRU e com MRU na área de dados, nas três combinações de tamanho; nas demais primitivas, a comparação daria números iguais.
+A matriz é medida só com a política escolhida. Para justificar a escolha contra a preterida, um experimento pequeno mede o nested-loop com LRU e com MRU na área de dados, nas três combinações de tamanho.
 
 Uma página conta como usada no unpin, quando é solta: uma página pinada durante várias outras requisições estava em uso até ser solta. Um bloco novo entra no pool sem pin e conta como usado na alocação. É como o Silberschatz descreve a MRU (seção 13.5.2, p. 609), e como a página que fica muito tempo pinada vai para a área de trabalho, na área de dados a escolha quase não muda as contagens. A política recebe só dois avisos: o uso de um frame e o pedido de escolher, entre os frames sem pin da área, qual expulsar. Quem sabe o que está pinado é só o pool.
 
@@ -87,7 +87,7 @@ Uma página conta como usada no unpin, quando é solta: uma página pinada duran
 
 Não há toss-immediate. Essa estratégia libera o frame de uma página assim que o operador termina de usá-la, como o bloco da relação externa no nested-loop depois do seu último registro (Silberschatz, seção 13.5.2, p. 608), para que blocos que não voltam não ocupem o lugar de páginas que seriam reusadas. Na bancada, a repartição já faz esse papel: o operador pede na área de trabalho o que segura, e só o que lê de passagem passa pela área padrão do arquivo.
 
-Exemplo com um nested-loop em blocos, a relação externa R de 100 blocos, a interna S de 2 e 3 frames na área de dados. Os blocos de R ficam na área de trabalho e são substituídos grupo a grupo; a área de dados só vê S1 e S2, que cabem nela. São 102 faltas com LRU ou MRU, com ou sem toss. Se R passasse pela área de dados, pinado enquanto S é lida, cada bloco de R viraria o usado por último ao ser solto: a MRU o expulsaria logo, mas a LRU expulsaria S1 a cada passada, e a contagem subiria para 300. Esse é o caso que o toss resolve, e ele não ocorre aqui. Nas outras primitivas também não há página reusada a proteger: seleções e scans leem cada bloco uma vez, e a ordenação e o hash join leem as entradas uma vez para gerar runs e partições, que ficam na área de trabalho.
+Exemplo com um nested-loop em blocos, a relação externa R de 100 blocos, a interna S de 2 e 3 frames na área de dados. Os blocos de R ficam na área de trabalho e são substituídos grupo a grupo; a área de dados só vê S1 e S2, que cabem nela. São 102 faltas com LRU ou MRU, com ou sem toss. Se R passasse pela área de dados, pinado enquanto S é lida, cada bloco de R viraria o usado por último ao ser solto: a MRU o expulsaria logo, mas a LRU expulsaria S1 a cada passada, e a contagem subiria para 300. Esse é o caso que o toss resolve, e ele não ocorre aqui. Nas outras primitivas o caso também não aparece: scans leem cada bloco uma vez, a ordenação e o hash join leem as entradas uma vez para gerar runs e partições, que ficam na área de trabalho, e na seleção via índice secundário os blocos de dados voltam a ser pedidos, então liberá-los na hora só aumentaria as faltas.
 
 **Opções consideradas**
 
