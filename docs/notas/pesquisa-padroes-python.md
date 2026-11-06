@@ -55,7 +55,7 @@ with pool.page(bid, write=True) as data:
 
 | Protocolo | Implementações |
 |---|---|
-| `ReplacementPolicy` | LRU, MRU, FIFO, Clock |
+| `ReplacementPolicy` | LRU, MRU |
 | `FileOrganization` | heap, B+ tree, hash estático |
 | `Index` | B+ tree, hash estático |
 
