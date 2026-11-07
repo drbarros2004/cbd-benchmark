@@ -335,6 +335,11 @@ def generate(seed: int, scale: float = 1.0) -> dict[str, list[tuple]]:
             _digits(fake.postcode()),
         )
 
+    def person(sex: str) -> str:
+        # nome e sobrenome sem título: o fake.name() às vezes devolve "Dr." ou "Sra."
+        first = fake.first_name_female() if sex == "F" else fake.first_name_male()
+        return _fit(f"{first} {fake.last_name()}", 60)
+
     def phones() -> list[str]:
         return [_fit(fake.phone_number(), 20) for _ in range(rng.randint(1, 3))]
 
@@ -347,7 +352,7 @@ def generate(seed: int, scale: float = 1.0) -> dict[str, list[tuple]]:
         by_unit[unit].append(siape)
         emails = [fake.email() for _ in range(rng.randint(1, 3))]
         degree = rng.choice(("Doutorado", "Doutorado", "Doutorado", "Mestrado"))
-        professor.append((siape, _fit(fake.name(), 60), unit, degree, emails))
+        professor.append((siape, person(rng.choice("FM")), unit, degree, emails))
 
     curso, disciplina = [], []
     course_unit = {}
@@ -430,7 +435,7 @@ def generate(seed: int, scale: float = 1.0) -> dict[str, list[tuple]]:
         dre = int(f"1{year % 100:02d}{next(suffixes[year]):06d}")
         cpf = _digits(fake.unique.cpf())
         sex = rng.choice("FM")
-        name = fake.name_female() if sex == "F" else fake.name_male()
+        name = person(sex)
         code = rng.choice(course_codes)
         advisor = rng.choice(by_unit[course_unit[code]]) if rng.random() < ADVISED else None
 
@@ -450,14 +455,14 @@ def generate(seed: int, scale: float = 1.0) -> dict[str, list[tuple]]:
         emails = [fake.email() for _ in range(rng.randint(0, 3))]
         # nascidos de 1991 a 2009, de 17 a 35 anos em 2026; não depende da data de hoje
         birth = date(1991, 1, 1) + timedelta(days=rng.randrange(19 * 365))
-        aluno.append((dre, cpf, _fit(name, 60), birth, sex, *address(), emails, code, cr, advisor))
+        aluno.append((dre, cpf, name, birth, sex, *address(), emails, code, cr, advisor))
         detalhes.append(
             (
                 cpf,
                 _fit(fake.rg(), 12),
-                _fit(fake.name_female(), 60),
-                _fit(fake.name_male(), 60) if rng.random() < 0.85 else None,
-                _fit(fake.name(), 60) if rng.random() < 0.02 else None,
+                person("F"),
+                person("M") if rng.random() < 0.85 else None,
+                person(rng.choice("FM")) if rng.random() < 0.02 else None,
                 *rng.choice(CITIES),
                 phones(),
                 rng.choices(
