@@ -124,7 +124,7 @@ def generate(seed: int, scale: float = 1.0) -> dict[str, list[tuple]]:
         for i, (topic, num) in enumerate(zip(topics, numbers, strict=True)):
             period = 1 + i * periods // len(TOPICS)
             dcode = f"{prefix}{num}"
-            cr = rng.choice((2.0, 4.0, 4.0, 5.0, 6.0))
+            credit = rng.choice((2.0, 4.0, 4.0, 5.0, 6.0))
             before = [c for p, c in earlier if p < period]
             requisites = rng.sample(before, min(rng.randint(0, 3), len(before)))
             ementa = _fit(f"{topic}: {fake.sentence(nb_words=8)}", 80)
@@ -134,8 +134,8 @@ def generate(seed: int, scale: float = 1.0) -> dict[str, list[tuple]]:
                     code,
                     topic,
                     ementa,
-                    cr,
-                    int(cr * 15),
+                    credit,
+                    int(credit * 15),
                     rng.choice((0, 0, 30)),
                     rng.choice((0, 0, 0, 30)),
                     period,
@@ -143,7 +143,7 @@ def generate(seed: int, scale: float = 1.0) -> dict[str, list[tuple]]:
                 )
             )
             earlier.append((period, dcode))
-            credits[dcode] = cr
+            credits[dcode] = credit
             disciplines_of[code].append(dcode)
 
     # turmas, indexadas por (curso, semestre) -> disciplina -> números das turmas
