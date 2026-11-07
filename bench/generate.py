@@ -7,47 +7,272 @@ from faker import Faker
 
 SEMESTERS = ((2025, 1), (2025, 2), (2026, 1), (2026, 2))
 
-# (nome, unidade, prefixo dos códigos de disciplina, duração em períodos)
-COURSES = (
-    ("Engenharia de Computação e Informação", "Escola Politécnica", "EEC", 10),
-    ("Engenharia Civil", "Escola Politécnica", "ECV", 10),
-    ("Engenharia Elétrica", "Escola Politécnica", "EEL", 10),
-    ("Ciência da Computação", "Instituto de Computação", "ICP", 8),
-    ("Matemática", "Instituto de Matemática", "MAT", 8),
-    ("Matemática Aplicada", "Instituto de Matemática", "MAP", 8),
-    ("Estatística", "Instituto de Matemática", "MAE", 8),
-    ("Física", "Instituto de Física", "FIS", 8),
-    ("Química", "Instituto de Química", "IQG", 8),
-    ("Astronomia", "Observatório do Valongo", "OVA", 8),
+# ciclos básicos compartilhados, em ordem de currículo
+ENGINEERING = (
+    "Cálculo I",
+    "Física I",
+    "Química Geral",
+    "Programação",
+    "Desenho Técnico",
+    "Cálculo II",
+    "Física II",
+    "Álgebra Linear",
+    "Física Experimental",
+    "Cálculo III",
+    "Física III",
+    "Mecânica",
+    "Probabilidade e Estatística",
+    "Cálculo IV",
+    "Cálculo Numérico",
+)
+SCIENCES = (
+    "Cálculo I",
+    "Geometria Analítica",
+    "Física I",
+    "Programação",
+    "Cálculo II",
+    "Álgebra Linear",
+    "Física II",
+    "Cálculo III",
+    "Probabilidade",
+    "Cálculo Numérico",
 )
 
-# um tema por disciplina de cada curso
-TOPICS = (
-    "Cálculo",
-    "Álgebra Linear",
-    "Programação",
-    "Estruturas de Dados",
-    "Probabilidade",
-    "Física Básica",
-    "Química Geral",
-    "Mecânica",
-    "Eletromagnetismo",
-    "Métodos Numéricos",
-    "Banco de Dados",
-    "Redes",
-    "Inferência Estatística",
-    "Geometria Analítica",
-    "Circuitos",
-    "Termodinâmica",
-    "Análise Real",
-    "Otimização",
-    "Sistemas Operacionais",
-    "Compiladores",
-    "Teoria dos Grafos",
-    "Equações Diferenciais",
-    "Laboratório",
-    "Projeto Integrado",
-    "Seminários",
+# (nome, unidade, prefixo dos códigos de disciplina, duração em períodos, disciplinas)
+COURSES = (
+    (
+        "Engenharia de Computação e Informação",
+        "Escola Politécnica",
+        "EEC",
+        10,
+        ENGINEERING
+        + (
+            "Estruturas de Dados",
+            "Circuitos Lógicos",
+            "Sistemas Digitais",
+            "Arquitetura de Computadores",
+            "Sistemas Operacionais",
+            "Banco de Dados",
+            "Redes de Computadores",
+            "Compiladores",
+            "Engenharia de Software",
+            "Projeto de Graduação",
+        ),
+    ),
+    (
+        "Engenharia Civil",
+        "Escola Politécnica",
+        "ECV",
+        10,
+        ENGINEERING
+        + (
+            "Topografia",
+            "Resistência dos Materiais",
+            "Materiais de Construção",
+            "Mecânica dos Solos",
+            "Hidráulica",
+            "Estruturas de Concreto",
+            "Estruturas de Aço",
+            "Saneamento",
+            "Transportes",
+            "Projeto de Graduação",
+        ),
+    ),
+    (
+        "Engenharia Elétrica",
+        "Escola Politécnica",
+        "EEL",
+        10,
+        ENGINEERING
+        + (
+            "Circuitos Elétricos I",
+            "Circuitos Elétricos II",
+            "Eletromagnetismo",
+            "Eletrônica I",
+            "Sinais e Sistemas",
+            "Eletrônica II",
+            "Controle Linear",
+            "Máquinas Elétricas",
+            "Sistemas de Potência",
+            "Projeto de Graduação",
+        ),
+    ),
+    (
+        "Ciência da Computação",
+        "Instituto de Computação",
+        "ICP",
+        8,
+        SCIENCES
+        + (
+            "Matemática Discreta",
+            "Estruturas de Dados",
+            "Algoritmos",
+            "Teoria dos Grafos",
+            "Arquitetura de Computadores",
+            "Linguagens Formais",
+            "Sistemas Operacionais",
+            "Banco de Dados",
+            "Redes de Computadores",
+            "Compiladores",
+            "Teoria da Computação",
+            "Computação Gráfica",
+            "Inteligência Artificial",
+            "Engenharia de Software",
+            "Monografia",
+        ),
+    ),
+    (
+        "Matemática",
+        "Instituto de Matemática",
+        "MAT",
+        8,
+        SCIENCES
+        + (
+            "Álgebra I",
+            "Análise Real I",
+            "Cálculo IV",
+            "Álgebra II",
+            "Análise Real II",
+            "Equações Diferenciais",
+            "Álgebra Linear II",
+            "Teoria dos Números",
+            "Variável Complexa",
+            "Topologia",
+            "Geometria Diferencial",
+            "Medida e Integração",
+            "Análise Funcional",
+            "História da Matemática",
+            "Monografia",
+        ),
+    ),
+    (
+        "Matemática Aplicada",
+        "Instituto de Matemática",
+        "MAP",
+        8,
+        SCIENCES
+        + (
+            "Análise Real I",
+            "Cálculo IV",
+            "Equações Diferenciais",
+            "Estatística",
+            "Álgebra Linear Numérica",
+            "Métodos Numéricos",
+            "Otimização",
+            "Análise Real II",
+            "Modelagem Matemática",
+            "Processos Estocásticos",
+            "Equações Diferenciais Parciais",
+            "Pesquisa Operacional",
+            "Matemática Financeira",
+            "Controle Ótimo",
+            "Monografia",
+        ),
+    ),
+    (
+        "Estatística",
+        "Instituto de Matemática",
+        "MAE",
+        8,
+        SCIENCES
+        + (
+            "Inferência Estatística",
+            "Estatística Computacional",
+            "Regressão Linear",
+            "Amostragem",
+            "Processos Estocásticos",
+            "Planejamento de Experimentos",
+            "Séries Temporais",
+            "Análise Multivariada",
+            "Estatística Bayesiana",
+            "Modelos Lineares Generalizados",
+            "Estatística Não Paramétrica",
+            "Análise de Sobrevivência",
+            "Controle de Qualidade",
+            "Demografia",
+            "Monografia",
+        ),
+    ),
+    (
+        "Física",
+        "Instituto de Física",
+        "FIS",
+        8,
+        SCIENCES
+        + (
+            "Física Experimental I",
+            "Física III",
+            "Física Experimental II",
+            "Física IV",
+            "Mecânica Clássica",
+            "Métodos Matemáticos da Física",
+            "Física Moderna",
+            "Eletromagnetismo",
+            "Termodinâmica",
+            "Óptica",
+            "Mecânica Quântica I",
+            "Física Estatística",
+            "Mecânica Quântica II",
+            "Física do Estado Sólido",
+            "Monografia",
+        ),
+    ),
+    (
+        "Química",
+        "Instituto de Química",
+        "IQG",
+        8,
+        SCIENCES
+        + (
+            "Química Geral I",
+            "Química Experimental",
+            "Química Geral II",
+            "Química Orgânica I",
+            "Química Inorgânica I",
+            "Química Analítica",
+            "Química Orgânica II",
+            "Química Inorgânica II",
+            "Química Analítica Experimental",
+            "Físico-Química I",
+            "Físico-Química II",
+            "Bioquímica",
+            "Espectroscopia",
+            "Química Ambiental",
+            "Monografia",
+        ),
+    ),
+    (
+        "Astronomia",
+        "Observatório do Valongo",
+        "OVA",
+        8,
+        SCIENCES
+        + (
+            "Astronomia Fundamental",
+            "Física III",
+            "Física IV",
+            "Astronomia de Posição",
+            "Mecânica Clássica",
+            "Eletromagnetismo",
+            "Física Moderna",
+            "Mecânica Celeste",
+            "Astrofísica Estelar",
+            "Instrumentação Astronômica",
+            "Astronomia Observacional",
+            "Astrofísica Galáctica",
+            "Astrofísica Extragaláctica",
+            "Cosmologia",
+            "Projeto Final",
+        ),
+    ),
+)
+
+# frases da ementa, montadas a partir do nome da disciplina
+SYLLABI = (
+    "Conceitos fundamentais de {}.",
+    "Teoria e aplicações de {}.",
+    "{}: métodos, exercícios e projetos.",
+    "Introdução a {} e estudo de casos.",
 )
 
 PROFESSORS = 500
@@ -87,7 +312,7 @@ def generate(seed: int, scale: float = 1.0) -> dict[str, list[tuple]]:
         return [_fit(fake.phone_number(), 20) for _ in range(rng.randint(1, 3))]
 
     # professores, agrupados por unidade para sortear coordenador, professor e orientador
-    units = sorted({unit for _, unit, _, _ in COURSES})
+    units = sorted({course[1] for course in COURSES})
     professor = []
     by_unit = defaultdict(list)
     for siape in rng.sample(range(1_000_000, 10_000_000), PROFESSORS):
@@ -101,7 +326,7 @@ def generate(seed: int, scale: float = 1.0) -> dict[str, list[tuple]]:
     course_unit = {}
     credits = {}
     codes = rng.sample(range(10**9, 10**10), len(COURSES))
-    for (name, unit, prefix, periods), number in zip(COURSES, codes, strict=True):
+    for (name, unit, prefix, periods, names), number in zip(COURSES, codes, strict=True):
         code = str(number)
         course_unit[code] = unit
         curso.append(
@@ -117,16 +342,16 @@ def generate(seed: int, scale: float = 1.0) -> dict[str, list[tuple]]:
                 phones(),
             )
         )
-        topics = rng.sample(TOPICS, len(TOPICS))
-        numbers = sorted(rng.sample(range(100, 1000), len(TOPICS)))
+        # códigos crescentes na ordem do currículo, como no SIGA
+        numbers = sorted(rng.sample(range(100, 1000), len(names)))
         earlier = []  # (período, código) das disciplinas já criadas no curso
-        for i, (topic, num) in enumerate(zip(topics, numbers, strict=True)):
-            period = 1 + i * periods // len(TOPICS)
+        for i, (topic, num) in enumerate(zip(names, numbers, strict=True)):
+            period = 1 + i * periods // len(names)
             dcode = f"{prefix}{num}"
             credit = rng.choice((2.0, 4.0, 4.0, 5.0, 6.0))
             before = [c for p, c in earlier if p < period]
             requisites = rng.sample(before, min(rng.randint(0, 3), len(before)))
-            ementa = _fit(f"{topic}: {fake.sentence(nb_words=8)}", 80)
+            ementa = _fit(rng.choice(SYLLABI).format(topic), 80)
             disciplina.append(
                 (
                     dcode,
