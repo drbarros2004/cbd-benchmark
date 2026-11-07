@@ -268,6 +268,33 @@ COURSES = (
     ),
 )
 
+# cidades reais com a UF, com peso maior para o estado do Rio
+CITIES = (
+    *[("Rio de Janeiro", "RJ")] * 8,
+    ("Niterói", "RJ"),
+    ("São Gonçalo", "RJ"),
+    ("Duque de Caxias", "RJ"),
+    ("Nova Iguaçu", "RJ"),
+    ("Petrópolis", "RJ"),
+    ("Volta Redonda", "RJ"),
+    ("Campos dos Goytacazes", "RJ"),
+    ("Macaé", "RJ"),
+    ("São Paulo", "SP"),
+    ("Campinas", "SP"),
+    ("Belo Horizonte", "MG"),
+    ("Juiz de Fora", "MG"),
+    ("Vitória", "ES"),
+    ("Salvador", "BA"),
+    ("Recife", "PE"),
+    ("Fortaleza", "CE"),
+    ("Brasília", "DF"),
+    ("Curitiba", "PR"),
+    ("Porto Alegre", "RS"),
+    ("Belém", "PA"),
+    ("Manaus", "AM"),
+    ("Goiânia", "GO"),
+)
+
 # frases da ementa, montadas a partir do nome da disciplina
 SYLLABI = (
     "Conceitos fundamentais de {}.",
@@ -304,8 +331,7 @@ def generate(seed: int, scale: float = 1.0) -> dict[str, list[tuple]]:
             _fit(fake.street_name(), 60),
             _fit(fake.building_number(), 8),
             _fit(fake.bairro(), 40),
-            _fit(fake.city(), 40),
-            fake.estado_sigla(),
+            *rng.choice(CITIES),
             _digits(fake.postcode()),
         )
 
@@ -432,8 +458,7 @@ def generate(seed: int, scale: float = 1.0) -> dict[str, list[tuple]]:
                 _fit(fake.name_female(), 60),
                 _fit(fake.name_male(), 60) if rng.random() < 0.85 else None,
                 _fit(fake.name(), 60) if rng.random() < 0.02 else None,
-                _fit(fake.city(), 40),
-                fake.estado_sigla(),
+                *rng.choice(CITIES),
                 phones(),
                 rng.choices(
                     ("SISU", "Transferência", "Reingresso", "Mudança de curso"), (85, 6, 4, 5)
