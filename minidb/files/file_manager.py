@@ -97,7 +97,11 @@ class FileManager:
         seek = self._last != BlockId(block.file_id, block.block_no - 1)
         self._last = block
         for stats in (self.total, self.per_file[block.file_id]):
-            stats.reads += not write
-            stats.writes += write
-            stats.read_seeks += seek and not write
-            stats.write_seeks += seek and write
+            if write:
+                stats.writes += 1
+                if seek:
+                    stats.write_seeks += 1
+            else:
+                stats.reads += 1
+                if seek:
+                    stats.read_seeks += 1

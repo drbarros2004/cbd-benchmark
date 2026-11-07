@@ -247,8 +247,10 @@ class BufferPool:
         """Conta uma requisição à área, como acerto ou como falta."""
         stats = self._stats[area]
         stats.requests += 1
-        stats.hits += hit
-        stats.misses += not hit
+        if hit:
+            stats.hits += 1
+        else:
+            stats.misses += 1
 
     def _first(self, block: BlockId) -> BlockId:
         """Primeiro bloco da página: o cabeçalho é uma página só sua, e as de dados contam do 1."""
