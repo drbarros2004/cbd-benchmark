@@ -10,3 +10,6 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .hypothesis/
+
+# arquivo SQLite da base: binário, refeito pelo bench.export a partir do gerador
+base/base.sqlite
