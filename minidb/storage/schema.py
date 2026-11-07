@@ -71,6 +71,8 @@ def _check_scalar(field: Field, value: object) -> None:
             ok = type(value) is date
         case FieldType.CHAR | FieldType.VARCHAR:
             ok = isinstance(value, str) and len(value.encode()) <= field.size
+        case _:
+            ok = False
     if not ok:
         raise ValueError(f"{field.name}: {value!r} não cabe em {field.type}({field.size})")
 
