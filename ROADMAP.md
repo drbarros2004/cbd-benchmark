@@ -59,7 +59,7 @@ A **ordenação externa** entra como pré-requisito do sort-merge, não como ope
 
 ### Bancada
 
-- Gerador da base com Faker pt_BR, seed explícita e fator `scale`. Escala 1: 40 cursos, 1.000 disciplinas, 5.000 turmas, 20.000 alunos, 20.000 detalhes de aluno e 200.000 inscrições
+- Gerador da base com Faker pt_BR, seed explícita e fator `scale`. Escala 1: 10 cursos, 500 professores, 250 disciplinas, 5.000 turmas, 20.000 alunos, 20.000 detalhes de aluno e cerca de 200.000 inscrições, versionada em CSV em `base/`
 - Orquestrador + CSV: uma linha por medição (identificação, contagens por fase, custo estimado e tempo), mais a ocupação em blocos de cada estrutura após a carga e após uma carga de manutenção, um arquivo por experimento em `results/`
 - Fórmulas de custo dos livros ao lado do medido
 - Repetições: no mínimo três, até a variação ficar abaixo de 5%
@@ -84,11 +84,11 @@ As consultas de exemplo do enunciado cobrem parte da matriz:
 |---|---|---|---|
 | Mestre-detalhe | Curso ⋈ Disciplina | Curso ⋈ Aluno | Aluno ⋈ Inscrição |
 | UNIQUE (prioridade menor) | — | — | Aluno ⋈ Detalhes por CPF |
-| NOT UNIQUE (opcional) | — | Turma ⋈ Aluno pelo professor | — |
+| NOT UNIQUE (opcional) | — | — | — |
 
-Os equijoins ficam só com as células das consultas de exemplo: as demais pediriam tabelas ou campos novos no gerador para uma parte opcional.
+Os equijoins ficam só com as células das consultas de exemplo: as demais pediriam tabelas ou campos novos no gerador para uma parte opcional. O equijoin NOT UNIQUE da consulta de exemplo, Turma ⋈ Aluno pelo professor, é média ⋈ grande, porque Turma tem cerca de 65 blocos, e fica fora das três combinações.
 
-Na seleção por faixa em campo UNIQUE sobre heap, o índice secundário é hash e não serve para faixa, então o cenário c cai na varredura. O grupo mede assim mesmo, e o resultado entra na conclusão. Se Disciplina e Turma são pequenas depende de *M* e do tamanho do bloco, e isso é verificado depois que eles forem fixados.
+Na seleção por faixa em campo UNIQUE sobre heap, o índice secundário é hash e não serve para faixa, então o cenário c cai na varredura. O grupo mede assim mesmo, e o resultado entra na conclusão. Com *M* = 16 e blocos de 4 KB, Disciplina é pequena e Turma é média (estimativa no ADR 0008); a conferência com o número real de blocos vem com o heap.
 
 ## Pontos a esclarecer com o professor
 

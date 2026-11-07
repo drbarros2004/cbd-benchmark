@@ -8,6 +8,24 @@ Bancada de teste para avaliação de desempenho de junções e seleções. A mé
 - `docs/adr/`: decisões de projeto e suas justificativas
 - [AGENTS.md](AGENTS.md): arquitetura, invariantes e convenções (lido pelos agentes de IA)
 
+## Base de dados
+
+A base de teste, uma universidade com 7 tabelas, está em [`base/`](base/), um CSV por tabela, gerada com a seed 1 e `scale` = 1. Listas aparecem em JSON e datas em ISO. O esquema e as escolhas por trás dele estão no [ADR 0008](docs/adr/0008-base-de-dados.md).
+
+Para refazer a base, com o mesmo resultado em qualquer máquina:
+
+```bash
+uv run python -m bench.export
+```
+
+O comando regrava os CSVs e cria `base/base.sqlite`, a mesma base no SQLite, que não é versionada e abre num visualizador como o [DB Browser for SQLite](https://sqlitebrowser.org/). `--seed`, `--scale` e `--out` geram outras bases, por exemplo `--seed 2 --out /tmp/base2` para uma repetição.
+
+**Quando a base muda:** o gerador é a fonte, e os CSVs são a base que os experimentos usam. Quem muda o gerador ou o esquema roda o comando e commita os CSVs junto, e o `pytest` falha se esquecer. Uma mudança em `base/` quer dizer que os resultados em `results/` medidos antes dela precisam ser refeitos, e o histórico mostra quando isso aconteceu:
+
+```bash
+git log --oneline -- base/
+```
+
 ## Setup
 
 1. Clone o repositório.
