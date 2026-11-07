@@ -2,6 +2,7 @@
 
 import random
 from collections import defaultdict
+from datetime import date, timedelta
 
 from faker import Faker
 
@@ -421,7 +422,8 @@ def generate(seed: int, scale: float = 1.0) -> dict[str, list[tuple]]:
         cr = round(weighted / total, 2) if total else None
 
         emails = [fake.email() for _ in range(rng.randint(0, 3))]
-        birth = fake.date_of_birth(minimum_age=17, maximum_age=35)
+        # nascidos de 1991 a 2009, de 17 a 35 anos em 2026; não depende da data de hoje
+        birth = date(1991, 1, 1) + timedelta(days=rng.randrange(19 * 365))
         aluno.append((dre, cpf, _fit(name, 60), birth, sex, *address(), emails, code, cr, advisor))
         detalhes.append(
             (
