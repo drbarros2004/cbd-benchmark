@@ -304,7 +304,7 @@ SYLLABI = (
 )
 
 PROFESSORS = 500
-CLASSES = 5000  # turmas em scale = 1
+SECTIONS = 5000  # turmas em scale = 1
 STUDENTS = 20000  # alunos em scale = 1
 COURSES_PER_SEMESTER = 4  # disciplinas cursadas por semestre
 ADVISED = 0.3  # fração dos alunos com orientador
@@ -345,23 +345,23 @@ def generate(seed: int, scale: float = 1.0) -> dict[str, list[tuple]]:
 
     # professores, agrupados por unidade para sortear coordenador, professor e orientador
     units = sorted({course[1] for course in COURSES})
-    professor = []
+    professors = []
     by_unit = defaultdict(list)
     for siape in rng.sample(range(1_000_000, 10_000_000), PROFESSORS):
         unit = rng.choice(units)
         by_unit[unit].append(siape)
         emails = [fake.email() for _ in range(rng.randint(1, 3))]
         degree = rng.choice(("Doutorado", "Doutorado", "Doutorado", "Mestrado"))
-        professor.append((siape, person(rng.choice("FM")), unit, degree, emails))
+        professors.append((siape, person(rng.choice("FM")), unit, degree, emails))
 
-    curso, disciplina = [], []
+    courses, disciplines = [], []
     course_unit = {}
     credits = {}
     codes = rng.sample(range(10**9, 10**10), len(COURSES))
     for (name, unit, prefix, periods, names), number in zip(COURSES, codes, strict=True):
         code = str(number)
         course_unit[code] = unit
-        curso.append(
+        courses.append(
             (
                 code,
                 name,
@@ -383,13 +383,13 @@ def generate(seed: int, scale: float = 1.0) -> dict[str, list[tuple]]:
             credit = rng.choice((2.0, 4.0, 4.0, 5.0, 6.0))
             before = [c for p, c in earlier if p < period]
             requisites = rng.sample(before, min(rng.randint(0, 3), len(before)))
-            ementa = _fit(rng.choice(SYLLABI).format(topic), 80)
-            disciplina.append(
+            syllabus = _fit(rng.choice(SYLLABI).format(topic), 80)
+            disciplines.append(
                 (
                     dcode,
                     code,
                     topic,
-                    ementa,
+                    syllabus,
                     credit,
                     int(credit * 15),
                     rng.choice((0, 0, 30)),
@@ -402,23 +402,25 @@ def generate(seed: int, scale: float = 1.0) -> dict[str, list[tuple]]:
             credits[dcode] = credit
 
     # turmas, indexadas por (curso, semestre) -> disciplina -> números das turmas
-    turma = []
+    sections = []
     offered = defaultdict(lambda: defaultdict(list))
-    n_classes = round(CLASSES * scale)
-    course_of = {d[0]: d[1] for d in disciplina}
-    all_disciplines = [d[0] for d in disciplina]
+    n_sections = round(SECTIONS * scale)
+    course_of = {d[0]: d[1] for d in disciplines}
+    all_disciplines = [d[0] for d in disciplines]
     # cada disciplina tem turmas em cada semestre na proporção dos alunos que já ingressaram
     # nele (1, 2, 3 e 4 quartos), para as turmas terem tamanho parecido
     slots = [(d, s) for d in all_disciplines for s in range(len(SEMESTERS)) for _ in range(s + 1)]
     rng.shuffle(slots)
-    for num in range(1, n_classes + 1):
+    for num in range(1, n_sections + 1):
         dcode, s = slots[num % len(slots)]
         year, term = SEMESTERS[s]
         days = rng.choice(("SEG QUA", "TER QUI", "QUA SEX", "SEG", "SEX"))
         hour = rng.choice((8, 10, 13, 15, 18, 20))
         room = f"{rng.choice('ABCDEFGH')}-{rng.randint(100, 250)}"
         teacher = rng.choice(by_unit[course_unit[course_of[dcode]]])
-        turma.append((num, dcode, year, term, f"{days} {hour:02d}-{hour + 2:02d}", room, teacher))
+        sections.append(
+            (num, dcode, year, term, f"{days} {hour:02d}-{hour + 2:02d}", room, teacher)
+        )
         offered[course_of[dcode], s][dcode].append(num)
 
     # alunos: o DRE é 1 + ano de ingresso com 2 dígitos + 6 dígitos sem repetição no ano
@@ -428,8 +430,8 @@ def generate(seed: int, scale: float = 1.0) -> dict[str, list[tuple]]:
         year: iter(rng.sample(range(10**6), sum(SEMESTERS[e][0] == year for e in entry)))
         for year in {y for y, _ in SEMESTERS}
     }
-    aluno, detalhes, inscricao = [], [], []
-    course_codes = [c[0] for c in curso]
+    students, details, enrollments = [], [], []
+    course_codes = [c[0] for c in courses]
     for e in entry:
         year = SEMESTERS[e][0]
         dre = int(f"1{year % 100:02d}{next(suffixes[year]):06d}")
@@ -444,13 +446,13 @@ def generate(seed: int, scale: float = 1.0) -> dict[str, list[tuple]]:
         weighted = total = 0.0
         taken = set()  # o aluno não repete disciplina
         for s in range(e, len(SEMESTERS)):
-            classes = offered[code, s]
-            options = sorted(classes.keys() - taken)
+            offer = offered[code, s]
+            options = sorted(offer.keys() - taken)
             for dcode in rng.sample(options, min(COURSES_PER_SEMESTER, len(options))):
                 taken.add(dcode)
                 grade = round(min(10.0, max(0.0, aptitude + rng.gauss(0, 1))), 1)
                 attendance = round(min(100.0, max(0.0, rng.gauss(85, 10))), 1)
-                inscricao.append((dre, rng.choice(classes[dcode]), attendance, grade))
+                enrollments.append((dre, rng.choice(offer[dcode]), attendance, grade))
                 weighted += grade * credits[dcode]
                 total += credits[dcode]
         cr = round(weighted / total, 2) if total else None
@@ -458,8 +460,8 @@ def generate(seed: int, scale: float = 1.0) -> dict[str, list[tuple]]:
         emails = [fake.email() for _ in range(rng.randint(0, 3))]
         # nascidos de 1991 a 2009, de 17 a 35 anos em 2026; não depende da data de hoje
         birth = date(1991, 1, 1) + timedelta(days=rng.randrange(19 * 365))
-        aluno.append((dre, cpf, name, birth, sex, *address(), emails, code, cr, advisor))
-        detalhes.append(
+        students.append((dre, cpf, name, birth, sex, *address(), emails, code, cr, advisor))
+        details.append(
             (
                 cpf,
                 _fit(fake.rg(), 12),
@@ -475,13 +477,13 @@ def generate(seed: int, scale: float = 1.0) -> dict[str, list[tuple]]:
         )
 
     tables = {
-        "professor": professor,
-        "curso": curso,
-        "disciplina": disciplina,
-        "turma": turma,
-        "aluno": aluno,
-        "detalhes_do_aluno": detalhes,
-        "inscricao": inscricao,
+        "professor": professors,
+        "curso": courses,
+        "disciplina": disciplines,
+        "turma": sections,
+        "aluno": students,
+        "detalhes_do_aluno": details,
+        "inscricao": enrollments,
     }
     # ordem embaralhada: o heap não fica ordenado por nenhum campo sem querer
     for rows in tables.values():
