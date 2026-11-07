@@ -121,6 +121,11 @@ def test_open_file_rejects_another_block_size(tmp_path):
         other.open_file("t", Area.DATA)
 
 
+def test_area_without_policy_fails(tmp_path):
+    with pytest.raises(ValueError):
+        BufferPool(tmp_path, BS, {Area.DATA: 2, Area.WORK: 2}, {Area.DATA: LRU()})
+
+
 PAGES, FRAMES = 6, 3
 step = st.tuples(st.integers(1, PAGES), st.none() | st.integers(1, PAGES), st.booleans())
 

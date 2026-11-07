@@ -1,11 +1,11 @@
 """Políticas de substituição LRU e MRU."""
 
 
-class LRU:
-    """Expulsa o frame usado há mais tempo."""
+class _UsageOrder:
+    """Ordem de uso dos frames, do usado há mais tempo ao usado por último."""
 
     def __init__(self) -> None:
-        # dict como conjunto ordenado: do frame usado há mais tempo ao usado por último
+        # dict como conjunto ordenado
         self._order: dict[int, None] = {}
 
     def access(self, frame: int) -> None:
@@ -13,13 +13,17 @@ class LRU:
         self._order.pop(frame, None)
         self._order[frame] = None
 
+
+class LRU(_UsageOrder):
+    """Expulsa o frame usado há mais tempo."""
+
     def evict(self, candidates: set[int]) -> int:
         """O candidato usado há mais tempo."""
         return next(f for f in self._order if f in candidates)
 
 
-class MRU(LRU):
-    """Expulsa o frame usado por último; mesma ordem de uso da LRU, lida pela outra ponta."""
+class MRU(_UsageOrder):
+    """Expulsa o frame usado por último."""
 
     def evict(self, candidates: set[int]) -> int:
         """O candidato usado por último."""
