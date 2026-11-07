@@ -2,7 +2,9 @@
 
 from minidb.storage import Field, FieldType, Schema
 
-INT, REAL, DATE, CHAR, VARCHAR = FieldType
+# pelo nome: desempacotar o enum dependeria da ordem em que os tipos foram declarados
+INT, REAL, DATE = FieldType.INT, FieldType.REAL, FieldType.DATE
+CHAR, VARCHAR = FieldType.CHAR, FieldType.VARCHAR
 
 
 def _address(prefix: str = "") -> tuple[Field, ...]:
