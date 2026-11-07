@@ -51,3 +51,16 @@ As decisões vieram de uma sessão de perguntas e respostas (*grilling*) entre o
 > 6. os campos em comum de cada par da matriz de junção são só a PK e FK.
 >
 > Regras do `AGENTS.md`: código enxuto, biblioteca padrão, docstrings de uma linha, identificadores em inglês, comentários em português, `ruff check` e `ruff format --check` limpos. Se algo ficar em aberto, escolha o mais simples, marque com `# DECISÃO:` e liste no fim da resposta.
+
+## Etapa 2: disciplinas por curso e exportação
+
+Depois da primeira versão, o integrante pediu uma base mais fácil de ler e de inspecionar sem rodar código.
+
+### Prompt literal
+
+> Duas mudanças no gerador da base:
+>
+> 1. Cada curso tem as suas 25 disciplinas, com nomes reais da área, em ordem de currículo: as engenharias compartilham um ciclo básico de 15 (Cálculo, Física, Álgebra Linear…) e têm 10 específicas; os cursos do Instituto de Matemática, de Computação, de Física, de Química e do Observatório compartilham um básico de exatas de 10 e têm 15 específicas. A ementa é uma frase em português montada a partir do nome da disciplina, com até 80 bytes, no lugar do texto em latim do Faker.
+> 2. Um comando `python -m bench.export --seed 1 --scale 1 --out data` grava um CSV por tabela, com cabeçalho e os valores como o SQLite os guarda (listas em JSON, datas em ISO), e o arquivo SQLite da implementação de referência, para o grupo abrir a base numa planilha ou num visualizador de SQLite. Reaproveite `to_sql` e `load` de `bench/reference.py`.
+>
+> Os testes continuam passando, e `ruff check` e `ruff format --check` limpos.
