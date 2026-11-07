@@ -175,10 +175,7 @@ class BufferPool:
         if i is None:
             i = self._load(first, area or self._area[block.file_id])
         frame = self._frames[i]
-        stats = self._stats[frame.area]
-        stats.requests += 1
-        stats.hits += hit
-        stats.misses += not hit
+        self._count_request(frame.area, hit)
         frame.pins += 1
         view = self._view(frame, block.block_no - first.block_no)
         if not write:
@@ -246,6 +243,13 @@ class BufferPool:
         if not 0 <= block.block_no < self._num_blocks.get(block.file_id, 0):
             raise ValueError(f"bloco fora dos blocos alocados: {block}")
 
+    def _count_request(self, area: Area, hit: bool) -> None:
+        """Conta uma requisição à área, como acerto ou como falta."""
+        stats = self._stats[area]
+        stats.requests += 1
+        stats.hits += hit
+        stats.misses += not hit
+
     def _first(self, block: BlockId) -> BlockId:
         """Primeiro bloco da página: o cabeçalho é uma página só sua, e as de dados contam do 1."""
         if block.block_no == 0:
@@ -310,8 +314,7 @@ class BufferPool:
             i = self._load(first, self._area[block.file_id])
             if first != block:
                 # a página já tem blocos alocados: lê-los conta como falta
-                self._stats[self._frames[i].area].requests += 1
-                self._stats[self._frames[i].area].misses += 1
+                self._count_request(self._frames[i].area, hit=False)
         frame = self._frames[i]
         view = self._view(frame, block.block_no - first.block_no)
         view[:] = bytes(self.block_size)
