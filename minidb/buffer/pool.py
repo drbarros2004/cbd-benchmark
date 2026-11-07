@@ -78,6 +78,8 @@ class BufferPool:
         policies: Mapping[Area, ReplacementPolicy],
         blocks_per_page: int = 1,
     ) -> None:
+        if missing := frames.keys() - policies.keys():
+            raise ValueError(f"área sem política de substituição: {missing}")
         self.block_size = block_size
         self._stats = {area: PoolStats() for area in Area}
         self._fm = FileManager(directory, block_size)
@@ -173,10 +175,7 @@ class BufferPool:
         if i is None:
             i = self._load(first, area or self._area[block.file_id])
         frame = self._frames[i]
-        stats = self._stats[frame.area]
-        stats.requests += 1
-        stats.hits += hit
-        stats.misses += not hit
+        self._count_request(frame.area, hit)
         frame.pins += 1
         view = self._view(frame, block.block_no - first.block_no)
         if not write:
@@ -194,7 +193,7 @@ class BufferPool:
     def force_write(self, file_id: int | None = None) -> None:
         """Gravação forçada das páginas dirty do arquivo, ou de todas."""
         for frame in self._frames:
-            if frame.dirty and file_id in (None, frame.page.file_id):
+            if frame.dirty and (file_id is None or frame.page.file_id == file_id):
                 self._write(frame)
                 self._stats[frame.area].forced_writes += 1
 
@@ -229,7 +228,9 @@ class BufferPool:
     def close(self, file_id: int | None = None) -> None:
         """Gravação forçada das páginas do arquivo, ou de todos, que saem do pool, e fecha."""
         frames = [
-            f for f in self._frames if f.page is not None and file_id in (None, f.page.file_id)
+            f
+            for f in self._frames
+            if f.page is not None and (file_id is None or f.page.file_id == file_id)
         ]
         if any(f.pins for f in frames):
             raise RuntimeError(f"página pinada no arquivo {file_id}")
@@ -243,6 +244,15 @@ class BufferPool:
         """Erro se o bloco não está entre os alocados de um arquivo aberto, antes de expulsar."""
         if not 0 <= block.block_no < self._num_blocks.get(block.file_id, 0):
             raise ValueError(f"bloco fora dos blocos alocados: {block}")
+
+    def _count_request(self, area: Area, hit: bool) -> None:
+        """Conta uma requisição à área, como acerto ou como falta."""
+        stats = self._stats[area]
+        stats.requests += 1
+        if hit:
+            stats.hits += 1
+        else:
+            stats.misses += 1
 
     def _first(self, block: BlockId) -> BlockId:
         """Primeiro bloco da página: o cabeçalho é uma página só sua, e as de dados contam do 1."""
@@ -308,8 +318,7 @@ class BufferPool:
             i = self._load(first, self._area[block.file_id])
             if first != block:
                 # a página já tem blocos alocados: lê-los conta como falta
-                self._stats[self._frames[i].area].requests += 1
-                self._stats[self._frames[i].area].misses += 1
+                self._count_request(self._frames[i].area, hit=False)
         frame = self._frames[i]
         view = self._view(frame, block.block_no - first.block_no)
         view[:] = bytes(self.block_size)
