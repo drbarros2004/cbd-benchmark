@@ -193,7 +193,7 @@ class BufferPool:
     def force_write(self, file_id: int | None = None) -> None:
         """Gravação forçada das páginas dirty do arquivo, ou de todas."""
         for frame in self._frames:
-            if frame.dirty and file_id in (None, frame.page.file_id):
+            if frame.dirty and (file_id is None or frame.page.file_id == file_id):
                 self._write(frame)
                 self._stats[frame.area].forced_writes += 1
 
@@ -228,7 +228,9 @@ class BufferPool:
     def close(self, file_id: int | None = None) -> None:
         """Gravação forçada das páginas do arquivo, ou de todos, que saem do pool, e fecha."""
         frames = [
-            f for f in self._frames if f.page is not None and file_id in (None, f.page.file_id)
+            f
+            for f in self._frames
+            if f.page is not None and (file_id is None or f.page.file_id == file_id)
         ]
         if any(f.pins for f in frames):
             raise RuntimeError(f"página pinada no arquivo {file_id}")
