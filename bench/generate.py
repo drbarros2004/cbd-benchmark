@@ -196,9 +196,7 @@ def generate(seed: int, scale: float = 1.0) -> dict[str, list[tuple]]:
 
         emails = [fake.email() for _ in range(rng.randint(0, 3))]
         birth = fake.date_of_birth(minimum_age=17, maximum_age=35)
-        aluno.append(
-            (dre, cpf, _fit(name, 60), birth, sex, *address(), emails, code, cr, advisor)
-        )
+        aluno.append((dre, cpf, _fit(name, 60), birth, sex, *address(), emails, code, cr, advisor))
         detalhes.append(
             (
                 cpf,
