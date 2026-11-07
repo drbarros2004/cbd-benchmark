@@ -100,7 +100,6 @@ def generate(seed: int, scale: float = 1.0) -> dict[str, list[tuple]]:
     curso, disciplina = [], []
     course_unit = {}
     credits = {}
-    disciplines_of = defaultdict(list)
     codes = rng.sample(range(10**9, 10**10), len(COURSES))
     for (name, unit, prefix, periods), number in zip(COURSES, codes, strict=True):
         code = str(number)
@@ -144,7 +143,6 @@ def generate(seed: int, scale: float = 1.0) -> dict[str, list[tuple]]:
             )
             earlier.append((period, dcode))
             credits[dcode] = credit
-            disciplines_of[code].append(dcode)
 
     # turmas, indexadas por (curso, semestre) -> disciplina -> números das turmas
     turma = []
