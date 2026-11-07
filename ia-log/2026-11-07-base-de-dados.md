@@ -64,3 +64,11 @@ Depois da primeira versão, o integrante pediu uma base mais fácil de ler e de 
 > 2. Um comando `python -m bench.export --seed 1 --scale 1 --out data` grava um CSV por tabela, com cabeçalho e os valores como o SQLite os guarda (listas em JSON, datas em ISO), e o arquivo SQLite da implementação de referência, para o grupo abrir a base numa planilha ou num visualizador de SQLite. Reaproveite `to_sql` e `load` de `bench/reference.py`.
 >
 > Os testes continuam passando, e `ruff check` e `ruff format --check` limpos.
+
+## Etapa 3: base versionada
+
+O integrante decidiu versionar a base em CSV: se uma decisão do gerador mudar, o histórico do git mostra que a base mudou e que os experimentos precisam ser refeitos.
+
+### Prompt literal
+
+> Versione a base gerada com a seed 1 e `scale` = 1 em CSV, numa pasta `base/` na raiz, e deixe bem documentado como reproduzi-la, num lugar que apareça logo no README. O arquivo SQLite não é versionado: é binário e sai dos CSVs. Os CSVs usam fim de linha `\n`, para o diff ser estável entre Windows e macOS. Separe a gravação dos CSVs numa função que o teste reaproveite, e acrescente um teste que gera a base de novo e confere que ela é igual à versionada: quem mudar o gerador sem exportar de novo vê o teste falhar. Atualize a lista de pastas do `AGENTS.md`.
