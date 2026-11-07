@@ -152,9 +152,12 @@ def generate(seed: int, scale: float = 1.0) -> dict[str, list[tuple]]:
     n_classes = round(CLASSES * scale)
     course_of = {d[0]: d[1] for d in disciplina}
     all_disciplines = [d[0] for d in disciplina]
+    # cada disciplina tem turmas em cada semestre na proporção dos alunos que já ingressaram
+    # nele (1, 2, 3 e 4 quartos), para as turmas terem tamanho parecido
+    slots = [(d, s) for d in all_disciplines for s in range(len(SEMESTERS)) for _ in range(s + 1)]
+    rng.shuffle(slots)
     for num in range(1, n_classes + 1):
-        dcode = rng.choice(all_disciplines)
-        s = rng.randrange(len(SEMESTERS))
+        dcode, s = slots[num % len(slots)]
         year, term = SEMESTERS[s]
         days = rng.choice(("SEG QUA", "TER QUI", "QUA SEX", "SEG", "SEX"))
         hour = rng.choice((8, 10, 13, 15, 18, 20))
