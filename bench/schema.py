@@ -1,8 +1,4 @@
-"""Esquema físico da base da universidade.
-
-Os nomes de coluna são únicos por conceito: num NATURAL JOIN, duas tabelas só têm em comum
-a PK e a FK que a referencia.
-"""
+"""Esquema físico da base da universidade; um NATURAL JOIN da matriz junta só pela PK e FK."""
 
 from minidb.storage import Field, FieldType, Schema
 
