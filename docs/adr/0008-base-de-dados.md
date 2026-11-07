@@ -8,9 +8,9 @@ A base é um recorte de uma universidade: 10 cursos e os alunos que ingressaram 
 
 | Tabela | *n_r* | Bytes por registro | *f_r* | *b_r* | Categoria |
 |---|---|---|---|---|---|
-| Curso | 10 | 202 | 19 | 1 | pequena |
+| Curso | 10 | 214 | 18 | 1 | pequena |
 | Professor | 500 | 121 | 32 | 16 | (fora da matriz) |
-| Disciplina | 250 | 147 | 27 | 10 | pequena |
+| Disciplina | 250 | 126 | 31 | 9 | pequena |
 | Turma | 5.000 | 47 | 78 | 65 | média |
 | Aluno | 20.000 | 179 | 22 | 910 | grande |
 | Detalhes_do_Aluno | 20.000 | 133 | 29 | 690 | grande |
@@ -18,7 +18,7 @@ A base é um recorte de uma universidade: 10 cursos e os alunos que ingressaram 
 
 O enunciado chama de menor a tabela "que cabe inteiramente na área de buffer reservada". No nested-loop em blocos, a relação externa usa *M* − 2 = 14 frames, porque um vai para a interna e outro para a saída. Por isso Disciplina mira cerca de 10 blocos, com folga abaixo de 14, e não os 16 da área inteira. Curso ⋈ Disciplina fica sendo pequena ⋈ pequena, como na consulta de exemplo 5 do enunciado. Turma é a tabela média, e Aluno e Inscrição passam de *M*² = 256 blocos.
 
-Disciplina pequena custa realismo: um curso real tem cerca de 46 disciplinas obrigatórias, e aqui cada curso tem 25, com ementa de até 80 bytes. Por isso a base tem 10 cursos e não 40: com 40, cada curso teria 6 disciplinas.
+Disciplina pequena custa realismo: um curso real tem cerca de 46 disciplinas obrigatórias, e aqui cada curso tem 25, com ementa de até 80 bytes. As engenharias compartilham um ciclo básico de 15 disciplinas, e os cursos de ciências exatas, um de 10; o resto é próprio de cada curso, em ordem de currículo. Por isso a base tem 10 cursos e não 40: com 40, cada curso teria 6 disciplinas.
 
 As 10 inscrições por aluno equivalem a cerca de 2 semestres de 4 ou 5 disciplinas. É por isso que os ingressos vão de 2025.1 a 2026.2: com ingressos desde 2019, um aluno de 2019 com 10 inscrições não faria sentido. Ter veteranos exigiria cerca de 4 vezes mais inscrições, e o nested-loop em blocos de Aluno ⋈ Inscrição compara todo aluno com toda inscrição: são 4·10⁹ comparações, uns 2 minutos em Python, e com 4 vezes mais inscrições seriam uns 9 minutos por medição.
 
@@ -77,7 +77,7 @@ Com a seed 1, as frações são 0,8% e 50,0% no CR, e 49,8% no DRE. De seed em s
 
 Os campos de baixa cardinalidade (sexo, com 2 valores, e curso, com 10) e de alta cardinalidade (CPF, DRE, nome) estão em Aluno, como o enunciado sugere.
 
-O gerador mantém a base coerente onde isso é barato. O aluno só se inscreve em turmas de disciplinas do próprio curso, a partir do semestre de ingresso, em até 4 disciplinas diferentes por semestre. O orientador e o professor da turma são da unidade do curso. Os requisitos de uma disciplina são disciplinas do mesmo curso com período recomendado menor. Cada disciplina tem turmas em cada semestre na proporção dos alunos que já ingressaram, e as turmas ficam entre 19 e 64 alunos. O gerador não garante que o aluno cursou os requisitos, que a turma respeita um limite de vagas, nem que o aluno não repete uma disciplina: isso pediria simular o histórico de cada aluno semestre a semestre, e nenhuma medição depende disso.
+O gerador mantém a base coerente onde isso é barato. O aluno só se inscreve em turmas de disciplinas do próprio curso, a partir do semestre de ingresso, em até 4 disciplinas diferentes por semestre. O orientador e o professor da turma são da unidade do curso. Os requisitos de uma disciplina são disciplinas do mesmo curso com período recomendado menor. Cada disciplina tem turmas em cada semestre na proporção dos alunos que já ingressaram, e as turmas ficam entre 18 e 64 alunos. O gerador não garante que o aluno cursou os requisitos, que a turma respeita um limite de vagas, nem que o aluno não repete uma disciplina: isso pediria simular o histórico de cada aluno semestre a semestre, e nenhuma medição depende disso.
 
 A ordem das linhas de cada tabela é embaralhada. O heap é carregado na ordem do gerador, e um heap ordenado por DRE sem querer não seria o heap das fórmulas de custo.
 
@@ -101,6 +101,8 @@ As organizações primárias e os índices de cada medição são montados pela 
 ## 5. Implementação de referência
 
 A mesma base é carregada no SQLite, que confere o resultado de cada primitiva. O `CREATE TABLE` é gerado do esquema em Python, que é a única fonte, com chaves primárias, UNIQUE e estrangeiras declaradas. As listas viram texto JSON, e as datas, texto ISO. Assim uma tupla devolvida pela bancada, convertida pela mesma função usada na carga, se compara direto com a tupla do SQLite.
+
+Para ler a base sem rodar código, `python -m bench.export` grava um CSV por tabela, com os valores como o SQLite os guarda, e o arquivo SQLite, que abre num visualizador como o DB Browser for SQLite. A fonte continua sendo o gerador: os arquivos saem em `data/`, fora do git, e qualquer um os refaz em poucos segundos com a mesma seed.
 
 **Opções consideradas**
 
