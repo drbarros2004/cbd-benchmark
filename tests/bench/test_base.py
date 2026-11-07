@@ -29,7 +29,13 @@ def test_same_seed_same_data():
 
 @pytest.mark.parametrize(
     ("where", "expected", "tolerance"),
-    [("cr > 9", 0.01, 0.003), ("cr < 5", 0.5, 0.02), ("dre < 126000000", 0.5, 0.02)],
+    [
+        ("cr > 9", 0.01, 0.003),
+        ("cr < 5", 0.5, 0.02),
+        # sufixo do DRE uniforme: 2% dos ingressantes de 2025, que são metade dos alunos
+        ("dre < 125020000", 0.01, 0.003),
+        ("dre < 126000000", 0.5, 0.02),
+    ],
 )
 def test_selectivity(db, where, expected, tolerance):
     (fraction,) = db.execute(
