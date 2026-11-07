@@ -442,9 +442,12 @@ def generate(seed: int, scale: float = 1.0) -> dict[str, list[tuple]]:
         # a média de cada disciplina gira em torno da aptidão do aluno, e o CR sai das médias
         aptitude = rng.gauss(5, 1.7)
         weighted = total = 0.0
+        taken = set()  # o aluno não repete disciplina
         for s in range(e, len(SEMESTERS)):
             classes = offered[code, s]
-            for dcode in rng.sample(sorted(classes), min(COURSES_PER_SEMESTER, len(classes))):
+            options = sorted(classes.keys() - taken)
+            for dcode in rng.sample(options, min(COURSES_PER_SEMESTER, len(options))):
+                taken.add(dcode)
                 grade = round(min(10.0, max(0.0, aptitude + rng.gauss(0, 1))), 1)
                 attendance = round(min(100.0, max(0.0, rng.gauss(85, 10))), 1)
                 inscricao.append((dre, rng.choice(classes[dcode]), attendance, grade))
