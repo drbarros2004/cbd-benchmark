@@ -8,21 +8,21 @@ A base é um recorte de uma universidade: 10 cursos e os alunos que ingressaram 
 
 | Tabela | *n_r* | Bytes por registro | *f_r* | *b_r* | Categoria |
 |---|---|---|---|---|---|
-| Curso | 10 | 214 | 18 | 1 | pequena |
-| Professor | 500 | 121 | 32 | 16 | (fora da matriz) |
+| Curso | 10 | 209 | 19 | 1 | pequena |
+| Professor | 500 | 120 | 33 | 16 | (fora da matriz) |
 | Disciplina | 250 | 126 | 31 | 9 | pequena |
 | Turma | 5.000 | 47 | 78 | 65 | média |
-| Aluno | 20.000 | 179 | 22 | 910 | grande |
-| Detalhes_do_Aluno | 20.000 | 133 | 29 | 690 | grande |
-| Inscrição | cerca de 200.000 | 25 | 141 | 1.414 | grande |
+| Aluno | 20.000 | 177 | 22 | 910 | grande |
+| Detalhes_do_Aluno | 20.000 | 131 | 30 | 667 | grande |
+| Inscrição | cerca de 200.000 | 25 | 141 | 1.415 | grande |
 
-O enunciado chama de menor a tabela "que cabe inteiramente na área de buffer reservada". No nested-loop em blocos, a relação externa usa *M* − 2 = 14 frames, porque um vai para a interna e outro para a saída. Por isso Disciplina mira cerca de 10 blocos, com folga abaixo de 14, e não os 16 da área inteira. Curso ⋈ Disciplina fica sendo pequena ⋈ pequena, como na consulta de exemplo 5 do enunciado. Turma é a tabela média, e Aluno e Inscrição passam de *M*² = 256 blocos.
+O enunciado chama de menor a tabela "que cabe inteiramente na área de buffer reservada". No nested-loop em blocos, a relação externa usa *M* − 2 = 14 frames, porque um vai para a interna e outro para a saída. A definição de tabela pequena continua sendo a do vocabulário do projeto, até *M* = 16 blocos; Disciplina mira cerca de 10 blocos para caber também nos 14 frames da relação externa, com folga. Curso ⋈ Disciplina fica sendo pequena ⋈ pequena, como na consulta de exemplo 5 do enunciado. Turma é a tabela média, e Aluno e Inscrição passam de *M*² = 256 blocos.
 
 Disciplina pequena custa realismo: um curso real tem cerca de 46 disciplinas obrigatórias, e aqui cada curso tem 25, com ementa de até 80 bytes. As engenharias compartilham um ciclo básico de 15 disciplinas, e os cursos de ciências exatas, um de 10; o resto é próprio de cada curso, em ordem de currículo. Por isso a base tem 10 cursos e não 40: com 40, cada curso teria 6 disciplinas.
 
 As 10 inscrições por aluno equivalem a cerca de 2 semestres de 4 ou 5 disciplinas. É por isso que os ingressos vão de 2025.1 a 2026.2: com ingressos desde 2019, um aluno de 2019 com 10 inscrições não faria sentido. Ter veteranos exigiria cerca de 4 vezes mais inscrições, e o nested-loop em blocos de Aluno ⋈ Inscrição compara todo aluno com toda inscrição: são 4·10⁹ comparações, uns 2 minutos em Python, e com 4 vezes mais inscrições seriam uns 9 minutos por medição.
 
-O fator `scale` multiplica Turma, Aluno, Detalhes_do_Aluno e Inscrição. Curso, Professor e Disciplina ficam fixos, para que as tabelas pequenas continuem pequenas. As categorias valem em `scale` = 1, e os testes usam bases menores para rodar em segundos.
+O fator `scale` multiplica Turma, Aluno, Detalhes_do_Aluno e Inscrição. Curso, Professor e Disciplina ficam fixos, para que as tabelas pequenas continuem pequenas. As categorias, as proporções entre turmas e alunos e as seletividades valem em `scale` = 1. Com `scale` pequeno nem toda disciplina tem turma em todo semestre, e os alunos têm menos inscrições; essa escala serve só ao teste de que a mesma seed gera os mesmos dados.
 
 **Opções consideradas**
 
@@ -71,13 +71,13 @@ A tabela Professor não está no esquema do enunciado, que deixa o grupo criar o
 Os valores usados nos predicados têm distribuição escolhida para as seletividades do enunciado:
 
 - **CR**: cada aluno tem uma aptidão sorteada de uma normal com média 5 e desvio 1,7. Cada média final é a aptidão mais um ruído normal de desvio 1, limitada a [0, 10], e o CR é a média ponderada, com duas casas. `CR < 5` devolve cerca de 50% dos alunos, por simetria, e `CR > 9` cerca de 1%, porque 9 fica 2,35 desvios acima da média. O CR tem cerca de 950 valores distintos em 20 mil alunos: é um campo NOT UNIQUE. A aptidão garante o 1%: se cada média fosse sorteada de forma independente, o CR de 10 médias teria desvio 1,7 / √10 ≈ 0,54, e quase nenhum aluno passaria de 9. Duas casas, e não uma, evitam que cerca de 2% dos alunos tenham CR exatamente 5,0 e fiquem fora de `CR < 5`.
-- **DRE**: `1`, o ano de ingresso com 2 dígitos e 6 dígitos sorteados sem repetição no ano. Com ingressos uniformes nos quatro semestres, `DRE < 126000000`, ou seja, ingresso em 2025, devolve cerca de 50%. O limiar da faixa de 1% sai do quantil dos DREs gerados.
+- **DRE**: `1`, o ano de ingresso com 2 dígitos e 6 dígitos sorteados sem repetição no ano. Com ingressos uniformes nos quatro semestres, `DRE < 126000000`, ou seja, ingresso em 2025, devolve cerca de 50%. Como os 6 dígitos finais são uniformes, `DRE < 125020000` pega 2% dos ingressantes de 2025, que são metade dos alunos, e devolve cerca de 1%. Os dois limiares são fixos, como os do CR, e valem para qualquer seed.
 
-Com a seed 1, as frações são 0,8% e 50,0% no CR, e 49,8% no DRE. De seed em seed, `CR > 9` fica entre 0,8% e 1,1%: o limite de 10 nas médias puxa para baixo o CR dos alunos de aptidão mais alta.
+Com a seed 1, as frações são 0,96% e 50,3% no CR, e 1,0% e 49,9% no DRE. Nas seeds de 2 a 6, `CR > 9` fica entre 0,8% e 1,1%, um pouco abaixo de 1% na média: o limite de 10 nas médias puxa para baixo o CR dos alunos de aptidão mais alta.
 
 Os campos de baixa cardinalidade (sexo, com 2 valores, e curso, com 10) e de alta cardinalidade (CPF, DRE, nome) estão em Aluno, como o enunciado sugere.
 
-O gerador mantém a base coerente onde isso é barato. O aluno só se inscreve em turmas de disciplinas do próprio curso, a partir do semestre de ingresso, em até 4 disciplinas diferentes por semestre. O orientador e o professor da turma são da unidade do curso. Os requisitos de uma disciplina são disciplinas do mesmo curso com período recomendado menor. Cada disciplina tem turmas em cada semestre na proporção dos alunos que já ingressaram, e as turmas ficam entre 18 e 64 alunos. O gerador não garante que o aluno cursou os requisitos, que a turma respeita um limite de vagas, nem que o aluno não repete uma disciplina: isso pediria simular o histórico de cada aluno semestre a semestre, e nenhuma medição depende disso.
+O gerador mantém a base coerente onde isso é barato. O aluno só se inscreve em turmas de disciplinas do próprio curso, a partir do semestre de ingresso, em até 4 disciplinas diferentes por semestre. O orientador e o professor da turma são da unidade do curso. Os requisitos de uma disciplina são disciplinas do mesmo curso com período recomendado menor. O aluno não repete disciplina. Cada disciplina tem turmas em cada semestre na proporção dos alunos que já ingressaram, e as turmas ficam entre 19 e 62 alunos. O gerador não garante que o aluno cursou os requisitos nem que a turma respeita um limite de vagas: isso pediria simular o histórico de cada aluno semestre a semestre, e nenhuma medição depende disso.
 
 A ordem das linhas de cada tabela é embaralhada. O heap é carregado na ordem do gerador, e um heap ordenado por DRE sem querer não seria o heap das fórmulas de custo.
 
@@ -102,7 +102,7 @@ As organizações primárias e os índices de cada medição são montados pela 
 
 A mesma base é carregada no SQLite, que confere o resultado de cada primitiva. O `CREATE TABLE` é gerado do esquema em Python, que é a única fonte, com chaves primárias, UNIQUE e estrangeiras declaradas. As listas viram texto JSON, e as datas, texto ISO. Assim uma tupla devolvida pela bancada, convertida pela mesma função usada na carga, se compara direto com a tupla do SQLite.
 
-Para ler a base sem rodar código, `python -m bench.export` grava um CSV por tabela, com os valores como o SQLite os guarda, e o arquivo SQLite, que abre num visualizador como o DB Browser for SQLite. A fonte continua sendo o gerador: os arquivos saem em `data/`, fora do git, e qualquer um os refaz em poucos segundos com a mesma seed.
+Para ler a base sem rodar código, `python -m bench.export` grava um CSV por tabela, com os valores como o SQLite os guarda, e o arquivo SQLite, que abre num visualizador como o DB Browser for SQLite. A fonte continua sendo o gerador, mas os CSVs da seed 1 ficam versionados em `base/`: uma mudança neles marca no histórico que os experimentos medidos antes precisam ser refeitos, e um teste falha se o gerador mudar sem que a base seja exportada de novo. O arquivo SQLite não é versionado, porque é binário e sai dos mesmos dados.
 
 **Opções consideradas**
 
