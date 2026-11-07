@@ -1,0 +1,251 @@
+cod_disciplina,cod_curso,nome_disciplina,ementa,creditos,ch_teorica,ch_pratica,ch_extensao,periodo_recomendado,requisitos
+MAT325,9276031117,Física II,Conceitos fundamentais de Física II.,4.0,60,0,0,2,"[""MAT117""]"
+ICP424,8038177543,Cálculo III,"Cálculo III: métodos, exercícios e projetos.",4.0,60,30,0,3,"[""ICP240""]"
+OVA451,4797949960,Álgebra Linear,Conceitos fundamentais de Álgebra Linear.,5.0,75,0,0,2,"[""OVA363""]"
+MAT365,9276031117,Cálculo III,Teoria e aplicações de Cálculo III.,6.0,90,30,0,3,"[""MAT325"", ""MAT164""]"
+EEL389,4230906571,Física II,Introdução a Física II e estudo de casos.,2.0,30,0,0,3,"[""EEL106"", ""EEL273"", ""EEL221""]"
+OVA176,4797949960,Cálculo I,Conceitos fundamentais de Cálculo I.,2.0,30,0,0,1,[]
+MAT251,9276031117,Álgebra Linear,"Álgebra Linear: métodos, exercícios e projetos.",4.0,60,30,0,2,"[""MAT117"", ""MAT209"", ""MAT164""]"
+IQG779,1700353922,Bioquímica,Conceitos fundamentais de Bioquímica.,4.0,60,0,0,7,"[""IQG719"", ""IQG274""]"
+MAT908,9276031117,Geometria Diferencial,Conceitos fundamentais de Geometria Diferencial.,6.0,90,30,30,7,"[""MAT507"", ""MAT711"", ""MAT588""]"
+IQG702,1700353922,Química Orgânica II,Teoria e aplicações de Química Orgânica II.,4.0,60,0,0,6,"[""IQG431""]"
+EEC903,2844833009,Engenharia de Software,Teoria e aplicações de Engenharia de Software.,4.0,60,0,0,10,[]
+FIS393,1232831444,Álgebra Linear,"Álgebra Linear: métodos, exercícios e projetos.",2.0,30,0,30,2,[]
+MAT711,9276031117,Teoria dos Números,Introdução a Teoria dos Números e estudo de casos.,5.0,75,30,0,6,"[""MAT117"", ""MAT209"", ""MAT218""]"
+MAT941,9276031117,Medida e Integração,Introdução a Medida e Integração e estudo de casos.,4.0,60,30,30,7,"[""MAT241"", ""MAT164"", ""MAT413""]"
+MAP673,7170894642,Álgebra Linear Numérica,Conceitos fundamentais de Álgebra Linear Numérica.,4.0,60,0,30,5,"[""MAP242"", ""MAP128""]"
+MAT416,9276031117,Álgebra I,Introdução a Álgebra I e estudo de casos.,2.0,30,30,0,4,[]
+IQG615,1700353922,Química Geral II,"Química Geral II: métodos, exercícios e projetos.",2.0,30,0,0,4,"[""IQG228"", ""IQG274"", ""IQG180""]"
+FIS737,1232831444,Termodinâmica,Introdução a Termodinâmica e estudo de casos.,4.0,60,0,0,6,"[""FIS373"", ""FIS567"", ""FIS455""]"
+OVA834,4797949960,Astrofísica Estelar,Conceitos fundamentais de Astrofísica Estelar.,4.0,60,30,30,6,"[""OVA729""]"
+FIS507,1232831444,Cálculo Numérico,Conceitos fundamentais de Cálculo Numérico.,2.0,30,30,0,3,"[""FIS345"", ""FIS373""]"
+MAE406,4369056597,Cálculo III,Teoria e aplicações de Cálculo III.,5.0,75,30,0,3,[]
+OVA908,4797949960,Astrofísica Galáctica,Conceitos fundamentais de Astrofísica Galáctica.,5.0,75,0,0,7,"[""OVA520"", ""OVA382"", ""OVA834""]"
+MAP822,7170894642,Análise Real II,Introdução a Análise Real II e estudo de casos.,4.0,60,30,0,6,[]
+MAE954,4369056597,Monografia,Conceitos fundamentais de Monografia.,4.0,60,0,30,8,[]
+MAE234,4369056597,Programação,Introdução a Programação e estudo de casos.,2.0,30,0,0,1,[]
+MAE706,4369056597,Análise Multivariada,"Análise Multivariada: métodos, exercícios e projetos.",4.0,60,0,0,6,[]
+EEC167,2844833009,Física II,Conceitos fundamentais de Física II.,2.0,30,0,0,3,"[""EEC121"", ""EEC109""]"
+OVA800,4797949960,Física Moderna,Conceitos fundamentais de Física Moderna.,5.0,75,0,0,6,"[""OVA727"", ""OVA728""]"
+IQG362,1700353922,Álgebra Linear,Conceitos fundamentais de Álgebra Linear.,6.0,90,0,30,2,[]
+EEC372,2844833009,Cálculo III,"Cálculo III: métodos, exercícios e projetos.",6.0,90,0,0,4,"[""EEC135"", ""EEC163"", ""EEC109""]"
+EEC304,2844833009,Álgebra Linear,Conceitos fundamentais de Álgebra Linear.,4.0,60,0,0,3,"[""EEC109""]"
+EEL706,4230906571,Circuitos Elétricos I,Introdução a Circuitos Elétricos I e estudo de casos.,6.0,90,30,0,7,"[""EEL311"", ""EEL416"", ""EEL535""]"
+ICP121,8038177543,Cálculo I,Conceitos fundamentais de Cálculo I.,5.0,75,0,30,1,[]
+EEL632,4230906571,Cálculo Numérico,"Cálculo Numérico: métodos, exercícios e projetos.",6.0,90,30,0,6,"[""EEL311"", ""EEL416""]"
+EEC580,2844833009,Cálculo Numérico,Teoria e aplicações de Cálculo Numérico.,4.0,60,30,0,6,"[""EEC156""]"
+MAP961,7170894642,Monografia,"Monografia: métodos, exercícios e projetos.",4.0,60,0,0,8,"[""MAP489""]"
+MAP516,7170894642,Cálculo Numérico,"Cálculo Numérico: métodos, exercícios e projetos.",2.0,30,30,30,3,"[""MAP485"", ""MAP163""]"
+MAP485,7170894642,Física II,Teoria e aplicações de Física II.,5.0,75,0,0,2,"[""MAP163"", ""MAP128""]"
+ECV310,8911278092,Cálculo II,Conceitos fundamentais de Cálculo II.,6.0,90,30,0,3,"[""ECV236"", ""ECV287""]"
+EEC316,2844833009,Física Experimental,Teoria e aplicações de Física Experimental.,2.0,30,0,0,4,[]
+FIS567,1232831444,Física III,Teoria e aplicações de Física III.,5.0,75,0,0,4,"[""FIS393""]"
+ICP970,8038177543,Monografia,"Monografia: métodos, exercícios e projetos.",5.0,75,30,30,8,"[""ICP467"", ""ICP797"", ""ICP331""]"
+ICP706,8038177543,Linguagens Formais,Conceitos fundamentais de Linguagens Formais.,2.0,30,30,30,5,"[""ICP541"", ""ICP121"", ""ICP424""]"
+EEC440,2844833009,Mecânica,Teoria e aplicações de Mecânica.,4.0,60,0,30,5,"[""EEC163"", ""EEC121"", ""EEC119""]"
+IQG431,1700353922,Cálculo III,Introdução a Cálculo III e estudo de casos.,4.0,60,30,0,3,"[""IQG366"", ""IQG180"", ""IQG228""]"
+MAP489,7170894642,Cálculo III,Conceitos fundamentais de Cálculo III.,4.0,60,0,30,3,"[""MAP163"", ""MAP485"", ""MAP338""]"
+ECV383,8911278092,Álgebra Linear,"Álgebra Linear: métodos, exercícios e projetos.",5.0,75,0,0,3,[]
+MAP715,7170894642,Otimização,Teoria e aplicações de Otimização.,2.0,30,0,0,6,"[""MAP233""]"
+EEL625,4230906571,Cálculo IV,Introdução a Cálculo IV e estudo de casos.,2.0,30,0,0,6,"[""EEL258"", ""EEL416"", ""EEL619""]"
+FIS664,1232831444,Eletromagnetismo,Introdução a Eletromagnetismo e estudo de casos.,4.0,60,30,0,6,"[""FIS619""]"
+MAT965,9276031117,Monografia,"Monografia: métodos, exercícios e projetos.",2.0,30,0,0,8,[]
+OVA964,4797949960,Projeto Final,"Projeto Final: métodos, exercícios e projetos.",4.0,60,0,0,8,[]
+OVA454,4797949960,Física II,Teoria e aplicações de Física II.,4.0,60,0,0,2,"[""OVA363"", ""OVA328""]"
+MAT117,9276031117,Cálculo I,Introdução a Cálculo I e estudo de casos.,6.0,90,0,30,1,[]
+EEL283,4230906571,Desenho Técnico,Teoria e aplicações de Desenho Técnico.,4.0,60,0,0,2,"[""EEL106"", ""EEL221""]"
+ECV923,8911278092,Estruturas de Aço,Teoria e aplicações de Estruturas de Aço.,5.0,75,30,0,9,[]
+MAT605,9276031117,Análise Real II,Introdução a Análise Real II e estudo de casos.,4.0,60,0,30,5,"[""MAT468""]"
+OVA923,4797949960,Cosmologia,"Cosmologia: métodos, exercícios e projetos.",6.0,90,0,30,8,[]
+ECV300,8911278092,Desenho Técnico,Conceitos fundamentais de Desenho Técnico.,6.0,90,0,30,2,[]
+EEL770,4230906571,Eletromagnetismo,Conceitos fundamentais de Eletromagnetismo.,2.0,30,0,30,7,"[""EEL632"", ""EEL448""]"
+MAP621,7170894642,Estatística,"Estatística: métodos, exercícios e projetos.",4.0,60,0,0,5,"[""MAP500""]"
+ICP441,8038177543,Probabilidade,Teoria e aplicações de Probabilidade.,5.0,75,0,0,3,"[""ICP240"", ""ICP237"", ""ICP278""]"
+EEL830,4230906571,Eletrônica II,Conceitos fundamentais de Eletrônica II.,4.0,60,30,0,9,"[""EEL416""]"
+FIS392,1232831444,Cálculo II,Conceitos fundamentais de Cálculo II.,4.0,60,0,30,2,[]
+IQG366,1700353922,Física II,Introdução a Física II e estudo de casos.,4.0,60,30,0,2,"[""IQG135"", ""IQG249""]"
+EEL258,4230906571,Química Geral,Teoria e aplicações de Química Geral.,2.0,30,0,30,1,[]
+ECV881,8911278092,Hidráulica,"Hidráulica: métodos, exercícios e projetos.",6.0,90,0,0,8,"[""ECV245"", ""ECV624""]"
+ICP897,8038177543,Inteligência Artificial,"Inteligência Artificial: métodos, exercícios e projetos.",4.0,60,0,30,8,"[""ICP698"", ""ICP424"", ""ICP441""]"
+ICP467,8038177543,Cálculo Numérico,Conceitos fundamentais de Cálculo Numérico.,4.0,60,0,30,3,"[""ICP233""]"
+FIS824,1232831444,Óptica,Introdução a Óptica e estudo de casos.,4.0,60,30,0,7,"[""FIS264""]"
+IQG858,1700353922,Química Ambiental,Conceitos fundamentais de Química Ambiental.,4.0,60,0,0,8,"[""IQG757"", ""IQG431""]"
+IQG564,1700353922,Química Experimental,Conceitos fundamentais de Química Experimental.,4.0,60,0,30,4,"[""IQG500""]"
+IQG180,1700353922,Geometria Analítica,Introdução a Geometria Analítica e estudo de casos.,4.0,60,0,0,1,[]
+EEC650,2844833009,Estruturas de Dados,Teoria e aplicações de Estruturas de Dados.,4.0,60,0,0,7,"[""EEC402"", ""EEC580"", ""EEC121""]"
+ECV652,8911278092,Topografia,Conceitos fundamentais de Topografia.,2.0,30,30,30,7,[]
+EEC832,2844833009,Redes de Computadores,Conceitos fundamentais de Redes de Computadores.,4.0,60,0,0,9,"[""EEC119"", ""EEC316"", ""EEC167""]"
+IQG757,1700353922,Físico-Química II,"Físico-Química II: métodos, exercícios e projetos.",4.0,60,30,0,7,"[""IQG500""]"
+MAT870,9276031117,Topologia,Teoria e aplicações de Topologia.,5.0,75,0,0,7,[]
+IQG500,1700353922,Probabilidade,Conceitos fundamentais de Probabilidade.,4.0,60,0,0,3,[]
+MAP603,7170894642,Equações Diferenciais,Teoria e aplicações de Equações Diferenciais.,6.0,90,0,0,4,[]
+ECV236,8911278092,Física I,"Física I: métodos, exercícios e projetos.",4.0,60,0,0,1,[]
+OVA872,4797949960,Instrumentação Astronômica,Conceitos fundamentais de Instrumentação Astronômica.,5.0,75,0,0,7,"[""OVA512""]"
+ICP708,8038177543,Sistemas Operacionais,Introdução a Sistemas Operacionais e estudo de casos.,2.0,30,30,30,6,"[""ICP240"", ""ICP237"", ""ICP441""]"
+MAE707,4369056597,Estatística Bayesiana,"Estatística Bayesiana: métodos, exercícios e projetos.",6.0,90,0,0,6,"[""MAE498"", ""MAE135"", ""MAE406""]"
+MAE322,4369056597,Álgebra Linear,Introdução a Álgebra Linear e estudo de casos.,4.0,60,30,0,2,"[""MAE234"", ""MAE166"", ""MAE145""]"
+IQG691,1700353922,Química Analítica,"Química Analítica: métodos, exercícios e projetos.",5.0,75,30,0,5,"[""IQG180"", ""IQG274"", ""IQG135""]"
+OVA547,4797949960,Astronomia Fundamental,"Astronomia Fundamental: métodos, exercícios e projetos.",4.0,60,0,0,4,"[""OVA176"", ""OVA328"", ""OVA382""]"
+MAT413,9276031117,Cálculo Numérico,Teoria e aplicações de Cálculo Numérico.,4.0,60,0,0,3,"[""MAT209""]"
+EEC972,2844833009,Projeto de Graduação,Teoria e aplicações de Projeto de Graduação.,6.0,90,0,0,10,"[""EEC156"", ""EEC163""]"
+EEL273,4230906571,Programação,Introdução a Programação e estudo de casos.,4.0,60,0,30,2,"[""EEL221"", ""EEL106"", ""EEL258""]"
+EEL619,4230906571,Probabilidade e Estatística,"Probabilidade e Estatística: métodos, exercícios e projetos.",5.0,75,0,0,5,"[""EEL283"", ""EEL389""]"
+EEL416,4230906571,Álgebra Linear,Teoria e aplicações de Álgebra Linear.,6.0,90,0,30,3,[]
+ICP912,8038177543,Engenharia de Software,"Engenharia de Software: métodos, exercícios e projetos.",6.0,90,30,0,8,[]
+EEL789,4230906571,Eletrônica I,Introdução a Eletrônica I e estudo de casos.,2.0,30,0,0,8,"[""EEL535"", ""EEL770""]"
+MAT654,9276031117,Equações Diferenciais,Introdução a Equações Diferenciais e estudo de casos.,6.0,90,0,0,5,[]
+EEC695,2844833009,Arquitetura de Computadores,Teoria e aplicações de Arquitetura de Computadores.,5.0,75,30,0,8,[]
+MAP520,7170894642,Análise Real I,Conceitos fundamentais de Análise Real I.,4.0,60,0,0,4,[]
+MAT946,9276031117,Análise Funcional,"Análise Funcional: métodos, exercícios e projetos.",2.0,30,0,30,8,"[""MAT870""]"
+ICP240,8038177543,Programação,Teoria e aplicações de Programação.,2.0,30,30,0,1,[]
+EEC402,2844833009,Física III,Introdução a Física III e estudo de casos.,4.0,60,0,30,5,"[""EEC304"", ""EEC167""]"
+FIS264,1232831444,Cálculo I,"Cálculo I: métodos, exercícios e projetos.",6.0,90,0,0,1,[]
+MAP920,7170894642,Matemática Financeira,Teoria e aplicações de Matemática Financeira.,4.0,60,0,30,8,[]
+EEL106,4230906571,Cálculo I,Introdução a Cálculo I e estudo de casos.,6.0,90,30,30,1,[]
+MAT164,9276031117,Geometria Analítica,"Geometria Analítica: métodos, exercícios e projetos.",5.0,75,0,0,1,[]
+EEC849,2844833009,Compiladores,Teoria e aplicações de Compiladores.,4.0,60,0,0,9,"[""EEC304"", ""EEC440"", ""EEC119""]"
+ECV654,8911278092,Resistência dos Materiais,Teoria e aplicações de Resistência dos Materiais.,6.0,90,30,30,7,"[""ECV549"", ""ECV310"", ""ECV464""]"
+IQG719,1700353922,Química Analítica Experimental,"Química Analítica Experimental: métodos, exercícios e projetos.",5.0,75,0,0,6,"[""IQG228"", ""IQG500"", ""IQG615""]"
+FIS896,1232831444,Mecânica Quântica II,Conceitos fundamentais de Mecânica Quântica II.,5.0,75,30,30,8,"[""FIS373"", ""FIS737"", ""FIS264""]"
+EEC672,2844833009,Sistemas Digitais,Teoria e aplicações de Sistemas Digitais.,5.0,75,30,0,7,"[""EEC119"", ""EEC167""]"
+FIS276,1232831444,Geometria Analítica,Teoria e aplicações de Geometria Analítica.,4.0,60,0,0,1,[]
+ICP278,8038177543,Cálculo II,"Cálculo II: métodos, exercícios e projetos.",4.0,60,0,0,2,[]
+OVA363,4797949960,Física I,Conceitos fundamentais de Física I.,6.0,90,0,0,1,[]
+MAE668,4369056597,Séries Temporais,Conceitos fundamentais de Séries Temporais.,6.0,90,0,0,6,[]
+OVA382,4797949960,Programação,Introdução a Programação e estudo de casos.,6.0,90,30,30,1,[]
+MAT507,9276031117,Cálculo IV,Teoria e aplicações de Cálculo IV.,5.0,75,0,0,4,"[""MAT251"", ""MAT413"", ""MAT209""]"
+IQG795,1700353922,Espectroscopia,"Espectroscopia: métodos, exercícios e projetos.",5.0,75,0,0,8,[]
+EEL221,4230906571,Física I,Conceitos fundamentais de Física I.,4.0,60,0,0,1,[]
+FIS619,1232831444,Mecânica Clássica,Introdução a Mecânica Clássica e estudo de casos.,4.0,60,30,0,5,"[""FIS455""]"
+MAE378,4369056597,Física II,Introdução a Física II e estudo de casos.,5.0,75,30,0,2,"[""MAE234"", ""MAE145""]"
+OVA520,4797949960,Cálculo Numérico,Introdução a Cálculo Numérico e estudo de casos.,4.0,60,30,30,3,"[""OVA382"", ""OVA451""]"
+EEC726,2844833009,Sistemas Operacionais,Conceitos fundamentais de Sistemas Operacionais.,2.0,30,0,0,8,"[""EEC650""]"
+MAP233,7170894642,Programação,"Programação: métodos, exercícios e projetos.",2.0,30,0,0,1,[]
+MAT745,9276031117,Variável Complexa,Conceitos fundamentais de Variável Complexa.,4.0,60,0,0,6,"[""MAT325"", ""MAT410"", ""MAT251""]"
+ICP552,8038177543,Estruturas de Dados,Teoria e aplicações de Estruturas de Dados.,2.0,30,30,0,4,"[""ICP278"", ""ICP340"", ""ICP237""]"
+MAE298,4369056597,Cálculo II,Teoria e aplicações de Cálculo II.,4.0,60,0,0,2,"[""MAE135"", ""MAE166"", ""MAE145""]"
+ICP331,8038177543,Álgebra Linear,Conceitos fundamentais de Álgebra Linear.,6.0,90,0,30,2,"[""ICP121""]"
+ECV175,8911278092,Cálculo I,Teoria e aplicações de Cálculo I.,4.0,60,0,0,1,[]
+EEC109,2844833009,Cálculo I,Teoria e aplicações de Cálculo I.,6.0,90,0,0,1,[]
+OVA702,4797949960,Física IV,Teoria e aplicações de Física IV.,6.0,90,30,0,4,"[""OVA512"", ""OVA454""]"
+FIS991,1232831444,Monografia,Introdução a Monografia e estudo de casos.,6.0,90,30,0,8,"[""FIS846"", ""FIS393"", ""FIS737""]"
+EEL906,4230906571,Máquinas Elétricas,Introdução a Máquinas Elétricas e estudo de casos.,4.0,60,0,0,9,[]
+ICP698,8038177543,Arquitetura de Computadores,Teoria e aplicações de Arquitetura de Computadores.,2.0,30,0,0,5,"[""ICP237"", ""ICP121"", ""ICP331""]"
+MAE586,4369056597,Regressão Linear,Conceitos fundamentais de Regressão Linear.,4.0,60,0,0,4,"[""MAE378"", ""MAE135"", ""MAE298""]"
+ECV984,8911278092,Transportes,Teoria e aplicações de Transportes.,2.0,30,0,0,10,"[""ECV464"", ""ECV300""]"
+FIS656,1232831444,Física Moderna,Conceitos fundamentais de Física Moderna.,4.0,60,0,0,6,"[""FIS393"", ""FIS276"", ""FIS264""]"
+FIS522,1232831444,Física Experimental I,Conceitos fundamentais de Física Experimental I.,6.0,90,30,0,4,"[""FIS345""]"
+MAT410,9276031117,Probabilidade,"Probabilidade: métodos, exercícios e projetos.",4.0,60,30,30,3,"[""MAT117""]"
+EEL418,4230906571,Física Experimental,"Física Experimental: métodos, exercícios e projetos.",6.0,90,0,0,4,"[""EEL258"", ""EEL416"", ""EEL221""]"
+ECV714,8911278092,Mecânica dos Solos,"Mecânica dos Solos: métodos, exercícios e projetos.",4.0,60,0,0,8,"[""ECV236"", ""ECV549""]"
+IQG521,1700353922,Química Geral I,Conceitos fundamentais de Química Geral I.,6.0,90,30,0,4,"[""IQG431"", ""IQG366""]"
+FIS467,1232831444,Cálculo III,Introdução a Cálculo III e estudo de casos.,5.0,75,30,0,3,"[""FIS264"", ""FIS276""]"
+EEL798,4230906571,Sinais e Sistemas,Teoria e aplicações de Sinais e Sistemas.,4.0,60,0,30,8,"[""EEL619"", ""EEL770""]"
+IQG652,1700353922,Química Orgânica I,Teoria e aplicações de Química Orgânica I.,4.0,60,30,0,5,"[""IQG500""]"
+MAE614,4369056597,Amostragem,"Amostragem: métodos, exercícios e projetos.",2.0,30,30,0,5,[]
+FIS615,1232831444,Física IV,Conceitos fundamentais de Física IV.,2.0,30,0,0,5,[]
+MAP128,7170894642,Cálculo I,Conceitos fundamentais de Cálculo I.,2.0,30,0,0,1,[]
+OVA512,4797949960,Probabilidade,"Probabilidade: métodos, exercícios e projetos.",5.0,75,0,0,3,"[""OVA363"", ""OVA328""]"
+ICP797,8038177543,Redes de Computadores,Conceitos fundamentais de Redes de Computadores.,2.0,30,0,0,6,"[""ICP552""]"
+ECV543,8911278092,Física III,Conceitos fundamentais de Física III.,4.0,60,0,30,5,[]
+IQG228,1700353922,Física I,Conceitos fundamentais de Física I.,4.0,60,30,0,1,[]
+ICP850,8038177543,Computação Gráfica,Conceitos fundamentais de Computação Gráfica.,6.0,90,30,0,7,"[""ICP721"", ""ICP467"", ""ICP608""]"
+MAE166,4369056597,Física I,"Física I: métodos, exercícios e projetos.",2.0,30,0,0,1,[]
+OVA913,4797949960,Astrofísica Extragaláctica,Conceitos fundamentais de Astrofísica Extragaláctica.,4.0,60,30,30,8,"[""OVA389""]"
+OVA891,4797949960,Astronomia Observacional,Teoria e aplicações de Astronomia Observacional.,4.0,60,30,0,7,[]
+OVA583,4797949960,Física III,Conceitos fundamentais de Física III.,2.0,30,0,0,4,"[""OVA328"", ""OVA451"", ""OVA363""]"
+MAE520,4369056597,Estatística Computacional,"Estatística Computacional: métodos, exercícios e projetos.",4.0,60,30,30,4,"[""MAE378""]"
+ICP237,8038177543,Física I,Conceitos fundamentais de Física I.,4.0,60,0,30,1,[]
+EEL489,4230906571,Física III,Introdução a Física III e estudo de casos.,5.0,75,0,0,5,[]
+MAE145,4369056597,Geometria Analítica,Teoria e aplicações de Geometria Analítica.,4.0,60,0,0,1,[]
+EEC163,2844833009,Cálculo II,Introdução a Cálculo II e estudo de casos.,4.0,60,0,0,3,[]
+FIS621,1232831444,Métodos Matemáticos da Física,Conceitos fundamentais de Métodos Matemáticos da Física.,5.0,75,30,0,5,"[""FIS467"", ""FIS393""]"
+MAT241,9276031117,Cálculo II,Introdução a Cálculo II e estudo de casos.,6.0,90,0,0,2,[]
+EEC788,2844833009,Banco de Dados,"Banco de Dados: métodos, exercícios e projetos.",4.0,60,0,0,9,"[""EEC663"", ""EEC440""]"
+IQG707,1700353922,Química Inorgânica II,Introdução a Química Inorgânica II e estudo de casos.,4.0,60,30,0,6,[]
+ICP721,8038177543,Banco de Dados,"Banco de Dados: métodos, exercícios e projetos.",4.0,60,0,0,6,"[""ICP706"", ""ICP634"", ""ICP552""]"
+MAT958,9276031117,História da Matemática,"História da Matemática: métodos, exercícios e projetos.",4.0,60,0,0,8,[]
+OVA461,4797949960,Cálculo III,Conceitos fundamentais de Cálculo III.,6.0,90,0,0,3,"[""OVA328"", ""OVA363""]"
+MAE805,4369056597,Modelos Lineares Generalizados,Conceitos fundamentais de Modelos Lineares Generalizados.,4.0,60,0,0,7,[]
+EEC121,2844833009,Química Geral,"Química Geral: métodos, exercícios e projetos.",2.0,30,0,0,1,[]
+IQG669,1700353922,Química Inorgânica I,Introdução a Química Inorgânica I e estudo de casos.,4.0,60,30,0,5,"[""IQG362"", ""IQG521"", ""IQG228""]"
+ECV245,8911278092,Química Geral,Introdução a Química Geral e estudo de casos.,4.0,60,30,0,1,[]
+FIS373,1232831444,Programação,Conceitos fundamentais de Programação.,4.0,60,0,0,1,[]
+MAE951,4369056597,Demografia,Introdução a Demografia e estudo de casos.,6.0,90,0,30,8,"[""MAE614"", ""MAE586"", ""MAE668""]"
+IQG249,1700353922,Programação,Introdução a Programação e estudo de casos.,5.0,75,0,0,1,[]
+EEL852,4230906571,Controle Linear,Conceitos fundamentais de Controle Linear.,5.0,75,0,0,9,"[""EEL448""]"
+FIS455,1232831444,Física II,"Física II: métodos, exercícios e projetos.",4.0,60,0,30,2,"[""FIS373"", ""FIS264""]"
+OVA328,4797949960,Geometria Analítica,"Geometria Analítica: métodos, exercícios e projetos.",6.0,90,0,30,1,[]
+MAE489,4369056597,Cálculo Numérico,Introdução a Cálculo Numérico e estudo de casos.,2.0,30,0,0,3,"[""MAE135"", ""MAE322"", ""MAE145""]"
+ECV542,8911278092,Cálculo III,Conceitos fundamentais de Cálculo III.,4.0,60,0,0,4,"[""ECV383"", ""ECV287""]"
+FIS846,1232831444,Mecânica Quântica I,"Mecânica Quântica I: métodos, exercícios e projetos.",4.0,60,30,0,7,"[""FIS264"", ""FIS619""]"
+MAP590,7170894642,Cálculo IV,Teoria e aplicações de Cálculo IV.,2.0,30,0,30,4,"[""MAP500"", ""MAP489"", ""MAP128""]"
+IQG135,1700353922,Cálculo I,Conceitos fundamentais de Cálculo I.,5.0,75,30,0,1,[]
+ICP233,8038177543,Geometria Analítica,Teoria e aplicações de Geometria Analítica.,6.0,90,0,0,1,[]
+EEL448,4230906571,Cálculo III,Teoria e aplicações de Cálculo III.,4.0,60,0,0,4,"[""EEL416""]"
+ECV992,8911278092,Projeto de Graduação,Introdução a Projeto de Graduação e estudo de casos.,4.0,60,0,30,10,"[""ECV383"", ""ECV694""]"
+MAE917,4369056597,Controle de Qualidade,Introdução a Controle de Qualidade e estudo de casos.,2.0,30,0,0,8,"[""MAE406"", ""MAE411"", ""MAE903""]"
+FIS345,1232831444,Física I,Teoria e aplicações de Física I.,5.0,75,0,0,1,[]
+OVA727,4797949960,Astronomia de Posição,Introdução a Astronomia de Posição e estudo de casos.,2.0,30,0,0,5,"[""OVA176"", ""OVA547""]"
+EEL962,4230906571,Projeto de Graduação,Teoria e aplicações de Projeto de Graduação.,4.0,60,30,0,10,"[""EEL389"", ""EEL311""]"
+MAP338,7170894642,Álgebra Linear,"Álgebra Linear: métodos, exercícios e projetos.",4.0,60,30,0,2,"[""MAP186"", ""MAP233""]"
+MAT588,9276031117,Álgebra II,"Álgebra II: métodos, exercícios e projetos.",2.0,30,0,0,5,"[""MAT164"", ""MAT365""]"
+MAT673,9276031117,Álgebra Linear II,Introdução a Álgebra Linear II e estudo de casos.,4.0,60,30,0,6,"[""MAT241""]"
+MAE657,4369056597,Processos Estocásticos,Teoria e aplicações de Processos Estocásticos.,4.0,60,0,0,5,"[""MAE520"", ""MAE145""]"
+OVA389,4797949960,Cálculo II,Introdução a Cálculo II e estudo de casos.,5.0,75,30,0,2,[]
+MAT468,9276031117,Análise Real I,Teoria e aplicações de Análise Real I.,5.0,75,30,0,4,"[""MAT325"", ""MAT164"", ""MAT209""]"
+ECV334,8911278092,Física II,Conceitos fundamentais de Física II.,6.0,90,0,0,3,"[""ECV300"", ""ECV245""]"
+IQG730,1700353922,Físico-Química I,Introdução a Físico-Química I e estudo de casos.,2.0,30,30,0,7,"[""IQG615"", ""IQG274"", ""IQG249""]"
+EEC447,2844833009,Probabilidade e Estatística,Introdução a Probabilidade e Estatística e estudo de casos.,4.0,60,0,0,5,"[""EEC163"", ""EEC372""]"
+EEL730,4230906571,Circuitos Elétricos II,Teoria e aplicações de Circuitos Elétricos II.,4.0,60,30,0,7,"[""EEL418""]"
+MAT209,9276031117,Física I,"Física I: métodos, exercícios e projetos.",6.0,90,30,0,1,[]
+ECV586,8911278092,Probabilidade e Estatística,Teoria e aplicações de Probabilidade e Estatística.,6.0,90,0,0,5,"[""ECV542"", ""ECV300""]"
+MAP884,7170894642,Processos Estocásticos,Conceitos fundamentais de Processos Estocásticos.,4.0,60,0,0,7,"[""MAP186""]"
+EEC119,2844833009,Física I,Teoria e aplicações de Física I.,5.0,75,30,30,1,[]
+IQG897,1700353922,Monografia,Conceitos fundamentais de Monografia.,4.0,60,0,0,8,"[""IQG249""]"
+MAE659,4369056597,Planejamento de Experimentos,Conceitos fundamentais de Planejamento de Experimentos.,5.0,75,30,30,5,"[""MAE586"", ""MAE498"", ""MAE406""]"
+ICP608,8038177543,Algoritmos,Introdução a Algoritmos e estudo de casos.,5.0,75,0,0,4,"[""ICP467"", ""ICP121""]"
+FIS592,1232831444,Física Experimental II,Introdução a Física Experimental II e estudo de casos.,4.0,60,0,0,4,"[""FIS455""]"
+ECV287,8911278092,Programação,Teoria e aplicações de Programação.,6.0,90,0,30,2,"[""ECV175"", ""ECV245""]"
+MAP890,7170894642,Equações Diferenciais Parciais,"Equações Diferenciais Parciais: métodos, exercícios e projetos.",6.0,90,0,30,7,[]
+ICP541,8038177543,Matemática Discreta,Teoria e aplicações de Matemática Discreta.,5.0,75,30,0,4,"[""ICP467"", ""ICP233"", ""ICP121""]"
+MAT218,9276031117,Programação,Conceitos fundamentais de Programação.,5.0,75,30,0,1,[]
+ICP809,8038177543,Compiladores,Conceitos fundamentais de Compiladores.,2.0,30,0,30,7,"[""ICP240""]"
+ECV694,8911278092,Materiais de Construção,Introdução a Materiais de Construção e estudo de casos.,5.0,75,30,30,7,[]
+MAE498,4369056597,Inferência Estatística,"Inferência Estatística: métodos, exercícios e projetos.",4.0,60,30,0,4,[]
+IQG274,1700353922,Cálculo II,Conceitos fundamentais de Cálculo II.,2.0,30,0,0,2,"[""IQG135""]"
+MAP500,7170894642,Probabilidade,Introdução a Probabilidade e estudo de casos.,4.0,60,0,30,3,"[""MAP128""]"
+EEL535,4230906571,Mecânica,Conceitos fundamentais de Mecânica.,6.0,90,0,30,5,"[""EEL283"", ""EEL389""]"
+MAE411,4369056597,Probabilidade,Introdução a Probabilidade e estudo de casos.,2.0,30,30,30,3,[]
+ECV624,8911278092,Cálculo Numérico,Conceitos fundamentais de Cálculo Numérico.,5.0,75,30,0,6,"[""ECV245"", ""ECV383"", ""ECV287""]"
+ICP340,8038177543,Física II,Introdução a Física II e estudo de casos.,4.0,60,30,30,2,[]
+ECV983,8911278092,Saneamento,Teoria e aplicações de Saneamento.,5.0,75,0,30,9,"[""ECV654""]"
+ECV621,8911278092,Cálculo IV,Introdução a Cálculo IV e estudo de casos.,4.0,60,0,0,6,[]
+MAP696,7170894642,Métodos Numéricos,"Métodos Numéricos: métodos, exercícios e projetos.",2.0,30,0,0,5,"[""MAP163""]"
+ECV464,8911278092,Física Experimental,Teoria e aplicações de Física Experimental.,2.0,30,0,0,4,"[""ECV310""]"
+EEC156,2844833009,Desenho Técnico,Conceitos fundamentais de Desenho Técnico.,4.0,60,0,0,2,"[""EEC119""]"
+MAP242,7170894642,Cálculo II,Teoria e aplicações de Cálculo II.,4.0,60,0,0,2,"[""MAP186""]"
+MAE903,4369056597,Análise de Sobrevivência,Conceitos fundamentais de Análise de Sobrevivência.,2.0,30,0,0,7,"[""MAE498""]"
+EEC533,2844833009,Cálculo IV,Conceitos fundamentais de Cálculo IV.,4.0,60,0,0,6,"[""EEC167"", ""EEC304""]"
+MAE823,4369056597,Estatística Não Paramétrica,Teoria e aplicações de Estatística Não Paramétrica.,5.0,75,0,30,7,"[""MAE322""]"
+ICP634,8038177543,Teoria dos Grafos,"Teoria dos Grafos: métodos, exercícios e projetos.",6.0,90,0,0,5,[]
+ICP819,8038177543,Teoria da Computação,"Teoria da Computação: métodos, exercícios e projetos.",4.0,60,0,0,7,[]
+MAP922,7170894642,Controle Ótimo,Conceitos fundamentais de Controle Ótimo.,4.0,60,30,0,8,"[""MAP715""]"
+ECV908,8911278092,Estruturas de Concreto,Teoria e aplicações de Estruturas de Concreto.,4.0,60,30,30,9,"[""ECV236"", ""ECV549"", ""ECV543""]"
+MAP893,7170894642,Pesquisa Operacional,Introdução a Pesquisa Operacional e estudo de casos.,2.0,30,0,30,7,"[""MAP590"", ""MAP500""]"
+OVA807,4797949960,Mecânica Celeste,Conceitos fundamentais de Mecânica Celeste.,5.0,75,0,30,6,"[""OVA454"", ""OVA520"", ""OVA512""]"
+OVA728,4797949960,Mecânica Clássica,Introdução a Mecânica Clássica e estudo de casos.,4.0,60,0,0,5,"[""OVA702""]"
+EEC663,2844833009,Circuitos Lógicos,"Circuitos Lógicos: métodos, exercícios e projetos.",6.0,90,0,0,7,"[""EEC135"", ""EEC163""]"
+MAP836,7170894642,Modelagem Matemática,Teoria e aplicações de Modelagem Matemática.,6.0,90,30,0,6,"[""MAP696""]"
+MAP163,7170894642,Geometria Analítica,"Geometria Analítica: métodos, exercícios e projetos.",4.0,60,0,0,1,[]
+EEL932,4230906571,Sistemas de Potência,Teoria e aplicações de Sistemas de Potência.,6.0,90,0,30,10,"[""EEL489""]"
+OVA729,4797949960,Eletromagnetismo,Introdução a Eletromagnetismo e estudo de casos.,2.0,30,0,0,5,[]
+EEC135,2844833009,Programação,Conceitos fundamentais de Programação.,2.0,30,0,0,2,"[""EEC121""]"
+FIS866,1232831444,Física Estatística,Introdução a Física Estatística e estudo de casos.,6.0,90,30,0,7,"[""FIS592"", ""FIS276""]"
+IQG502,1700353922,Cálculo Numérico,"Cálculo Numérico: métodos, exercícios e projetos.",2.0,30,30,0,3,"[""IQG135"", ""IQG366"", ""IQG362""]"
+ECV549,8911278092,Mecânica,"Mecânica: métodos, exercícios e projetos.",6.0,90,30,30,5,"[""ECV300""]"
+FIS955,1232831444,Física do Estado Sólido,Conceitos fundamentais de Física do Estado Sólido.,4.0,60,0,0,8,"[""FIS592""]"
+MAP186,7170894642,Física I,"Física I: métodos, exercícios e projetos.",2.0,30,0,0,1,[]
+EEL311,4230906571,Cálculo II,"Cálculo II: métodos, exercícios e projetos.",2.0,30,0,0,3,"[""EEL273""]"
+FIS485,1232831444,Probabilidade,"Probabilidade: métodos, exercícios e projetos.",5.0,75,0,0,3,"[""FIS393"", ""FIS455"", ""FIS373""]"
+MAE135,4369056597,Cálculo I,"Cálculo I: métodos, exercícios e projetos.",6.0,90,0,0,1,[]

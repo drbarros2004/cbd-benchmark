@@ -1,0 +1,11 @@
+cod_curso,nome_curso,unidade_curso,duracao_periodos,ch_minima,siape_coordenador,email_secretaria,secretaria_logradouro,secretaria_numero,secretaria_bairro,secretaria_cidade,secretaria_uf,secretaria_cep,telefones_secretaria
+4369056597,Estatística,Instituto de Matemática,8,3600,5197991,kamillyoliveira@example.com,Esplanada Pacheco,4,Caiçara - Adelaide,da Rocha,BA,95292282,"[""93 1724-4573"", ""+55 24 3343-6435"", ""91 6378-8503""]"
+8911278092,Engenharia Civil,Escola Politécnica,10,4500,7328327,vianasarah@example.com,Feira Clara Santos,85,São Damião,Casa Grande,SE,13453927,"[""44 5026-8558"", ""64 4847-1018"", ""12 4368-9334""]"
+2844833009,Engenharia de Computação e Informação,Escola Politécnica,10,4500,5233866,camilacirino@example.org,Pátio Aragão,658,Maravilha,da Conceição da Praia,SP,13725517,"[""97 6641-7724""]"
+9276031117,Matemática,Instituto de Matemática,8,3600,5197991,rezendefernando@example.org,Pátio Moura,58,Santa Rita De Cássia,Casa Grande,PR,95281348,"[""+55 14 7972-2567"", ""13 9795-6991"", ""+55 16 3833-9568""]"
+7170894642,Matemática Aplicada,Instituto de Matemática,8,3600,7952889,barrosbenjamin@example.org,Loteamento de da Costa,38,São Sebastião,Moraes,CE,44955653,"[""+55 11 9972-2602"", ""+55 15 4536-3369""]"
+8038177543,Ciência da Computação,Instituto de Computação,8,3600,9329781,da-conceicaovalentina@example.net,Distrito de Almeida,30,Lorena,Novais de Minas,RN,45367164,"[""+55 12 1439-9606""]"
+1232831444,Física,Instituto de Física,8,3600,9135693,valentinacassiano@example.com,Setor Barbosa,96,Mineirão,Brito de Vieira,DF,63836889,"[""97 9751-6485"", ""28 2683-3131""]"
+4797949960,Astronomia,Observatório do Valongo,8,3600,5777842,isabellypimenta@example.net,Chácara de Rocha,23,Cinquentenário,Camargo das Flores,SP,77812050,"[""82 2763-3905"", ""+55 82 7428-7886""]"
+4230906571,Engenharia Elétrica,Escola Politécnica,10,4500,3323573,leaoheloisa@example.net,Lago de da Rocha,771,Etelvina Carneiro,Mendes,AM,98101537,"[""+55 43 3072-1710"", ""+55 63 7276-7409"", ""+55 97 8191-8895""]"
+1700353922,Química,Instituto de Química,8,3600,4693595,laura37@example.net,Área Isabel Ferreira,77,Dom Joaquim,da Paz,ES,25849976,"[""22 5543-7650"", ""+55 85 1235-2876"", ""+55 97 0652-5136""]"
