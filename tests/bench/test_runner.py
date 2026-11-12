@@ -1,6 +1,6 @@
 import csv
 
-from bench.costs import linear_unique_selection
+from bench.costs import linear_unique_selection, range_scan
 from bench.runner import MeasurementSpec, measure, write_results
 from minidb.buffer import LRU, Area, BufferPool
 from minidb.monitor import EqualitySelection, RangeSelection
@@ -55,7 +55,7 @@ def test_write_results_unions_phase_columns(tmp_path):
     second = measure(
         pool,
         RangeSelection(heap, ("value",), 15, 35),
-        MeasurementSpec("e", "selection", "range", "a", 1, 2, linear_unique_selection(1, 1)),
+        MeasurementSpec("e", "selection", "range", "a", 1, 2, range_scan(heap.data_blocks)),
     )
     path = tmp_path / "results" / "selection.csv"
 
