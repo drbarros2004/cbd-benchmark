@@ -206,14 +206,17 @@ class BPlusFile:
         self, low: object | None = None, high: object | None = None
     ) -> list[tuple[RecordId, tuple]]:
         """Devolve o intervalo inclusivo em ordem de chave."""
+        return list(self.iter_range(low, high))
+
+    def iter_range(self, low: object | None = None, high: object | None = None):
+        """Percorre um intervalo inclusivo sem materializar o resultado completo."""
         low_key = normalize_key(self._key_fields, low) if low is not None else None
         high_key = normalize_key(self._key_fields, high) if high is not None else None
         if low_key is not None and high_key is not None and low_key > high_key:
-            return []
+            return
         leaf = (
             self._leftmost_leaf() if low_key is None else self._find_leaf(low_key, right=False)[0]
         )
-        result = []
         while leaf:
             rows, next_leaf = self._read_leaf(leaf)
             for slot_no, encoded in enumerate(rows, start=1):
@@ -222,10 +225,9 @@ class BPlusFile:
                 if low_key is not None and key < low_key:
                     continue
                 if high_key is not None and key > high_key:
-                    return result
-                result.append((RecordId(leaf, slot_no), row))
+                    return
+                yield RecordId(leaf, slot_no), row
             leaf = next_leaf
-        return result
 
     def reset(self) -> None:
         """Posiciona a varredura ordenada antes da primeira folha."""
@@ -722,12 +724,14 @@ class BPlusIndex:
         self, low: object | None = None, high: object | None = None
     ) -> list[tuple[tuple, object]]:
         """Devolve chaves e postings de um intervalo inclusivo em ordem."""
-        result = []
-        for _, entry in self._tree.find_range(low, high):
+        return list(self.iter_range(low, high))
+
+    def iter_range(self, low: object | None = None, high: object | None = None):
+        """Percorre chaves e postings do intervalo sem materializar tudo em memória."""
+        for _, entry in self._tree.iter_range(low, high):
             key = entry[:-1]
-            for posting in self._read_postings(entry[-1]):
-                result.append((key, posting))
-        return result
+            for posting in self._iter_postings(entry[-1]):
+                yield key, posting
 
     def delete(self, key: object, posting: object) -> None:
         """Remove um posting e apaga a chave da árvore quando a lista fica vazia."""
@@ -782,8 +786,10 @@ class BPlusIndex:
             block_no = new_block
 
     def _read_postings(self, head: int) -> list:
+        return list(self._iter_postings(head))
+
+    def _iter_postings(self, head: int):
         file_id = self._require_post_file()
-        result = []
         block_no = head
         seen = set()
         while block_no:
@@ -798,9 +804,8 @@ class BPlusIndex:
                 copied = records(page)[1:]
             for _, encoded in copied:
                 value = decode_record(self._posting_schema, encoded)
-                result.append(self._posting_result(value))
+                yield self._posting_result(value)
             block_no = next_block
-        return result
 
     def _delete_posting(self, head: int, target: bytes) -> bool:
         file_id = self._require_post_file()
