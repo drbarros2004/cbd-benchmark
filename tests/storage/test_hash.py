@@ -1,7 +1,7 @@
 import pytest
 
 from minidb.buffer import LRU, Area, BufferPool
-from minidb.storage import Field, FieldType, HashFile, Schema
+from minidb.storage import Field, FieldType, HashFile, HashIndex, RecordId, Schema
 
 SCHEMA = Schema(
     "sample",
@@ -51,6 +51,18 @@ def test_hash_delete_in_overflow_keeps_later_chain_visible(tmp_path):
     hashed.close()
 
 
+def test_hash_delete_key_traverses_entire_overflow_chain(tmp_path):
+    _, hashed = make_hash(tmp_path, buckets=1)
+    hashed.create()
+    rows = [(i, 5, f"row-{i}-" + "x" * 45) for i in range(8)]
+    for row in rows:
+        hashed.insert(row)
+
+    assert hashed.delete_key(5) == len(rows)
+    assert hashed.find_all(5) == []
+    hashed.close()
+
+
 def test_hash_unique_rejects_duplicate_key(tmp_path):
     _, hashed = make_hash(tmp_path, unique=True)
     hashed.create()
@@ -89,3 +101,18 @@ def test_hash_scan_visits_each_record_once(tmp_path):
 
     assert sorted(scanned) == sorted(rows)
     hashed.close()
+
+
+def test_unique_hash_index_finds_and_deletes_pointer_in_overflow(tmp_path):
+    pool, _ = make_hash(tmp_path, block_size=128, buckets=1)
+    index = HashIndex(pool, "sample.idx", SCHEMA, ("id",), 1, unique=True)
+    index.create()
+    rows = [(i, i % 2, "x" * 20) for i in range(12)]
+    pointers = [RecordId(10 + i, i) for i in range(len(rows))]
+    for row, record_id in zip(rows, pointers, strict=True):
+        index.insert(row, record_id)
+
+    assert index.find(11) == pointers[11]
+    index.delete(11, pointers[11])
+    assert index.find(11) is None
+    index.close()

@@ -2,6 +2,7 @@
 
 import hashlib
 import struct
+from dataclasses import replace
 
 from minidb.buffer import Area, BufferPool
 from minidb.files import BlockId
@@ -101,6 +102,30 @@ class HashFile:
         with self.pool.page(block, write=True) as page:
             delete_record(page, record_id.slot_no)
 
+    def delete_key(self, key: object) -> int:
+        """Remove todas as linhas da chave percorrendo a cadeia inteira."""
+        file_id = self._require_open()
+        values = normalize_key(self._key_fields, key)
+        block_no = self._bucket(values)
+        removed = 0
+        while block_no:
+            block = BlockId(file_id, block_no)
+            with self.pool.page(block) as page:
+                next_block = _next_bucket(page)
+                copied = records(page)[1:]
+            slots = []
+            for slot_no, encoded in copied:
+                row = decode_record(self.schema, encoded)
+                if row_key(self.schema, self.fields, row) == values:
+                    slots.append(slot_no)
+            if slots:
+                with self.pool.page(block, write=True) as page:
+                    for slot_no in slots:
+                        delete_record(page, slot_no)
+                removed += len(slots)
+            block_no = next_block
+        return removed
+
     def find(self, key: object) -> tuple[RecordId, tuple] | None:
         """Posiciona a busca na chave e devolve a primeira linha."""
         values = normalize_key(self._key_fields, key)
@@ -199,9 +224,7 @@ class HashFile:
             return RecordId(overflow.block_no, slot_no)
 
     def _bucket(self, key: tuple) -> int:
-        encoded = encode_key(self._key_fields, key)
-        digest = hashlib.blake2b(encoded, digest_size=8).digest()
-        return 1 + int.from_bytes(digest, "little") % self.bucket_count
+        return _bucket_number(self._key_fields, key, self.bucket_count)
 
     def _require_open(self) -> int:
         if self._file_id is None:
@@ -211,6 +234,151 @@ class HashFile:
     def _require_closed(self) -> None:
         if self._file_id is not None:
             raise RuntimeError("hash já está aberto")
+
+
+class HashIndex:
+    """Índice secundário hash que associa uma chave a ponteiros de registro."""
+
+    def __init__(
+        self,
+        pool: BufferPool,
+        name: str,
+        schema: Schema,
+        fields: tuple[str, ...],
+        bucket_count: int,
+        unique: bool = True,
+    ) -> None:
+        if bucket_count < 1:
+            raise ValueError("hash exige ao menos um bucket")
+        self.pool = pool
+        self.name = name
+        self.schema = schema
+        self.fields = fields
+        self.bucket_count = bucket_count
+        self.unique = unique
+        self._key_fields = key_fields(schema, fields)
+        index_fields = tuple(replace(field, name=f"key_{i}") for i, field in enumerate(self._key_fields))
+        from minidb.storage.schema import Field, FieldType
+
+        self._entry_schema = Schema(
+            "_hash_index",
+            index_fields
+            + (
+                Field("block_no", FieldType.INT),
+                Field("slot_no", FieldType.INT),
+            ),
+            key=tuple(field.name for field in index_fields),
+        )
+        self._file_id: int | None = None
+
+    def create(self) -> None:
+        """Cria o índice com os buckets-base vazios."""
+        self._require_closed()
+        self._file_id = self.pool.create_file(self.name, Area.INDEX)
+        for _ in range(self.bucket_count):
+            block = self.pool.allocate(self._file_id)
+            with self.pool.page(block, write=True) as page:
+                _initialize_bucket(page)
+
+    def open(self) -> None:
+        """Abre um índice hash existente."""
+        self._require_closed()
+        self._file_id = self.pool.open_file(self.name, Area.INDEX)
+        if self.pool.num_blocks(self._file_id) < self.bucket_count + 1:
+            self.close()
+            raise ValueError("arquivo menor que o diretório de buckets")
+
+    def close(self) -> None:
+        """Fecha o índice hash."""
+        file_id = self._require_open()
+        self.pool.close(file_id)
+        self._file_id = None
+
+    def insert(self, row: tuple, record_id: RecordId) -> None:
+        """Insere uma chave e seu ponteiro de registro."""
+        key = row_key(self.schema, self.fields, row)
+        if self.unique and self.find(key) is not None:
+            raise ValueError(f"chave duplicada: {key}")
+        encoded = encode_record(self._entry_schema, key + (record_id.block_no, record_id.slot_no))
+        if len(encoded) + 12 > self.pool.block_size:
+            raise ValueError("entrada de índice não cabe em um bucket")
+        self._insert_encoded(key, encoded)
+
+    def find(self, key: object) -> RecordId | None:
+        """Devolve o primeiro ponteiro associado à chave."""
+        found = self.find_all(key)
+        return found[0] if found else None
+
+    def find_all(self, key: object) -> list[RecordId]:
+        """Devolve todos os ponteiros associados à chave."""
+        file_id = self._require_open()
+        values = normalize_key(self._key_fields, key)
+        block_no = _bucket_number(self._key_fields, values, self.bucket_count)
+        result = []
+        while block_no:
+            with self.pool.page(BlockId(file_id, block_no)) as page:
+                next_block = _next_bucket(page)
+                copied = records(page)[1:]
+            for _, encoded in copied:
+                entry = decode_record(self._entry_schema, encoded)
+                if entry[: len(values)] == values:
+                    result.append(RecordId(entry[-2], entry[-1]))
+            block_no = next_block
+        return result
+
+    def delete(self, key: object, record_id: RecordId) -> None:
+        """Remove um ponteiro da chave percorrendo toda a cadeia de overflow."""
+        file_id = self._require_open()
+        values = normalize_key(self._key_fields, key)
+        block_no = _bucket_number(self._key_fields, values, self.bucket_count)
+        while block_no:
+            block = BlockId(file_id, block_no)
+            with self.pool.page(block) as page:
+                next_block = _next_bucket(page)
+                copied = records(page)[1:]
+            for slot_no, encoded in copied:
+                entry = decode_record(self._entry_schema, encoded)
+                if entry[: len(values)] == values and entry[-2:] == (
+                    record_id.block_no,
+                    record_id.slot_no,
+                ):
+                    with self.pool.page(block, write=True) as page:
+                        delete_record(page, slot_no)
+                    return
+            block_no = next_block
+        raise KeyError((values, record_id))
+
+    def _insert_encoded(self, key: tuple, encoded: bytes) -> None:
+        file_id = self._require_open()
+        block_no = _bucket_number(self._key_fields, key, self.bucket_count)
+        while True:
+            block = BlockId(file_id, block_no)
+            with self.pool.page(block) as page:
+                available = free_space(page)
+                next_block = _next_bucket(page)
+            if available >= len(encoded):
+                with self.pool.page(block, write=True) as page:
+                    insert_record(page, encoded)
+                return
+            if next_block:
+                block_no = next_block
+                continue
+            overflow = self.pool.allocate(file_id)
+            with self.pool.page(overflow, write=True) as page:
+                _initialize_bucket(page)
+                insert_record(page, encoded)
+            with self.pool.page(block, write=True) as page:
+                _set_next_bucket(page, overflow.block_no)
+            return
+
+    def _require_open(self) -> int:
+        if self._file_id is None:
+            raise RuntimeError("índice hash fechado")
+        return self._file_id
+
+    def _require_closed(self) -> None:
+        if self._file_id is not None:
+            raise RuntimeError("índice hash já está aberto")
 
 
 def _initialize_bucket(page: memoryview) -> None:
@@ -229,3 +397,9 @@ def _set_next_bucket(page: memoryview, block_no: int) -> None:
     delete_record(page, 0)
     if insert_record(page, _NEXT.pack(block_no)) != 0:
         raise RuntimeError("slot de metadado do bucket mudou")
+
+
+def _bucket_number(fields, key: tuple, bucket_count: int) -> int:
+    encoded = encode_key(fields, key)
+    digest = hashlib.blake2b(encoded, digest_size=8).digest()
+    return 1 + int.from_bytes(digest, "little") % bucket_count
