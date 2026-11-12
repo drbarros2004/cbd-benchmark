@@ -15,7 +15,14 @@ from minidb.storage.keys import (
     normalize_key,
     row_key,
 )
-from minidb.storage.page import initialize_page, insert_record, read_record, records
+from minidb.storage.page import (
+    delete_record,
+    free_space,
+    initialize_page,
+    insert_record,
+    read_record,
+    records,
+)
 from minidb.storage.record import decode_record, encode_record
 from minidb.storage.schema import Field, FieldType, Schema
 
@@ -711,7 +718,9 @@ class BPlusIndex:
             return []
         return self._read_postings(entry[1][-1])
 
-    def find_range(self, low: object | None = None, high: object | None = None) -> list[tuple[tuple, object]]:
+    def find_range(
+        self, low: object | None = None, high: object | None = None
+    ) -> list[tuple[tuple, object]]:
         """Devolve chaves e postings de um intervalo inclusivo em ordem."""
         result = []
         for _, entry in self._tree.find_range(low, high):
@@ -759,11 +768,7 @@ class BPlusIndex:
                 if metadata is None or len(metadata) != _CHILD.size:
                     raise ValueError("metadado de posting B+ inválido")
                 next_block = _CHILD.unpack(metadata)[0]
-                available = self.pool.block_size - len(encoded)
-                try:
-                    insert_possible = _can_insert_copy(page, encoded)
-                except ValueError:
-                    insert_possible = False
+                insert_possible = free_space(page) >= len(encoded)
             if insert_possible:
                 with self.pool.page(block, write=True) as page:
                     insert_record(page, encoded)
@@ -810,8 +815,6 @@ class BPlusIndex:
                 copied = records(page)[1:]
             for slot_no, encoded in copied:
                 if encoded == target:
-                    from minidb.storage.page import delete_record
-
                     with self.pool.page(block, write=True) as page:
                         delete_record(page, slot_no)
                     return True
@@ -880,18 +883,7 @@ def _decode_internal(fields, data: bytes) -> tuple[tuple, int]:
     return key, child
 
 
-def _can_insert_copy(page: memoryview, encoded: bytes) -> bool:
-    copy = bytearray(page)
-    try:
-        insert_record(memoryview(copy), encoded)
-    except OverflowError:
-        return False
-    return True
-
-
 def _replace_posting_next(page: memoryview, block_no: int) -> None:
-    from minidb.storage.page import delete_record
-
     delete_record(page, 0)
     if insert_record(page, _CHILD.pack(block_no)) != 0:
         raise RuntimeError("slot de metadado do posting mudou")
