@@ -35,6 +35,8 @@ class BlockNestedLoopJoin:
         self._opened = False
         self._lookahead = None
         self._outer_rows: list[tuple] = []
+        self._outer_by_key: dict[tuple, list[tuple]] = {}
+        self._matching_outer_rows: list[tuple] = []
         self._inner_row: tuple | None = None
         self._outer_index = 0
 
@@ -49,6 +51,8 @@ class BlockNestedLoopJoin:
         self.max_outer_blocks = 0
         self._lookahead = None
         self._outer_rows = []
+        self._outer_by_key = {}
+        self._matching_outer_rows = []
         self._inner_row = None
         self._outer_index = 0
         self._opened = True
@@ -63,28 +67,35 @@ class BlockNestedLoopJoin:
                     return None
                 self.inner.reset()
                 self._inner_row = None
+                self._matching_outer_rows = []
                 self._outer_index = 0
 
             if self._inner_row is None:
                 item = self.inner.scan()
                 if item is None:
                     self._outer_rows = []
+                    self._outer_by_key = {}
                     continue
                 self._inner_row = item[1]
+                self._matching_outer_rows = self._outer_by_key.get(
+                    self._inner_key(self._inner_row), []
+                )
                 self._outer_index = 0
 
-            while self._outer_index < len(self._outer_rows):
-                outer_row = self._outer_rows[self._outer_index]
+            while self._outer_index < len(self._matching_outer_rows):
+                outer_row = self._matching_outer_rows[self._outer_index]
                 self._outer_index += 1
-                if self._outer_key(outer_row) == self._inner_key(self._inner_row):
-                    return _combine(outer_row, self._inner_row, self._drop_inner)
+                return _combine(outer_row, self._inner_row, self._drop_inner)
             self._inner_row = None
+            self._matching_outer_rows = []
 
     def close(self) -> None:
         """Libera o estado copiado dos cursores."""
         if not self._opened:
             raise RuntimeError("nested-loop fechado")
         self._outer_rows = []
+        self._outer_by_key = {}
+        self._matching_outer_rows = []
         self._lookahead = None
         self._inner_row = None
         self._opened = False
@@ -108,6 +119,9 @@ class BlockNestedLoopJoin:
             rows.append(row)
             item = None
         self._outer_rows = rows
+        self._outer_by_key = {}
+        for row in rows:
+            self._outer_by_key.setdefault(self._outer_key(row), []).append(row)
         self.max_outer_blocks = max(self.max_outer_blocks, len(blocks))
         return bool(rows)
 
