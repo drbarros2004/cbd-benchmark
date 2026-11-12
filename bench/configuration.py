@@ -81,7 +81,13 @@ def maintain_table(table: BuiltTable, rows: list[tuple], fraction: float = 0.05)
             key = row_key(table.entry.schema, descriptor.fields, row)
             posting = _index_posting(table, index, row, record_id)
             index.delete(key, posting)
-        table.source.delete(record_id)
+        if isinstance(table.source, BPlusFile):
+            table.source.delete(record_id, refresh_separators=False)
+        else:
+            table.source.delete(record_id)
+
+    if isinstance(table.source, BPlusFile):
+        table.source.refresh_separators()
 
     for row in selected:
         record_id = table.source.insert(row)

@@ -155,7 +155,7 @@ class BPlusFile:
             raise KeyError(record_id)
         return decode_record(self.schema, encoded)
 
-    def delete(self, record_id: RecordId) -> None:
+    def delete(self, record_id: RecordId, *, refresh_separators: bool = True) -> None:
         """Remove uma linha e restaura a ocupação mínima da árvore."""
         row = self.read(record_id)
         path = self._path_to_block(record_id.block_no)
@@ -169,11 +169,17 @@ class BPlusFile:
         self._write_leaf(record_id.block_no, rows, next_leaf)
 
         if record_id.block_no != self._root:
-            self._refresh_tree_separators(self._root)
             if len(rows) < self._min_leaf_entries:
+                self._refresh_tree_separators(self._root)
                 self._rebalance_leaf(record_id.block_no, path)
-            self._refresh_tree_separators(self._root)
+                self._refresh_tree_separators(self._root)
+            elif refresh_separators:
+                self._refresh_tree_separators(self._root)
         self.reset()
+
+    def refresh_separators(self) -> None:
+        """Atualiza os separadores depois de uma sequência de remoções sem rebalanceamento."""
+        self._refresh_tree_separators(self._root)
 
     def delete_key(self, key: object) -> int:
         """Remove todas as linhas de uma chave usando ponteiros atuais das folhas."""

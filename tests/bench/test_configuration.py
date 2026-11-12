@@ -142,3 +142,22 @@ def test_maintenance_preserves_rows_and_records_final_occupancy(tmp_path):
     assert table.indexes["sample_code.idx"].find(1017) is not None
     table.close()
     catalog.close()
+
+
+def test_bplus_maintenance_batches_separator_refresh(tmp_path):
+    pool = make_pool(tmp_path)
+    catalog = Catalog(pool)
+    catalog.create()
+    entry = CatalogEntry(SCHEMA, Organization.BPLUS, organization_fields=("code",))
+    table = build_table(pool, catalog, entry, ROWS)
+
+    maintain_table(table, ROWS, fraction=0.1)
+
+    table.source.check_invariants()
+    table.source.reset()
+    loaded = []
+    while item := table.source.scan():
+        loaded.append(item[1])
+    assert sorted(loaded) == sorted(ROWS)
+    table.close()
+    catalog.close()
