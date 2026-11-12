@@ -11,7 +11,7 @@ from minidb.storage import (
 )
 
 
-def make_pool(path, block_size=512):
+def make_pool(path, block_size=2048):
     frames = {area: 2 for area in Area}
     return BufferPool(path, block_size, frames, {area: LRU() for area in Area})
 
@@ -60,9 +60,7 @@ def test_catalog_keeps_latest_table_configuration(tmp_path):
         Organization.BPLUS,
         organization_fields=("dre",),
         organization_parameters=(("order", 32),),
-        indexes=(
-            CatalogIndex("aluno_cpf", IndexType.HASH, ("cpf",), unique=True),
-        ),
+        indexes=(CatalogIndex("aluno_cpf", IndexType.HASH, ("cpf",), unique=True),),
     )
     catalog.put(updated)
 
