@@ -3,7 +3,16 @@ from collections import Counter
 
 from minidb.buffer import LRU, Area, BufferPool
 from minidb.monitor import EqualitySelection, RangeSelection
-from minidb.storage import BPlusFile, BPlusIndex, Field, FieldType, HashFile, HashIndex, HeapFile, Schema
+from minidb.storage import (
+    BPlusFile,
+    BPlusIndex,
+    Field,
+    FieldType,
+    HashFile,
+    HashIndex,
+    HeapFile,
+    Schema,
+)
 
 SCHEMA = Schema(
     "sample",
@@ -41,7 +50,9 @@ def sqlite_select(where, params):
         "CREATE TABLE sample(id INTEGER PRIMARY KEY, code INTEGER UNIQUE, grp INTEGER, name TEXT)"
     )
     conn.executemany("INSERT INTO sample VALUES (?, ?, ?, ?)", ROWS)
-    result = conn.execute(f"SELECT id, code, grp, name FROM sample WHERE {where}", params).fetchall()
+    result = conn.execute(
+        f"SELECT id, code, grp, name FROM sample WHERE {where}", params
+    ).fetchall()
     conn.close()
     return result
 
@@ -126,6 +137,25 @@ def test_range_scan_and_primary_bplus_match_sqlite(tmp_path):
     selection = RangeSelection(primary, ("code",), 1010, 1015)
     selection.open()
     assert collect(selection) == sqlite_select("code BETWEEN ? AND ?", (1010, 1015))
+    selection.close()
+    primary.close()
+
+
+def test_range_primary_hash_falls_back_to_scan(tmp_path):
+    pool = make_pool(tmp_path)
+    primary = HashFile(pool, "sample.hash", SCHEMA, ("code",), 7, unique=True)
+    primary.create()
+    for row in ROWS:
+        primary.insert(row)
+    pool.force_write()
+    pool.clear(Area.DATA)
+
+    selection = RangeSelection(primary, ("code",), 1012, 1018)
+    selection.open()
+    assert Counter(collect(selection)) == Counter(
+        sqlite_select("code BETWEEN ? AND ?", (1012, 1018))
+    )
+    assert selection.phases["select"].reads > 0
     selection.close()
     primary.close()
 
