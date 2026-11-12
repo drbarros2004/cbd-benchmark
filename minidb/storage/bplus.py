@@ -2,6 +2,7 @@
 
 import bisect
 import struct
+from dataclasses import replace
 
 from minidb.buffer import Area, BufferPool
 from minidb.files import BlockId
@@ -16,7 +17,7 @@ from minidb.storage.keys import (
 )
 from minidb.storage.page import initialize_page, insert_record, read_record, records
 from minidb.storage.record import decode_record, encode_record
-from minidb.storage.schema import Schema
+from minidb.storage.schema import Field, FieldType, Schema
 
 _TREE = struct.Struct("<III")  # raiz, capacidade da folha, máximo de chaves internas
 _NODE = struct.Struct("<BI")  # tipo, próximo da folha ou primeiro filho interno
@@ -36,12 +37,14 @@ class BPlusFile:
         schema: Schema,
         fields: tuple[str, ...],
         unique: bool = False,
+        area: Area = Area.DATA,
     ) -> None:
         self.pool = pool
         self.name = name
         self.schema = schema
         self.fields = fields
         self.unique = unique
+        self.area = area
         self._key_fields = key_fields(schema, fields)
         key_schema = Schema(
             "_key", self._key_fields, key=tuple(field.name for field in self._key_fields)
@@ -58,7 +61,7 @@ class BPlusFile:
     def create(self) -> None:
         """Cria a árvore com uma folha-raiz vazia."""
         self._require_closed()
-        self._file_id = self.pool.create_file(self.name, Area.DATA)
+        self._file_id = self.pool.create_file(self.name, self.area)
         metadata = self.pool.allocate(self._file_id)
         root = self.pool.allocate(self._file_id)
         self._root = root.block_no
@@ -71,7 +74,7 @@ class BPlusFile:
     def open(self) -> None:
         """Abre uma árvore existente e lê sua raiz pelo buffer pool."""
         self._require_closed()
-        self._file_id = self.pool.open_file(self.name, Area.DATA)
+        self._file_id = self.pool.open_file(self.name, self.area)
         if self.pool.num_blocks(self._file_id) < 3:
             self.close()
             raise ValueError("arquivo B+ tree incompleto")
@@ -603,6 +606,256 @@ class BPlusFile:
             raise RuntimeError("B+ tree já está aberta")
 
 
+class BPlusIndex:
+    """Índice B+ NOT UNIQUE com uma chave por folha e postings encadeados."""
+
+    def __init__(
+        self,
+        pool: BufferPool,
+        name: str,
+        schema: Schema,
+        fields: tuple[str, ...],
+        logical_fields: tuple[str, ...] | None = None,
+    ) -> None:
+        self.pool = pool
+        self.name = name
+        self.schema = schema
+        self.fields = fields
+        self.logical_fields = logical_fields
+        self._key_fields = key_fields(schema, fields)
+        tree_fields = tuple(
+            replace(field, name=f"key_{index}") for index, field in enumerate(self._key_fields)
+        )
+        self._head_field = Field("post_head", FieldType.INT)
+        self._tree_schema = Schema(
+            "_bplus_index",
+            tree_fields + (self._head_field,),
+            key=tuple(field.name for field in tree_fields),
+        )
+        self._tree = BPlusFile(
+            pool,
+            f"{name}.tree",
+            self._tree_schema,
+            tuple(field.name for field in tree_fields),
+            unique=True,
+            area=Area.INDEX,
+        )
+        if logical_fields is None:
+            self._posting_schema = Schema(
+                "_record_id",
+                (Field("block_no", FieldType.INT), Field("slot_no", FieldType.INT)),
+                key=("block_no", "slot_no"),
+            )
+            self._logical_positions = None
+        else:
+            logical = key_fields(schema, logical_fields)
+            posting_fields = tuple(
+                replace(field, name=f"value_{index}") for index, field in enumerate(logical)
+            )
+            self._posting_schema = Schema(
+                "_logical_pointer",
+                posting_fields,
+                key=tuple(field.name for field in posting_fields),
+            )
+            positions = {name: index for index, name in enumerate(schema.names)}
+            self._logical_positions = tuple(positions[name] for name in logical_fields)
+        self._post_file_id: int | None = None
+
+    def create(self) -> None:
+        """Cria a árvore de chaves e o arquivo de listas de ponteiros."""
+        if self._post_file_id is not None:
+            raise RuntimeError("índice B+ já está aberto")
+        self._tree.create()
+        self._post_file_id = self.pool.create_file(f"{self.name}.post", Area.INDEX)
+
+    def open(self) -> None:
+        """Abre a árvore de chaves e o arquivo de postings."""
+        if self._post_file_id is not None:
+            raise RuntimeError("índice B+ já está aberto")
+        self._tree.open()
+        try:
+            self._post_file_id = self.pool.open_file(f"{self.name}.post", Area.INDEX)
+        except Exception:
+            self._tree.close()
+            raise
+
+    def close(self) -> None:
+        """Fecha os dois arquivos do índice."""
+        file_id = self._require_post_file()
+        self._tree.close()
+        self.pool.close(file_id)
+        self._post_file_id = None
+
+    def insert(self, row: tuple, record_id: RecordId) -> None:
+        """Adiciona um ponteiro à lista da chave sem repeti-la na folha."""
+        key = row_key(self.schema, self.fields, row)
+        found = self._tree.find(key)
+        if found is None:
+            head = self._new_posting_block()
+            self._tree.insert(key + (head,))
+        else:
+            head = found[1][-1]
+        value = self._posting_value(row, record_id)
+        self._append_posting(head, encode_record(self._posting_schema, value))
+
+    def find(self, key: object):
+        """Devolve o primeiro ponteiro da chave, ou None."""
+        found = self.find_all(key)
+        return found[0] if found else None
+
+    def find_all(self, key: object) -> list:
+        """Devolve todos os ponteiros da chave na ordem de inserção."""
+        values = normalize_key(self._key_fields, key)
+        entry = self._tree.find(values)
+        if entry is None:
+            return []
+        return self._read_postings(entry[1][-1])
+
+    def find_range(self, low: object | None = None, high: object | None = None) -> list[tuple[tuple, object]]:
+        """Devolve chaves e postings de um intervalo inclusivo em ordem."""
+        result = []
+        for _, entry in self._tree.find_range(low, high):
+            key = entry[:-1]
+            for posting in self._read_postings(entry[-1]):
+                result.append((key, posting))
+        return result
+
+    def delete(self, key: object, posting: object) -> None:
+        """Remove um posting e apaga a chave da árvore quando a lista fica vazia."""
+        values = normalize_key(self._key_fields, key)
+        entry = self._tree.find(values)
+        if entry is None:
+            raise KeyError((values, posting))
+        tree_record_id, tree_row = entry
+        head = tree_row[-1]
+        encoded_target = encode_record(self._posting_schema, self._normalize_posting(posting))
+        if not self._delete_posting(head, encoded_target):
+            raise KeyError((values, posting))
+        if not self._has_postings(head):
+            self._tree.delete(tree_record_id)
+
+    def check_invariants(self) -> None:
+        """Confere a árvore e se cada chave aponta para ao menos um posting."""
+        self._tree.check_invariants()
+        self._tree.reset()
+        while item := self._tree.scan():
+            if not self._has_postings(item[1][-1]):
+                raise ValueError("chave do índice B+ sem posting")
+
+    def _new_posting_block(self) -> int:
+        block = self.pool.allocate(self._require_post_file())
+        with self.pool.page(block, write=True) as page:
+            initialize_page(page)
+            insert_record(page, _CHILD.pack(0))
+        return block.block_no
+
+    def _append_posting(self, head: int, encoded: bytes) -> None:
+        file_id = self._require_post_file()
+        block_no = head
+        while True:
+            block = BlockId(file_id, block_no)
+            with self.pool.page(block) as page:
+                metadata = read_record(page, 0)
+                if metadata is None or len(metadata) != _CHILD.size:
+                    raise ValueError("metadado de posting B+ inválido")
+                next_block = _CHILD.unpack(metadata)[0]
+                available = self.pool.block_size - len(encoded)
+                try:
+                    insert_possible = _can_insert_copy(page, encoded)
+                except ValueError:
+                    insert_possible = False
+            if insert_possible:
+                with self.pool.page(block, write=True) as page:
+                    insert_record(page, encoded)
+                return
+            if next_block:
+                block_no = next_block
+                continue
+            new_block = self._new_posting_block()
+            with self.pool.page(block, write=True) as page:
+                _replace_posting_next(page, new_block)
+            block_no = new_block
+
+    def _read_postings(self, head: int) -> list:
+        file_id = self._require_post_file()
+        result = []
+        block_no = head
+        seen = set()
+        while block_no:
+            if block_no in seen:
+                raise ValueError("ciclo na lista de postings B+")
+            seen.add(block_no)
+            with self.pool.page(BlockId(file_id, block_no)) as page:
+                metadata = read_record(page, 0)
+                if metadata is None or len(metadata) != _CHILD.size:
+                    raise ValueError("metadado de posting B+ inválido")
+                next_block = _CHILD.unpack(metadata)[0]
+                copied = records(page)[1:]
+            for _, encoded in copied:
+                value = decode_record(self._posting_schema, encoded)
+                result.append(self._posting_result(value))
+            block_no = next_block
+        return result
+
+    def _delete_posting(self, head: int, target: bytes) -> bool:
+        file_id = self._require_post_file()
+        block_no = head
+        while block_no:
+            block = BlockId(file_id, block_no)
+            with self.pool.page(block) as page:
+                metadata = read_record(page, 0)
+                if metadata is None or len(metadata) != _CHILD.size:
+                    raise ValueError("metadado de posting B+ inválido")
+                next_block = _CHILD.unpack(metadata)[0]
+                copied = records(page)[1:]
+            for slot_no, encoded in copied:
+                if encoded == target:
+                    from minidb.storage.page import delete_record
+
+                    with self.pool.page(block, write=True) as page:
+                        delete_record(page, slot_no)
+                    return True
+            block_no = next_block
+        return False
+
+    def _has_postings(self, head: int) -> bool:
+        file_id = self._require_post_file()
+        block_no = head
+        while block_no:
+            with self.pool.page(BlockId(file_id, block_no)) as page:
+                metadata = read_record(page, 0)
+                if metadata is None or len(metadata) != _CHILD.size:
+                    raise ValueError("metadado de posting B+ inválido")
+                next_block = _CHILD.unpack(metadata)[0]
+                if records(page)[1:]:
+                    return True
+            block_no = next_block
+        return False
+
+    def _posting_value(self, row: tuple, record_id: RecordId) -> tuple:
+        if self._logical_positions is None:
+            return record_id.block_no, record_id.slot_no
+        return tuple(row[index] for index in self._logical_positions)
+
+    def _normalize_posting(self, posting: object) -> tuple:
+        if self._logical_positions is None:
+            if not isinstance(posting, RecordId):
+                raise ValueError("posting físico exige RecordId")
+            return posting.block_no, posting.slot_no
+        fields = self._posting_schema.fields
+        return normalize_key(fields, posting)
+
+    def _posting_result(self, value: tuple):
+        if self._logical_positions is None:
+            return RecordId(value[0], value[1])
+        return value
+
+    def _require_post_file(self) -> int:
+        if self._post_file_id is None:
+            raise RuntimeError("índice B+ fechado")
+        return self._post_file_id
+
+
 def _node_metadata(page: memoryview) -> tuple[int, int]:
     metadata = read_record(page, 0)
     if metadata is None or len(metadata) != _NODE.size:
@@ -625,3 +878,20 @@ def _decode_internal(fields, data: bytes) -> tuple[tuple, int]:
     key = decode_key(fields, data[_KEY_SIZE.size : end])
     child = _CHILD.unpack_from(data, end)[0]
     return key, child
+
+
+def _can_insert_copy(page: memoryview, encoded: bytes) -> bool:
+    copy = bytearray(page)
+    try:
+        insert_record(memoryview(copy), encoded)
+    except OverflowError:
+        return False
+    return True
+
+
+def _replace_posting_next(page: memoryview, block_no: int) -> None:
+    from minidb.storage.page import delete_record
+
+    delete_record(page, 0)
+    if insert_record(page, _CHILD.pack(block_no)) != 0:
+        raise RuntimeError("slot de metadado do posting mudou")
