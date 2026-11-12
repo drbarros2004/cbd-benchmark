@@ -19,23 +19,45 @@ def insert_record(page: memoryview, record: bytes) -> int:
     if not record:
         raise ValueError("registro vazio")
     slot_count, free_end = _read_header(page)
-    directory_end = _HEADER.size + (slot_count + 1) * _SLOT.size
+    slot_no = _free_slot(page, slot_count)
+    grows_directory = slot_no is None
+    directory_end = _HEADER.size + (slot_count + grows_directory) * _SLOT.size
     record_start = free_end - len(record)
     if record_start < directory_end:
         raise OverflowError("registro não cabe na página")
     page[record_start:free_end] = record
-    _SLOT.pack_into(page, _HEADER.size + slot_count * _SLOT.size, record_start, len(record))
-    _HEADER.pack_into(page, 0, slot_count + 1, record_start)
-    return slot_count
+    if slot_no is None:
+        slot_no = slot_count
+        slot_count += 1
+    _SLOT.pack_into(page, _HEADER.size + slot_no * _SLOT.size, record_start, len(record))
+    _HEADER.pack_into(page, 0, slot_count, record_start)
+    return slot_no
 
 
 def can_insert(page: memoryview, record_size: int) -> bool:
     """Indica se cabe um novo slot e um registro desse tamanho."""
-    if record_size <= 0:
-        return False
+    return record_size > 0 and record_size <= free_space(page)
+
+
+def free_space(page: memoryview) -> int:
+    """Bytes disponíveis para o próximo registro, incluindo o custo de um novo slot."""
     slot_count, free_end = _read_header(page)
-    directory_end = _HEADER.size + (slot_count + 1) * _SLOT.size
-    return free_end - record_size >= directory_end
+    slot_cost = 0 if _free_slot(page, slot_count) is not None else _SLOT.size
+    return free_end - (_HEADER.size + slot_count * _SLOT.size) - slot_cost
+
+
+def delete_record(page: memoryview, slot_no: int) -> None:
+    """Remove um registro e compacta os registros mantendo os números dos slots."""
+    slot_count, _ = _read_header(page)
+    if not 0 <= slot_no < slot_count:
+        raise IndexError(f"slot fora da página: {slot_no}")
+    position, size = _SLOT.unpack_from(page, _HEADER.size + slot_no * _SLOT.size)
+    if size == 0:
+        raise KeyError(slot_no)
+    if position + size > len(page):
+        raise ValueError(f"slot {slot_no}: registro fora da página")
+    _SLOT.pack_into(page, _HEADER.size + slot_no * _SLOT.size, 0, 0)
+    _compact(page, slot_count)
 
 
 def read_record(page: memoryview, slot_no: int) -> bytes | None:
@@ -61,6 +83,35 @@ def records(page: memoryview) -> list[tuple[int, bytes]]:
         if record is not None:
             result.append((slot_no, record))
     return result
+
+
+def _free_slot(page: memoryview, slot_count: int) -> int | None:
+    for slot_no in range(slot_count):
+        _, size = _SLOT.unpack_from(page, _HEADER.size + slot_no * _SLOT.size)
+        if size == 0:
+            return slot_no
+    return None
+
+
+def _compact(page: memoryview, slot_count: int) -> None:
+    live = []
+    for slot_no in range(slot_count):
+        position, size = _SLOT.unpack_from(page, _HEADER.size + slot_no * _SLOT.size)
+        if size:
+            directory_end = _HEADER.size + slot_count * _SLOT.size
+            if position < directory_end or position + size > len(page):
+                raise ValueError(f"slot {slot_no}: registro fora da página")
+            live.append((slot_no, bytes(page[position : position + size])))
+
+    free_end = len(page)
+    page[_HEADER.size + slot_count * _SLOT.size :] = bytes(
+        len(page) - (_HEADER.size + slot_count * _SLOT.size)
+    )
+    for slot_no, record in live:
+        free_end -= len(record)
+        page[free_end : free_end + len(record)] = record
+        _SLOT.pack_into(page, _HEADER.size + slot_no * _SLOT.size, free_end, len(record))
+    _HEADER.pack_into(page, 0, slot_count, free_end)
 
 
 def _read_header(page: memoryview) -> tuple[int, int]:
