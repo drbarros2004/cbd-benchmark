@@ -26,3 +26,10 @@ há subocupação, a árvore continua atualizando separadores antes e depois do 
 Com `scale = 0.1` e 2.000 alunos, a mesma manutenção de 5% passou de aproximadamente 9,4 s para
 2,57 s. A construção física ficou em 6,97 s e `check_invariants()` confirmou a integridade da árvore
 após a manutenção.
+
+Uma segunda medição revelou um caso pior na B+ não única de `Aluno.cod_curso`. A implementação ainda
+localizava cada linha com `find_all()` e fazia vários refreshes globais durante rebalanceamentos. Em
+2.000 alunos essa manutenção levou 25,4 s. A remoção passou a ser feita em lote, com uma única varredura
+para localizar as linhas, rebalanceamento usando um mapa temporário de pais e um refresh global ao final.
+O mesmo caso caiu para 0,57 s. Em `scale = 1`, com 20.000 alunos, a construção levou 47,37 s e a
+manutenção 5,38 s, seguida de `check_invariants()` sem erro.

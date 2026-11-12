@@ -122,6 +122,25 @@ def test_bplus_delete_key_removes_duplicates_across_leaves(tmp_path):
     tree.close()
 
 
+def test_bplus_delete_rows_batches_duplicate_keys_and_preserves_invariants(tmp_path):
+    _, tree = make_tree(tmp_path)
+    tree.create()
+    rows = [(i, i % 5, f"r{i}-" + "x" * (i % 10)) for i in range(120)]
+    for row in rows:
+        tree.insert(row)
+    removed = rows[:18]
+
+    record_ids = tree.delete_rows(removed)
+
+    assert set(record_ids) == {(row[0],) for row in removed}
+    tree.check_invariants()
+    remaining = []
+    while item := tree.scan():
+        remaining.append(item[1])
+    assert sorted(remaining) == sorted(rows[18:])
+    tree.close()
+
+
 def test_bplus_orders_nullable_keys_and_ranges_skip_null(tmp_path):
     schema = Schema(
         "nullable_sample",

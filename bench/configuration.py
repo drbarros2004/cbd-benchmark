@@ -68,26 +68,20 @@ def maintain_table(table: BuiltTable, rows: list[tuple], fraction: float = 0.05)
         return table.occupancy()
     count = max(1, ceil(len(rows) * fraction))
     selected = rows[:count]
-    stable_ids = None if isinstance(table.source, BPlusFile) else _record_ids(table)
+    if isinstance(table.source, BPlusFile):
+        record_ids = table.source.delete_rows(selected)
+    else:
+        record_ids = _record_ids(table)
 
     for row in selected:
-        record_id = (
-            _bplus_record_id(table, row)
-            if stable_ids is None
-            else stable_ids[row_key(table.entry.schema, table.entry.schema.key, row)]
-        )
+        record_id = record_ids[row_key(table.entry.schema, table.entry.schema.key, row)]
         for descriptor in table.entry.indexes:
             index = table.indexes[descriptor.name]
             key = row_key(table.entry.schema, descriptor.fields, row)
             posting = _index_posting(table, index, row, record_id)
             index.delete(key, posting)
-        if isinstance(table.source, BPlusFile):
-            table.source.delete(record_id, refresh_separators=False)
-        else:
+        if not isinstance(table.source, BPlusFile):
             table.source.delete(record_id)
-
-    if isinstance(table.source, BPlusFile):
-        table.source.refresh_separators()
 
     for row in selected:
         record_id = table.source.insert(row)
@@ -104,14 +98,6 @@ def _record_ids(table: BuiltTable) -> dict[tuple, object]:
         record_id, row = item
         result[row_key(table.entry.schema, table.entry.schema.key, row)] = record_id
     return result
-
-
-def _bplus_record_id(table: BuiltTable, row: tuple):
-    key = row_key(table.entry.schema, table.entry.organization_fields, row)
-    for record_id, candidate in table.source.find_all(key):
-        if candidate == row:
-            return record_id
-    raise KeyError(row_key(table.entry.schema, table.entry.schema.key, row))
 
 
 def _index_posting(table: BuiltTable, index, row: tuple, record_id):

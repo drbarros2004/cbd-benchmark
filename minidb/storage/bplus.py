@@ -181,6 +181,71 @@ class BPlusFile:
         """Atualiza os separadores depois de uma sequência de remoções sem rebalanceamento."""
         self._refresh_tree_separators(self._root)
 
+    def delete_rows(self, rows: list[tuple]) -> dict[tuple, RecordId]:
+        """Remove várias linhas em uma passagem e restaura a ocupação ao final."""
+        targets = {}
+        for row in rows:
+            key = row_key(self.schema, self.schema.key, row)
+            if key in targets:
+                raise ValueError(f"chave primária repetida na remoção em lote: {key}")
+            targets[key] = row
+        if not targets:
+            return {}
+
+        updates = []
+        record_ids = {}
+        leaf = self._leftmost_leaf()
+        while leaf:
+            encoded_rows, next_leaf = self._read_leaf(leaf)
+            kept = []
+            changed = False
+            for slot_no, encoded in enumerate(encoded_rows, start=1):
+                row = decode_record(self.schema, encoded)
+                key = row_key(self.schema, self.schema.key, row)
+                target = targets.get(key)
+                if target is not None and row == target:
+                    record_ids[key] = RecordId(leaf, slot_no)
+                    changed = True
+                else:
+                    kept.append(encoded)
+            if changed:
+                updates.append((leaf, kept, next_leaf))
+            leaf = next_leaf
+
+        missing = targets.keys() - record_ids.keys()
+        if missing:
+            raise KeyError(next(iter(missing)))
+
+        parent_map = self._build_parent_map()
+        for block_no, kept, next_leaf in updates:
+            self._write_leaf(block_no, kept, next_leaf)
+
+        pending = [block_no for block_no, _, _ in updates]
+        cursor = 0
+        while cursor < len(pending):
+            block_no = pending[cursor]
+            cursor += 1
+            if block_no == self._root or block_no not in parent_map:
+                continue
+            current, _ = self._read_leaf(block_no)
+            if len(current) >= self._min_leaf_entries:
+                continue
+            path = self._path_from_parent_map(block_no, parent_map)
+            survivor = self._rebalance_leaf(
+                block_no,
+                path,
+                refresh_separators=False,
+                parent_map=parent_map,
+            )
+            if survivor != self._root and survivor in parent_map:
+                survivor_rows, _ = self._read_leaf(survivor)
+                if len(survivor_rows) < self._min_leaf_entries:
+                    pending.append(survivor)
+
+        self._refresh_tree_separators(self._root)
+        self.reset()
+        return record_ids
+
     def delete_key(self, key: object) -> int:
         """Remove todas as linhas de uma chave usando ponteiros atuais das folhas."""
         removed = 0
@@ -448,7 +513,50 @@ class BPlusFile:
                     stack.append((children[index], path + [(block_no, index)]))
         return None
 
-    def _rebalance_leaf(self, block_no: int, path: list[tuple[int, int]]) -> None:
+    def _build_parent_map(self) -> dict[int, tuple[int, int]]:
+        parents = {}
+        stack = [self._root]
+        while stack:
+            block_no = stack.pop()
+            kind, first, entries = self._read_node(block_no)
+            if kind != _INTERNAL:
+                continue
+            children = [first] + [child for _, child in entries]
+            self._set_parent_links(parents, block_no, children)
+            stack.extend(children)
+        return parents
+
+    def _path_from_parent_map(
+        self, target: int, parent_map: dict[int, tuple[int, int]]
+    ) -> list[tuple[int, int]]:
+        path = []
+        block_no = target
+        while block_no != self._root:
+            parent, index = parent_map[block_no]
+            path.append((parent, index))
+            block_no = parent
+        path.reverse()
+        return path
+
+    @staticmethod
+    def _set_parent_links(
+        parent_map: dict[int, tuple[int, int]] | None,
+        parent: int,
+        children: list[int],
+    ) -> None:
+        if parent_map is None:
+            return
+        for index, child in enumerate(children):
+            parent_map[child] = (parent, index)
+
+    def _rebalance_leaf(
+        self,
+        block_no: int,
+        path: list[tuple[int, int]],
+        *,
+        refresh_separators: bool = True,
+        parent_map: dict[int, tuple[int, int]] | None = None,
+    ) -> int:
         parent, index = path[-1]
         _, _, parent_entries = self._read_node(parent)
         keys = [key for key, _ in parent_entries]
@@ -463,7 +571,7 @@ class BPlusFile:
                 rows.insert(0, left_rows.pop())
                 self._write_leaf(left, left_rows, left_next)
                 self._write_leaf(block_no, rows, next_leaf)
-                return
+                return block_no
         if index + 1 < len(children):
             right = children[index + 1]
             right_rows, right_next = self._read_leaf(right)
@@ -471,7 +579,7 @@ class BPlusFile:
                 rows.append(right_rows.pop(0))
                 self._write_leaf(block_no, rows, next_leaf)
                 self._write_leaf(right, right_rows, right_next)
-                return
+                return block_no
 
         if index > 0:
             left = children[index - 1]
@@ -481,6 +589,10 @@ class BPlusFile:
             children.pop(index)
             self._write_internal(parent, children[0], list(zip(keys, children[1:], strict=True)))
             self.pool.free(BlockId(self._require_open(), block_no))
+            if parent_map is not None:
+                parent_map.pop(block_no, None)
+                self._set_parent_links(parent_map, parent, children)
+            survivor = left
         else:
             right = children[index + 1]
             right_rows, right_next = self._read_leaf(right)
@@ -489,16 +601,36 @@ class BPlusFile:
             children.pop(index + 1)
             self._write_internal(parent, children[0], list(zip(keys, children[1:], strict=True)))
             self.pool.free(BlockId(self._require_open(), right))
-        self._rebalance_internal(parent, path[:-1])
+            if parent_map is not None:
+                parent_map.pop(right, None)
+                self._set_parent_links(parent_map, parent, children)
+            survivor = block_no
+        self._rebalance_internal(
+            parent,
+            path[:-1],
+            refresh_separators=refresh_separators,
+            parent_map=parent_map,
+        )
+        return survivor
 
-    def _rebalance_internal(self, block_no: int, path: list[tuple[int, int]]) -> None:
-        self._refresh_tree_separators(self._root)
+    def _rebalance_internal(
+        self,
+        block_no: int,
+        path: list[tuple[int, int]],
+        *,
+        refresh_separators: bool = True,
+        parent_map: dict[int, tuple[int, int]] | None = None,
+    ) -> None:
+        if refresh_separators:
+            self._refresh_tree_separators(self._root)
         keys, children = self._read_internal(block_no)
         if block_no == self._root:
             if not keys:
                 new_root = children[0]
                 self._set_root(new_root)
                 self.pool.free(BlockId(self._require_open(), block_no))
+                if parent_map is not None:
+                    parent_map.pop(new_root, None)
             return
         if len(keys) >= self._min_internal_keys:
             return
@@ -525,6 +657,8 @@ class BPlusFile:
                     parent_children[0],
                     list(zip(parent_keys, parent_children[1:], strict=True)),
                 )
+                self._set_parent_links(parent_map, left, left_children)
+                self._set_parent_links(parent_map, block_no, children)
                 return
         if index + 1 < len(parent_children):
             right = parent_children[index + 1]
@@ -546,6 +680,8 @@ class BPlusFile:
                     parent_children[0],
                     list(zip(parent_keys, parent_children[1:], strict=True)),
                 )
+                self._set_parent_links(parent_map, block_no, children)
+                self._set_parent_links(parent_map, right, right_children)
                 return
 
         if index > 0:
@@ -562,6 +698,10 @@ class BPlusFile:
                 parent, parent_children[0], list(zip(parent_keys, parent_children[1:], strict=True))
             )
             self.pool.free(BlockId(self._require_open(), block_no))
+            if parent_map is not None:
+                parent_map.pop(block_no, None)
+                self._set_parent_links(parent_map, left, merged_children)
+                self._set_parent_links(parent_map, parent, parent_children)
         else:
             right = parent_children[index + 1]
             right_keys, right_children = self._read_internal(right)
@@ -578,7 +718,16 @@ class BPlusFile:
                 parent, parent_children[0], list(zip(parent_keys, parent_children[1:], strict=True))
             )
             self.pool.free(BlockId(self._require_open(), right))
-        self._rebalance_internal(parent, path[:-1])
+            if parent_map is not None:
+                parent_map.pop(right, None)
+                self._set_parent_links(parent_map, block_no, merged_children)
+                self._set_parent_links(parent_map, parent, parent_children)
+        self._rebalance_internal(
+            parent,
+            path[:-1],
+            refresh_separators=refresh_separators,
+            parent_map=parent_map,
+        )
 
     def _read_internal(self, block_no: int) -> tuple[list[tuple], list[int]]:
         kind, first, entries = self._read_node(block_no)
