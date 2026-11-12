@@ -1,0 +1,9 @@
+# Nested-loop em blocos e sort-merge
+
+O nested-loop recebe explicitamente a relação externa e a interna. Ele copia no máximo `M - 2` blocos da externa por grupo, reinicia o cursor da interna para cada grupo e produz o resultado uma linha por vez. As cópias de bloco dos cursores contam como frames conceituais da área de trabalho, conforme a decisão dos cursores de armazenamento. Um frame fica para o bloco corrente da interna e outro para a linha de saída, sem materializar o resultado.
+
+Para a junção mestre-detalhe, a menor relação deve ser escolhida como externa quando isso reduz o número de passadas sobre a interna. A bancada continua escolhendo explicitamente os lados para cada configuração, porque tamanhos e organizações variam entre experimentos.
+
+O sort-merge obrigatório recebe a tabela mestre, cuja chave de junção é UNIQUE, no lado esquerdo. As duas entradas passam pela ordenação externa e a fase de intercalação mantém apenas a linha corrente de cada lado. Quando encontra uma chave da mestre, ela é combinada em streaming com todas as linhas consecutivas da detalhe que têm a mesma chave. O equijoin opcional muitos-para-muitos fica fora deste recorte porque exige preservar um grupo repetido de um dos lados, possivelmente em disco.
+
+Os contadores do sort-merge são separados em `sort`, que cobre as duas ordenações, e `join`, que cobre a leitura das runs finais e a intercalação. O resultado não é gravado.

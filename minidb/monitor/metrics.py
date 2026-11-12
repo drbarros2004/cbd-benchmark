@@ -19,6 +19,20 @@ class CounterSnapshot:
     eviction_writes: int
     forced_writes: int
 
+    def __add__(self, other: "CounterSnapshot") -> "CounterSnapshot":
+        """Soma contadores de fases independentes."""
+        return CounterSnapshot(
+            self.reads + other.reads,
+            self.writes + other.writes,
+            self.read_seeks + other.read_seeks,
+            self.write_seeks + other.write_seeks,
+            self.requests + other.requests,
+            self.hits + other.hits,
+            self.misses + other.misses,
+            self.eviction_writes + other.eviction_writes,
+            self.forced_writes + other.forced_writes,
+        )
+
     def __sub__(self, other: "CounterSnapshot") -> "CounterSnapshot":
         """Diferença entre dois snapshots."""
         return CounterSnapshot(
