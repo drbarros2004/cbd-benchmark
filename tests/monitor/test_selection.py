@@ -211,3 +211,25 @@ def test_range_secondary_bplus_resolves_logical_postings(tmp_path):
     selection.close()
     index.close()
     primary.close()
+
+
+def test_range_scan_ignores_null_values(tmp_path):
+    schema = Schema(
+        "nullable_sample",
+        (Field("id", FieldType.INT), Field("score", FieldType.REAL, nullable=True)),
+        key=("id",),
+    )
+    pool = make_pool(tmp_path)
+    heap = HeapFile(pool, "nullable_sample.heap", schema)
+    heap.create()
+    rows = [(1, None), (2, 4.5), (3, 7.0)]
+    for row in rows:
+        heap.insert(row)
+    pool.force_write()
+    pool.clear(Area.DATA)
+
+    selection = RangeSelection(heap, ("score",), high=5.0, high_inclusive=False)
+    selection.open()
+    assert collect(selection) == [(2, 4.5)]
+    selection.close()
+    heap.close()

@@ -34,6 +34,11 @@ _LEAF = 1
 _INTERNAL = 2
 
 
+def _order_key(key: tuple) -> tuple[tuple[bool, object], ...]:
+    """Define ordem total estável para chaves, com NULL antes dos demais valores."""
+    return tuple((value is not None, value) for value in key)
+
+
 class BPlusFile:
     """Organização primária B+ tree sobre um ou mais campos."""
 
@@ -116,9 +121,10 @@ class BPlusFile:
         leaf, path = self._find_leaf(key, right=True)
         rows, next_leaf = self._read_leaf(leaf)
         keys = [
-            row_key(self.schema, self.fields, decode_record(self.schema, item)) for item in rows
+            _order_key(row_key(self.schema, self.fields, decode_record(self.schema, item)))
+            for item in rows
         ]
-        position = bisect.bisect_right(keys, key)
+        position = bisect.bisect_right(keys, _order_key(key))
         rows.insert(position, encoded)
         if len(rows) <= self._leaf_capacity:
             self._write_leaf(leaf, rows, next_leaf)
@@ -195,14 +201,14 @@ class BPlusFile:
                 current = row_key(self.schema, self.fields, row)
                 if current == values:
                     result.append((RecordId(leaf, slot_no), row))
-                elif current > values:
+                elif _order_key(current) > _order_key(values):
                     stop = True
                     break
             if stop or not next_leaf:
                 break
             if rows:
                 last = row_key(self.schema, self.fields, decode_record(self.schema, rows[-1]))
-                if last > values:
+                if _order_key(last) > _order_key(values):
                     break
             leaf = next_leaf
         return result
@@ -217,7 +223,11 @@ class BPlusFile:
         """Percorre um intervalo inclusivo sem materializar o resultado completo."""
         low_key = normalize_key(self._key_fields, low) if low is not None else None
         high_key = normalize_key(self._key_fields, high) if high is not None else None
-        if low_key is not None and high_key is not None and low_key > high_key:
+        if (
+            low_key is not None
+            and high_key is not None
+            and _order_key(low_key) > _order_key(high_key)
+        ):
             return
         leaf = (
             self._leftmost_leaf() if low_key is None else self._find_leaf(low_key, right=False)[0]
@@ -227,9 +237,9 @@ class BPlusFile:
             for slot_no, encoded in enumerate(rows, start=1):
                 row = decode_record(self.schema, encoded)
                 key = row_key(self.schema, self.fields, row)
-                if low_key is not None and key < low_key:
+                if low_key is not None and _order_key(key) < _order_key(low_key):
                     continue
-                if high_key is not None and key > high_key:
+                if high_key is not None and _order_key(key) > _order_key(high_key):
                     return
                 yield RecordId(leaf, slot_no), row
             leaf = next_leaf
@@ -309,7 +319,7 @@ class BPlusFile:
                     row_key(self.schema, self.fields, decode_record(self.schema, encoded))
                     for encoded in rows
                 ]
-                if keys != sorted(keys):
+                if keys != sorted(keys, key=_order_key):
                     raise ValueError("folha B+ fora de ordem")
                 if not root and len(rows) < self._min_leaf_entries:
                     raise ValueError("folha B+ abaixo da ocupação mínima")
@@ -334,7 +344,11 @@ class BPlusFile:
             if any(minimum is None for minimum in expected) or keys != expected:
                 raise ValueError("separador B+ não corresponde ao filho à direita")
             for (_, left_max), (right_min, _) in zip(ranges, ranges[1:], strict=False):
-                if left_max is not None and right_min is not None and left_max > right_min:
+                if (
+                    left_max is not None
+                    and right_min is not None
+                    and _order_key(left_max) > _order_key(right_min)
+                ):
                     raise ValueError("subárvores B+ fora de ordem")
             return ranges[0][0], ranges[-1][1]
 
@@ -356,8 +370,11 @@ class BPlusFile:
             kind, first, entries = self._read_node(block)
             if kind == _LEAF:
                 return block, path
-            keys = [entry[0] for entry in entries]
-            child_index = bisect.bisect_right(keys, key) if right else bisect.bisect_left(keys, key)
+            keys = [_order_key(entry[0]) for entry in entries]
+            ordered = _order_key(key)
+            child_index = (
+                bisect.bisect_right(keys, ordered) if right else bisect.bisect_left(keys, ordered)
+            )
             children = [first] + [child for _, child in entries]
             path.append((block, child_index))
             block = children[child_index]

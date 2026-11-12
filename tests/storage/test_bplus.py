@@ -120,3 +120,31 @@ def test_bplus_delete_key_removes_duplicates_across_leaves(tmp_path):
     assert tree.find(8)[1] == (100, 8, "other")
     tree.check_invariants()
     tree.close()
+
+
+def test_bplus_orders_nullable_keys_and_ranges_skip_null(tmp_path):
+    schema = Schema(
+        "nullable_sample",
+        (Field("id", FieldType.INT), Field("score", FieldType.REAL, nullable=True)),
+        key=("id",),
+    )
+    pool = BufferPool(
+        tmp_path,
+        256,
+        {area: 4 for area in Area},
+        {area: LRU() for area in Area},
+    )
+    tree = BPlusFile(pool, "nullable_sample.bpt", schema, ("score",))
+    tree.create()
+    rows = [(1, None), (2, 2.0), (3, 1.0), (4, None), (5, 3.0)]
+    for row in rows:
+        tree.insert(row)
+
+    scanned = []
+    while item := tree.scan():
+        scanned.append(item[1][1])
+    assert scanned == [None, None, 1.0, 2.0, 3.0]
+    assert [row for _, row in tree.find_all(None)] == [(1, None), (4, None)]
+    assert [row[1] for _, row in tree.find_range(1.0, 2.0)] == [1.0, 2.0]
+    tree.check_invariants()
+    tree.close()
