@@ -464,9 +464,17 @@ class BPlusFile:
                 parent_keys[index - 1] = left_keys.pop()
                 children.insert(0, borrowed_child)
                 keys.insert(0, separator)
-                self._write_internal(left, left_children[0], list(zip(left_keys, left_children[1:], strict=True)))
-                self._write_internal(block_no, children[0], list(zip(keys, children[1:], strict=True)))
-                self._write_internal(parent, parent_children[0], list(zip(parent_keys, parent_children[1:], strict=True)))
+                self._write_internal(
+                    left, left_children[0], list(zip(left_keys, left_children[1:], strict=True))
+                )
+                self._write_internal(
+                    block_no, children[0], list(zip(keys, children[1:], strict=True))
+                )
+                self._write_internal(
+                    parent,
+                    parent_children[0],
+                    list(zip(parent_keys, parent_children[1:], strict=True)),
+                )
                 return
         if index + 1 < len(parent_children):
             right = parent_children[index + 1]
@@ -477,9 +485,17 @@ class BPlusFile:
                 parent_keys[index] = right_keys.pop(0)
                 children.append(borrowed_child)
                 keys.append(separator)
-                self._write_internal(block_no, children[0], list(zip(keys, children[1:], strict=True)))
-                self._write_internal(right, right_children[0], list(zip(right_keys, right_children[1:], strict=True)))
-                self._write_internal(parent, parent_children[0], list(zip(parent_keys, parent_children[1:], strict=True)))
+                self._write_internal(
+                    block_no, children[0], list(zip(keys, children[1:], strict=True))
+                )
+                self._write_internal(
+                    right, right_children[0], list(zip(right_keys, right_children[1:], strict=True))
+                )
+                self._write_internal(
+                    parent,
+                    parent_children[0],
+                    list(zip(parent_keys, parent_children[1:], strict=True)),
+                )
                 return
 
         if index > 0:
@@ -487,20 +503,30 @@ class BPlusFile:
             left_keys, left_children = self._read_internal(left)
             merged_keys = left_keys + [parent_keys[index - 1]] + keys
             merged_children = left_children + children
-            self._write_internal(left, merged_children[0], list(zip(merged_keys, merged_children[1:], strict=True)))
+            self._write_internal(
+                left, merged_children[0], list(zip(merged_keys, merged_children[1:], strict=True))
+            )
             parent_keys.pop(index - 1)
             parent_children.pop(index)
-            self._write_internal(parent, parent_children[0], list(zip(parent_keys, parent_children[1:], strict=True)))
+            self._write_internal(
+                parent, parent_children[0], list(zip(parent_keys, parent_children[1:], strict=True))
+            )
             self.pool.free(BlockId(self._require_open(), block_no))
         else:
             right = parent_children[index + 1]
             right_keys, right_children = self._read_internal(right)
             merged_keys = keys + [parent_keys[index]] + right_keys
             merged_children = children + right_children
-            self._write_internal(block_no, merged_children[0], list(zip(merged_keys, merged_children[1:], strict=True)))
+            self._write_internal(
+                block_no,
+                merged_children[0],
+                list(zip(merged_keys, merged_children[1:], strict=True)),
+            )
             parent_keys.pop(index)
             parent_children.pop(index + 1)
-            self._write_internal(parent, parent_children[0], list(zip(parent_keys, parent_children[1:], strict=True)))
+            self._write_internal(
+                parent, parent_children[0], list(zip(parent_keys, parent_children[1:], strict=True))
+            )
             self.pool.free(BlockId(self._require_open(), right))
         self._rebalance_internal(parent, path[:-1])
 
