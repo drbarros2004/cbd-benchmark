@@ -17,7 +17,7 @@ from minidb.storage.page import (
     records,
 )
 from minidb.storage.record import decode_record, encode_record
-from minidb.storage.schema import Schema
+from minidb.storage.schema import Field, FieldType, Schema
 
 _NEXT = struct.Struct("<I")
 
@@ -257,8 +257,9 @@ class HashIndex:
         self.bucket_count = bucket_count
         self.unique = unique
         self._key_fields = key_fields(schema, fields)
-        index_fields = tuple(replace(field, name=f"key_{i}") for i, field in enumerate(self._key_fields))
-        from minidb.storage.schema import Field, FieldType
+        index_fields = tuple(
+            replace(field, name=f"key_{i}") for i, field in enumerate(self._key_fields)
+        )
 
         self._entry_schema = Schema(
             "_hash_index",
