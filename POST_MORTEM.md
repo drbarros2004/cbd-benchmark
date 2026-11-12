@@ -76,12 +76,18 @@ table = build_table(pool, catalog, _entry(case, scenario, len(rows)), rows)
 
 Essa reconstrução ficava fora do snapshot medido, mas multiplicava o custo de preparação. A primeira corrida oficial em `scale = 1` mostrou uma construção B+ iniciada por volta de 12:52 e concluída por volta de 13:08, seguida imediatamente pela criação da mesma configuração para a repetição seguinte. `558ee17` passou a manter a configuração somente leitura entre medições e a executar a carga de manutenção depois de todas as repetições que a compartilham. `4d3e8fc` atualizou o ADR correspondente.
 
+### Comparações desnecessárias no block nested-loop
+
+O corte `1e44a2b` implementava corretamente o padrão de E/S do block nested-loop, mas comparava cada linha da relação interna com todas as linhas dos até `M - 2` blocos externos carregados. A corrida oficial em `scale = 1` tornou esse custo de CPU dominante no caso `Aluno ⋈ Inscricao`, embora a contagem de transferências físicas estivesse correta.
+
+`e2877d1` manteve exatamente o mesmo agrupamento de blocos e as mesmas releituras da relação interna, mas passou a indexar em memória as linhas do grupo externo pela chave de junção. Cada linha interna consulta apenas as linhas externas que podem casar. No caso `large_large/a` com `scale = 0.1`, a versão revisada produziu as 19.953 linhas esperadas em 1,559 s. Um teste de regressão cobre múltiplas linhas externas com a mesma chave para preservar multiplicidade e ordem dentro do grupo.
+
 ## Bateria de testes e estresse
 
 Depois da revisão de reuso, a suíte completa produziu o seguinte resultado.
 
 ```text
-102 passed in 17.69s
+106 passed in 16.15s
 ruff check -> All checks passed!
 ruff format --check -> 55 files already formatted
 git diff --check -> sem saída
