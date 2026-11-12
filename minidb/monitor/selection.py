@@ -73,6 +73,7 @@ class EqualitySelection:
             row = item[1]
             if row_key(self.schema, self.fields, row) == self._target:
                 yield row
+                return
 
     def _resolve_posting(self, posting):
         if isinstance(posting, RecordId):
