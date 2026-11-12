@@ -34,3 +34,21 @@ def test_selection_matrix_runs_15_cells_and_writes_csv(tmp_path):
     assert len(rows) == 15
     assert {row["scenario"] for row in rows} == {"a", "b", "c"}
     assert all(row["expected_rows"] == row["result_rows"] for row in rows)
+    assert len(list((tmp_path / "work").glob("config-*"))) == 5
+
+
+def test_selection_repetitions_reuse_prepared_configurations(tmp_path):
+    output = tmp_path / "results" / "selection.csv"
+
+    results = run_selection_experiment(
+        tmp_path / "work",
+        output,
+        seed=1,
+        scale=0.001,
+        min_repetitions=3,
+        max_repetitions=3,
+    )
+
+    assert len(results) == 45
+    assert {result.spec.repetition for result in results} == {1, 2, 3}
+    assert len(list((tmp_path / "work").glob("config-*"))) == 5

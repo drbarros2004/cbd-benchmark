@@ -39,3 +39,4 @@ def test_join_matrix_runs_45_cells_and_writes_csv(tmp_path):
         rows = list(csv.DictReader(source))
     assert len(rows) == 45
     assert all(row["expected_rows"] == row["result_rows"] for row in rows)
+    assert len(list((tmp_path / "work").glob("config-*"))) == 15

@@ -62,17 +62,28 @@ def run_selection_experiment(
     reference = load(tables)
     equality_dre = aluno_rows[0][TABLES["aluno"].names.index("dre")]
     cases = _cases(equality_dre)
-    results = []
+    tagged_results = []
+    prepared = {}
     try:
         for case in cases:
             expected_rows = reference.execute(
                 f"SELECT COUNT(*) FROM aluno WHERE {case.sql_where}"
             ).fetchone()[0]
             for scenario in "abc":
+                configuration = _configuration_key(case, scenario)
+                if configuration not in prepared:
+                    prepared[configuration] = _prepare_configuration(
+                        workspace,
+                        aluno_rows,
+                        case,
+                        scenario,
+                    )
+                catalog, table, occupancy = prepared[configuration]
                 run_cell = partial(
                     _measure_cell,
-                    workspace,
-                    aluno_rows,
+                    table,
+                    occupancy,
+                    len(aluno_rows),
                     case,
                     scenario,
                     expected_rows,
@@ -91,16 +102,29 @@ def run_selection_experiment(
                             f"{case.operation}/{scenario}: MiniDB={result.result_rows}, "
                             f"SQLite={expected_rows}"
                         )
-                results.extend(cell_results)
+                tagged_results.extend((configuration, result) for result in cell_results)
+
+        after_maintenance = {
+            configuration: maintain_table(table, aluno_rows)
+            for configuration, (_, table, _) in prepared.items()
+        }
+        results = [
+            _with_maintenance(result, after_maintenance[configuration])
+            for configuration, result in tagged_results
+        ]
     finally:
+        for catalog, table, _ in prepared.values():
+            table.close()
+            catalog.close()
         reference.close()
     write_results(results_path, results)
     return results
 
 
 def _measure_cell(
-    workspace: Path,
-    rows: list[tuple],
+    table: BuiltTable,
+    occupancy: dict[str, int],
+    row_count: int,
     case: SelectionCase,
     scenario: str,
     expected_rows: int,
@@ -108,54 +132,64 @@ def _measure_cell(
     repetition: int,
     tolerance: float,
 ) -> MeasurementResult:
-    cell_dir = workspace / f"{case.operation}-{scenario}-r{repetition}"
-    if cell_dir.exists():
-        shutil.rmtree(cell_dir)
-    cell_dir.mkdir(parents=True)
-    pool = _pool(cell_dir)
+    index = next(iter(table.indexes.values()), None)
+    operator = _operator(table, case, index)
+    estimated, algorithm, details = _estimate(
+        table, case, scenario, index, expected_rows, row_count
+    )
+    parameters = {
+        "block_size": BLOCK_SIZE,
+        "work_frames": WORK_FRAMES,
+        "primary_blocks": occupancy["primary"],
+        "secondary_blocks": sum(blocks for name, blocks in occupancy.items() if name != "primary"),
+        "expected_rows": expected_rows,
+        "stability_metric": "transfers",
+        "stability_tolerance": tolerance,
+    }
+    parameters.update(details)
+    spec = MeasurementSpec(
+        "selection",
+        case.operation,
+        algorithm,
+        scenario,
+        seed,
+        repetition,
+        estimated,
+        tuple(parameters.items()),
+    )
+    return measure(table.source.pool, operator, spec)
+
+
+def _configuration_key(case: SelectionCase, scenario: str) -> tuple[str, tuple[str, ...]]:
+    return scenario, () if scenario == "a" else case.fields
+
+
+def _prepare_configuration(
+    workspace: Path,
+    rows: list[tuple],
+    case: SelectionCase,
+    scenario: str,
+) -> tuple[Catalog, BuiltTable, dict[str, int]]:
+    configuration = _configuration_key(case, scenario)
+    fields = "-".join(configuration[1]) or "heap"
+    directory = workspace / f"config-{scenario}-{fields}"
+    if directory.exists():
+        shutil.rmtree(directory)
+    directory.mkdir(parents=True)
+    pool = _pool(directory)
     catalog = Catalog(pool)
     catalog.create()
     table = build_table(pool, catalog, _entry(case, scenario, len(rows)), rows)
-    try:
-        index = next(iter(table.indexes.values()), None)
-        operator = _operator(table, case, index)
-        estimated, algorithm, details = _estimate(
-            table, case, scenario, index, expected_rows, len(rows)
-        )
-        occupancy = table.occupancy()
-        parameters = {
-            "block_size": BLOCK_SIZE,
-            "work_frames": WORK_FRAMES,
-            "primary_blocks": occupancy["primary"],
-            "secondary_blocks": sum(
-                blocks for name, blocks in occupancy.items() if name != "primary"
-            ),
-            "expected_rows": expected_rows,
-            "stability_metric": "transfers",
-            "stability_tolerance": tolerance,
-        }
-        parameters.update(details)
-        spec = MeasurementSpec(
-            "selection",
-            case.operation,
-            algorithm,
-            scenario,
-            seed,
-            repetition,
-            estimated,
-            tuple(parameters.items()),
-        )
-        result = measure(pool, operator, spec)
-        after = maintain_table(table, rows)
-        updated = dict(spec.parameters)
-        updated["primary_blocks_after_maintenance"] = after["primary"]
-        updated["secondary_blocks_after_maintenance"] = sum(
-            blocks for name, blocks in after.items() if name != "primary"
-        )
-        return replace(result, spec=replace(spec, parameters=tuple(updated.items())))
-    finally:
-        table.close()
-        catalog.close()
+    return catalog, table, table.occupancy()
+
+
+def _with_maintenance(result: MeasurementResult, after: dict[str, int]) -> MeasurementResult:
+    updated = dict(result.spec.parameters)
+    updated["primary_blocks_after_maintenance"] = after["primary"]
+    updated["secondary_blocks_after_maintenance"] = sum(
+        blocks for name, blocks in after.items() if name != "primary"
+    )
+    return replace(result, spec=replace(result.spec, parameters=tuple(updated.items())))
 
 
 def _pool(directory: Path) -> BufferPool:

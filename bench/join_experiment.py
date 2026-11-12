@@ -69,31 +69,51 @@ def run_join_experiment(
                 f"USING ({', '.join(case.left_fields)})"
             ).fetchone()[0]
             for scenario in "abcde":
-                for algorithm in ("block_nested_loop", "sort_merge", "partition_hash"):
-                    run_cell = partial(
-                        _measure_cell,
-                        workspace,
-                        tables,
-                        case,
-                        scenario,
-                        algorithm,
-                        expected_rows,
-                        seed,
-                        tolerance=tolerance,
+                catalog, left, right, left_occupancy, right_occupancy = _prepare_configuration(
+                    workspace,
+                    tables,
+                    case,
+                    scenario,
+                )
+                scenario_results = []
+                try:
+                    for algorithm in ("block_nested_loop", "sort_merge", "partition_hash"):
+                        run_cell = partial(
+                            _measure_cell,
+                            left,
+                            right,
+                            left_occupancy,
+                            right_occupancy,
+                            case,
+                            scenario,
+                            algorithm,
+                            expected_rows,
+                            seed,
+                            tolerance=tolerance,
+                        )
+                        cell_results = repeat_until_stable(
+                            run_cell,
+                            min_repetitions=min_repetitions,
+                            max_repetitions=max_repetitions,
+                            tolerance=tolerance,
+                        )
+                        for result in cell_results:
+                            if result.result_rows != expected_rows:
+                                raise AssertionError(
+                                    f"{case.operation}/{scenario}/{algorithm}: "
+                                    f"MiniDB={result.result_rows}, SQLite={expected_rows}"
+                                )
+                        scenario_results.extend(cell_results)
+                    left_after = maintain_table(left, tables[case.left])
+                    right_after = maintain_table(right, tables[case.right])
+                    results.extend(
+                        _with_maintenance(result, left_after, right_after)
+                        for result in scenario_results
                     )
-                    cell_results = repeat_until_stable(
-                        run_cell,
-                        min_repetitions=min_repetitions,
-                        max_repetitions=max_repetitions,
-                        tolerance=tolerance,
-                    )
-                    for result in cell_results:
-                        if result.result_rows != expected_rows:
-                            raise AssertionError(
-                                f"{case.operation}/{scenario}/{algorithm}: "
-                                f"MiniDB={result.result_rows}, SQLite={expected_rows}"
-                            )
-                    results.extend(cell_results)
+                finally:
+                    left.close()
+                    right.close()
+                    catalog.close()
     finally:
         reference.close()
     write_results(results_path, results)
@@ -101,8 +121,10 @@ def run_join_experiment(
 
 
 def _measure_cell(
-    workspace: Path,
-    tables: dict[str, list[tuple]],
+    left: BuiltTable,
+    right: BuiltTable,
+    left_occupancy: dict[str, int],
+    right_occupancy: dict[str, int],
     case: JoinCase,
     scenario: str,
     algorithm: str,
@@ -111,58 +133,65 @@ def _measure_cell(
     repetition: int,
     tolerance: float,
 ) -> MeasurementResult:
-    cell_dir = workspace / f"{case.operation}-{scenario}-{algorithm}-r{repetition}"
-    if cell_dir.exists():
-        shutil.rmtree(cell_dir)
-    cell_dir.mkdir(parents=True)
-    pool = _pool(cell_dir)
+    operator, estimated = _operator_and_cost(left, right, case, algorithm)
+    parameters = (
+        ("block_size", BLOCK_SIZE),
+        ("work_frames", WORK_FRAMES),
+        ("expected_rows", expected_rows),
+        ("stability_metric", "transfers"),
+        ("stability_tolerance", tolerance),
+        ("left_primary_blocks", left_occupancy["primary"]),
+        ("right_primary_blocks", right_occupancy["primary"]),
+        ("left_secondary_blocks", _secondary_blocks(left_occupancy)),
+        ("right_secondary_blocks", _secondary_blocks(right_occupancy)),
+        ("left_scan_blocks", _scan_blocks(left.source)),
+        ("right_scan_blocks", _scan_blocks(right.source)),
+    )
+    spec = MeasurementSpec(
+        "natural_join",
+        case.operation,
+        algorithm,
+        scenario,
+        seed,
+        repetition,
+        estimated,
+        parameters,
+    )
+    return measure(left.source.pool, operator, spec)
+
+
+def _prepare_configuration(
+    workspace: Path,
+    tables: dict[str, list[tuple]],
+    case: JoinCase,
+    scenario: str,
+) -> tuple[Catalog, BuiltTable, BuiltTable, dict[str, int], dict[str, int]]:
+    directory = workspace / f"config-{case.operation}-{scenario}"
+    if directory.exists():
+        shutil.rmtree(directory)
+    directory.mkdir(parents=True)
+    pool = _pool(directory)
     catalog = Catalog(pool)
     catalog.create()
     left_entry, right_entry = _entries(case, scenario, tables)
     left = build_table(pool, catalog, left_entry, tables[case.left])
     right = build_table(pool, catalog, right_entry, tables[case.right])
-    try:
-        operator, estimated = _operator_and_cost(left, right, case, algorithm)
-        left_occupancy = left.occupancy()
-        right_occupancy = right.occupancy()
-        parameters = (
-            ("block_size", BLOCK_SIZE),
-            ("work_frames", WORK_FRAMES),
-            ("expected_rows", expected_rows),
-            ("stability_metric", "transfers"),
-            ("stability_tolerance", tolerance),
-            ("left_primary_blocks", left_occupancy["primary"]),
-            ("right_primary_blocks", right_occupancy["primary"]),
-            ("left_secondary_blocks", _secondary_blocks(left_occupancy)),
-            ("right_secondary_blocks", _secondary_blocks(right_occupancy)),
-            ("left_scan_blocks", _scan_blocks(left.source)),
-            ("right_scan_blocks", _scan_blocks(right.source)),
-        )
-        spec = MeasurementSpec(
-            "natural_join",
-            case.operation,
-            algorithm,
-            scenario,
-            seed,
-            repetition,
-            estimated,
-            parameters,
-        )
-        result = measure(pool, operator, spec)
-        left_after = maintain_table(left, tables[case.left])
-        right_after = maintain_table(right, tables[case.right])
-        updated = dict(spec.parameters)
-        updated |= {
-            "left_primary_blocks_after_maintenance": left_after["primary"],
-            "right_primary_blocks_after_maintenance": right_after["primary"],
-            "left_secondary_blocks_after_maintenance": _secondary_blocks(left_after),
-            "right_secondary_blocks_after_maintenance": _secondary_blocks(right_after),
-        }
-        return replace(result, spec=replace(spec, parameters=tuple(updated.items())))
-    finally:
-        left.close()
-        right.close()
-        catalog.close()
+    return catalog, left, right, left.occupancy(), right.occupancy()
+
+
+def _with_maintenance(
+    result: MeasurementResult,
+    left_after: dict[str, int],
+    right_after: dict[str, int],
+) -> MeasurementResult:
+    updated = dict(result.spec.parameters)
+    updated |= {
+        "left_primary_blocks_after_maintenance": left_after["primary"],
+        "right_primary_blocks_after_maintenance": right_after["primary"],
+        "left_secondary_blocks_after_maintenance": _secondary_blocks(left_after),
+        "right_secondary_blocks_after_maintenance": _secondary_blocks(right_after),
+    }
+    return replace(result, spec=replace(result.spec, parameters=tuple(updated.items())))
 
 
 def _pool(directory: Path) -> BufferPool:
