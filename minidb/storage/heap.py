@@ -1,10 +1,17 @@
-"""Heap file com carga append-only e varredura registro a registro."""
+"""Heap file com mapa de espaço livre e varredura registro a registro."""
 
 from dataclasses import dataclass
 
 from minidb.buffer import Area, BufferPool
 from minidb.files import BlockId
-from minidb.storage.page import delete_record, free_space, initialize_page, insert_record, read_record, records
+from minidb.storage.page import (
+    delete_record,
+    free_space,
+    initialize_page,
+    insert_record,
+    read_record,
+    records,
+)
 from minidb.storage.record import decode_record, encode_record
 from minidb.storage.schema import Schema
 
@@ -63,7 +70,11 @@ class HeapFile:
             raise ValueError("registro não cabe em um bloco")
 
         block_no = next(
-            (block_no for block_no, available in self._free_space.items() if available >= len(encoded)),
+            (
+                block_no
+                for block_no, available in self._free_space.items()
+                if available >= len(encoded)
+            ),
             None,
         )
         if block_no is not None:
@@ -96,7 +107,11 @@ class HeapFile:
         file_id = self._require_open()
         if record_id.block_no < 1:
             raise ValueError("RecordId não aponta para bloco de dados")
-        with self.pool.page(BlockId(file_id, record_id.block_no), write=True) as page:
+        block = BlockId(file_id, record_id.block_no)
+        with self.pool.page(block) as page:
+            if read_record(page, record_id.slot_no) is None:
+                raise KeyError(record_id)
+        with self.pool.page(block, write=True) as page:
             delete_record(page, record_id.slot_no)
             self._free_space[record_id.block_no] = free_space(page)
 
