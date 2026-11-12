@@ -1,0 +1,119 @@
+"""Heap file com carga append-only e varredura registro a registro."""
+
+from dataclasses import dataclass
+
+from minidb.buffer import Area, BufferPool
+from minidb.files import BlockId
+from minidb.storage.page import initialize_page, insert_record, read_record, records
+from minidb.storage.record import decode_record, encode_record
+from minidb.storage.schema import Schema
+
+
+@dataclass(frozen=True)
+class RecordId:
+    """Ponteiro de registro dentro de um arquivo de dados."""
+
+    block_no: int
+    slot_no: int
+
+
+class HeapFile:
+    """Organização heap mínima para carga inicial, leitura e scan."""
+
+    def __init__(self, pool: BufferPool, name: str, schema: Schema) -> None:
+        self.pool = pool
+        self.name = name
+        self.schema = schema
+        self._file_id: int | None = None
+        self.reset()
+
+    def create(self) -> None:
+        """Cria o arquivo heap vazio."""
+        self._require_closed()
+        self._file_id = self.pool.create_file(self.name, Area.DATA)
+        self.reset()
+
+    def open(self) -> None:
+        """Abre um heap existente."""
+        self._require_closed()
+        self._file_id = self.pool.open_file(self.name, Area.DATA)
+        self.reset()
+
+    def close(self) -> None:
+        """Fecha o heap e remove suas páginas do pool."""
+        file_id = self._require_open()
+        self.pool.close(file_id)
+        self._file_id = None
+        self.reset()
+
+    @property
+    def data_blocks(self) -> int:
+        """Número de blocos de dados, sem o bloco de cabeçalho do arquivo."""
+        return self.pool.num_blocks(self._require_open()) - 1
+
+    def insert(self, row: tuple) -> RecordId:
+        """Insere no último bloco com espaço ou acrescenta um bloco."""
+        file_id = self._require_open()
+        encoded = encode_record(self.schema, row)
+        if len(encoded) + 8 > self.pool.block_size:
+            raise ValueError("registro não cabe em um bloco")
+
+        if self.pool.num_blocks(file_id) > 1:
+            block_no = self.pool.num_blocks(file_id) - 1
+            block = BlockId(file_id, block_no)
+            with self.pool.page(block, write=True) as page:
+                try:
+                    return RecordId(block_no, insert_record(page, encoded))
+                except OverflowError:
+                    pass
+
+        block = self.pool.allocate(file_id)
+        with self.pool.page(block, write=True) as page:
+            initialize_page(page)
+            slot_no = insert_record(page, encoded)
+        return RecordId(block.block_no, slot_no)
+
+    def read(self, record_id: RecordId) -> tuple:
+        """Lê um registro pelo par bloco e slot."""
+        file_id = self._require_open()
+        if record_id.block_no < 1:
+            raise ValueError("RecordId não aponta para bloco de dados")
+        with self.pool.page(BlockId(file_id, record_id.block_no)) as page:
+            encoded = read_record(page, record_id.slot_no)
+        if encoded is None:
+            raise KeyError(record_id)
+        return decode_record(self.schema, encoded)
+
+    def reset(self) -> None:
+        """Posiciona o cursor antes do primeiro registro."""
+        self._next_block = 1
+        self._pending: list[tuple[RecordId, bytes]] = []
+        self._pending_index = 0
+
+    def scan(self) -> tuple[RecordId, tuple] | None:
+        """Devolve o próximo registro do scan, ou None ao chegar ao fim."""
+        file_id = self._require_open()
+        while True:
+            if self._pending_index < len(self._pending):
+                record_id, encoded = self._pending[self._pending_index]
+                self._pending_index += 1
+                return record_id, decode_record(self.schema, encoded)
+
+            if self._next_block >= self.pool.num_blocks(file_id):
+                return None
+
+            block_no = self._next_block
+            self._next_block += 1
+            with self.pool.page(BlockId(file_id, block_no)) as page:
+                copied = records(page)
+            self._pending = [(RecordId(block_no, slot_no), data) for slot_no, data in copied]
+            self._pending_index = 0
+
+    def _require_open(self) -> int:
+        if self._file_id is None:
+            raise RuntimeError("heap fechado")
+        return self._file_id
+
+    def _require_closed(self) -> None:
+        if self._file_id is not None:
+            raise RuntimeError("heap já está aberto")
