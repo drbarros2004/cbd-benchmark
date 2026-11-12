@@ -72,6 +72,11 @@ class HashFile:
         self._file_id = None
         self.reset()
 
+    @property
+    def blocks(self) -> int:
+        """Número total de blocos do hash, incluindo cabeçalho e overflow."""
+        return self.pool.num_blocks(self._require_open())
+
     def insert(self, row: tuple) -> RecordId:
         """Insere a linha no bucket da sua chave, criando overflow quando necessário."""
         encoded = encode_record(self.schema, row)
@@ -322,6 +327,11 @@ class HashIndex:
         file_id = self._require_open()
         self.pool.close(file_id)
         self._file_id = None
+
+    @property
+    def blocks(self) -> int:
+        """Número total de blocos do índice, incluindo cabeçalho e overflow."""
+        return self.pool.num_blocks(self._require_open())
 
     def insert(self, row: tuple, record_id: RecordId) -> None:
         """Insere uma chave e seu ponteiro de registro."""

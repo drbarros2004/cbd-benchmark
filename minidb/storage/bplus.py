@@ -101,6 +101,11 @@ class BPlusFile:
         self._root = 0
         self.reset()
 
+    @property
+    def blocks(self) -> int:
+        """Número total de blocos da árvore, incluindo cabeçalho e metadados."""
+        return self.pool.num_blocks(self._require_open())
+
     def insert(self, row: tuple) -> RecordId:
         """Insere uma linha e propaga divisões até a raiz quando necessário."""
         encoded = encode_record(self.schema, row)
@@ -694,6 +699,11 @@ class BPlusIndex:
         self._tree.close()
         self.pool.close(file_id)
         self._post_file_id = None
+
+    @property
+    def blocks(self) -> int:
+        """Número total de blocos da árvore e das listas de postings."""
+        return self._tree.blocks + self.pool.num_blocks(self._require_post_file())
 
     def insert(self, row: tuple, record_id: RecordId) -> None:
         """Adiciona um ponteiro à lista da chave sem repeti-la na folha."""

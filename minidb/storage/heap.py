@@ -63,6 +63,11 @@ class HeapFile:
         """Número de blocos de dados, sem o bloco de cabeçalho do arquivo."""
         return self.pool.num_blocks(self._require_open()) - 1
 
+    @property
+    def blocks(self) -> int:
+        """Número total de blocos alocados, incluindo o cabeçalho."""
+        return self.pool.num_blocks(self._require_open())
+
     def insert(self, row: tuple) -> RecordId:
         """Insere no último bloco com espaço ou acrescenta um bloco."""
         file_id = self._require_open()
