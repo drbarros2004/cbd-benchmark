@@ -66,3 +66,20 @@ def test_external_sort_handles_single_run(tmp_path):
     assert sort.phases["merge"].reads == 0
     sort.close()
     source.close()
+
+
+def test_external_sort_preserves_order_with_variable_length_rows(tmp_path):
+    _, source = make_source(tmp_path, work_frames=4)
+    rows = [(i, (73 - i) % 11, "x" * ((i * 17) % 29 + 1)) for i in range(90)]
+    for row in rows:
+        source.insert(row)
+
+    sort = ExternalSort(source, ("group", "id"), "sort_variable")
+    sort.open()
+    result = []
+    while row := sort.next():
+        result.append(row)
+
+    assert result == sorted(rows, key=lambda row: (row[1], row[0]))
+    sort.close()
+    source.close()

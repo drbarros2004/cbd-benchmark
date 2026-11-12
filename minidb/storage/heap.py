@@ -97,6 +97,28 @@ class HeapFile:
             self._free_space[block.block_no] = free_space(page)
         return RecordId(block.block_no, slot_no)
 
+    def append(self, row: tuple) -> RecordId:
+        """Insere preservando a ordem física de escrita usada por arquivos temporários."""
+        file_id = self._require_open()
+        encoded = encode_record(self.schema, row)
+        if len(encoded) + 8 > self.pool.block_size:
+            raise ValueError("registro não cabe em um bloco")
+
+        block_no = self.pool.num_blocks(file_id) - 1
+        if block_no >= 1 and self._free_space.get(block_no, 0) >= len(encoded):
+            block = BlockId(file_id, block_no)
+            with self.pool.page(block, write=True) as page:
+                slot_no = insert_record(page, encoded)
+                self._free_space[block_no] = free_space(page)
+            return RecordId(block_no, slot_no)
+
+        block = self.pool.allocate(file_id)
+        with self.pool.page(block, write=True) as page:
+            initialize_page(page)
+            slot_no = insert_record(page, encoded)
+            self._free_space[block.block_no] = free_space(page)
+        return RecordId(block.block_no, slot_no)
+
     def read(self, record_id: RecordId) -> tuple:
         """Lê um registro pelo par bloco e slot."""
         file_id = self._require_open()
