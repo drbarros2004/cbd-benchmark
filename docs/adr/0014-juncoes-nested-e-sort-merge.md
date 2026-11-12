@@ -15,3 +15,9 @@ O hash join usa `M - 1` partições por nível. As duas relações são particio
 Na fase de junção, uma partição da relação de construção com até `M - 1` blocos é carregada em uma tabela hash em memória e a partição correspondente da outra relação é sondada bloco a bloco. Se a partição não couber, as duas partições correspondentes são reparticionadas com outro nível do hash. Se o maior bucket não diminuir, caracterizando skew sem progresso, aquele par cai para nested-loop em blocos, mantendo o limite de memória e garantindo término.
 
 Os contadores ficam separados em `partition` para o primeiro particionamento e `join` para reparticionamentos recursivos, construção, sondagem e eventual fallback por skew.
+
+## Reuso da organização primária
+
+Quando a bancada informa explicitamente que uma entrada do sort-merge já está organizada em B+ pelo campo da junção, o operador percorre as folhas encadeadas e não cria runs para esse lado. A fase `sort` mede apenas os lados que realmente precisaram de ordenação.
+
+Quando os dois lados do partition-hash já são hashes primários sobre os campos da junção e usam o mesmo número de buckets, a bancada pode pedir o reuso dessas partições. O operador junta buckets correspondentes diretamente. Se um bucket da relação de construção exceder `M - 1` blocos, somente esse par é materializado em `WORK` e segue para o reparticionamento recursivo já usado no caminho geral.

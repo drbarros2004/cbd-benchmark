@@ -3,7 +3,7 @@ from collections import Counter
 
 from minidb.buffer import LRU, Area, BufferPool
 from minidb.monitor import BlockNestedLoopJoin, PartitionHashJoin, SortMergeJoin
-from minidb.storage import Field, FieldType, HeapFile, Schema
+from minidb.storage import BPlusFile, Field, FieldType, HashFile, HeapFile, Schema
 
 MASTER = Schema(
     "master",
@@ -138,3 +138,70 @@ def test_partition_hash_skew_fallback_keeps_result_streaming(tmp_path):
     join.close()
     left.close()
     right.close()
+
+
+def test_sort_merge_reuses_primary_bplus_order(tmp_path):
+    frames = {area: 4 for area in Area}
+    pool = BufferPool(tmp_path, 256, frames, {area: LRU() for area in Area})
+    master = BPlusFile(pool, "master.bpt", MASTER, ("id",), unique=True)
+    detail = BPlusFile(pool, "detail.bpt", DETAIL, ("id",))
+    master.create()
+    detail.create()
+    masters = [(i, f"m{i}") for i in range(12)]
+    details = [(i % 12, i, f"d{i}") for i in range(36)]
+    for row in reversed(masters):
+        master.insert(row)
+    for row in reversed(details):
+        detail.insert(row)
+    pool.force_write()
+    pool.clear(Area.DATA)
+
+    join = SortMergeJoin(
+        master,
+        detail,
+        ("id",),
+        ("id",),
+        left_ordered=True,
+        right_ordered=True,
+    )
+    join.open()
+    assert Counter(collect(join)) == Counter(sqlite_join(masters, details))
+    assert join.phases["sort"].reads == 0
+    assert join.phases["sort"].writes == 0
+    join.close()
+    master.close()
+    detail.close()
+
+
+def test_partition_hash_reuses_compatible_primary_hash(tmp_path):
+    frames = {area: 4 for area in Area}
+    pool = BufferPool(tmp_path, 256, frames, {area: LRU() for area in Area})
+    master = HashFile(pool, "master.hash", MASTER, ("id",), 5, unique=True)
+    detail = HashFile(pool, "detail.hash", DETAIL, ("id",), 5)
+    master.create()
+    detail.create()
+    masters = [(i, f"m{i}") for i in range(12)]
+    details = [(i % 12, i, f"d{i}") for i in range(36)]
+    for row in masters:
+        master.insert(row)
+    for row in details:
+        detail.insert(row)
+    pool.force_write()
+    pool.clear(Area.DATA)
+
+    join = PartitionHashJoin(
+        master,
+        detail,
+        ("id",),
+        ("id",),
+        build_left=True,
+        reuse_primary_hash=True,
+    )
+    join.open()
+    assert Counter(collect(join)) == Counter(sqlite_join(masters, details))
+    assert join.phases["partition"].reads == 0
+    assert join.phases["partition"].writes == 0
+    assert join.phases["join"].reads > 0
+    join.close()
+    master.close()
+    detail.close()

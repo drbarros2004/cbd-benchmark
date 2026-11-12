@@ -199,6 +199,29 @@ class HashFile:
             ]
             self._scan_index = 0
 
+    def bucket_blocks(self, bucket: int) -> int:
+        """Conta os blocos da cadeia de um bucket, incluindo o bucket-base."""
+        file_id = self._require_open()
+        block_no = self._bucket_block(bucket)
+        count = 0
+        while block_no:
+            count += 1
+            with self.pool.page(BlockId(file_id, block_no)) as page:
+                block_no = _next_bucket(page)
+        return count
+
+    def iter_bucket(self, bucket: int):
+        """Percorre os registros de um bucket e sua cadeia de overflow."""
+        file_id = self._require_open()
+        block_no = self._bucket_block(bucket)
+        while block_no:
+            with self.pool.page(BlockId(file_id, block_no)) as page:
+                next_block = _next_bucket(page)
+                copied = records(page)[1:]
+            for slot_no, encoded in copied:
+                yield RecordId(block_no, slot_no), decode_record(self.schema, encoded)
+            block_no = next_block
+
     def _insert_encoded(self, key: tuple, encoded: bytes) -> RecordId:
         file_id = self._require_open()
         block_no = self._bucket(key)
@@ -225,6 +248,11 @@ class HashFile:
 
     def _bucket(self, key: tuple) -> int:
         return _bucket_number(self._key_fields, key, self.bucket_count)
+
+    def _bucket_block(self, bucket: int) -> int:
+        if not 0 <= bucket < self.bucket_count:
+            raise ValueError("bucket fora da tabela hash")
+        return bucket + 1
 
     def _require_open(self) -> int:
         if self._file_id is None:
