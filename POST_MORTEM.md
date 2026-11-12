@@ -87,7 +87,7 @@ O corte `1e44a2b` implementava corretamente o padrão de E/S do block nested-loo
 Depois da revisão de reuso, a suíte completa produziu o seguinte resultado.
 
 ```text
-106 passed in 16.15s
+106 passed in 19.33s
 ruff check -> All checks passed!
 ruff format --check -> 55 files already formatted
 git diff --check -> sem saída
@@ -114,6 +114,12 @@ As revisões também mostraram um padrão recorrente. Problemas pequenos de form
 
 O reuso das configurações físicas preserva a comparabilidade porque as operações medidas são somente leitura e `measure()` força as gravações pendentes e esvazia `DATA`, `INDEX` e `WORK` antes de cada repetição. Assim o disco simulado permanece idêntico e o buffer volta ao estado frio. A manutenção acontece depois das medições e continua fora dos contadores da operação.
 
+## Corrida oficial em escala completa
+
+Em 12/11/2026, a bancada oficial foi executada com `seed = 1`, `scale = 1`, mínimo de três repetições, máximo de dez e tolerância de 5%. As transferências são determinísticas nesta configuração, então todas as células estabilizaram após exatamente três repetições. `results/selection.csv` contém 45 medições, correspondentes às 15 células de seleção. `results/join.csv` contém 135 medições, correspondentes às 45 células de NATURAL JOIN. Todas as 45 células de junção produziram a mesma cardinalidade do SQLite de referência.
+
+`bench.analyze` agregou as 180 medições em 60 células e gerou `results/summary.csv`, `results/summary.md` e oito gráficos SVG. O nested-loop coincidiu com a estimativa de transferências em todos os cenários. O sort-merge ficou entre 0% e 6,67% da estimativa e coincidiu exatamente quando as duas entradas já estavam em B+ no campo da junção. O partition-hash apresentou os maiores desvios porque o custo básico do livro não inclui todo o trabalho observado com reparticionamentos, arquivos temporários e skew. Nas seleções, scan e fallback de hash para faixa coincidiram com a estimativa, enquanto a B+ secundária em `CR > 9` ficou 40,72% acima da fórmula abstrata por também acessar o arquivo de postings.
+
 ## Pendências antes da entrega
 
-Ainda faltam os CSVs oficiais em `results/` na escala completa, a análise final dos desvios medido × estimado, os PDFs dos relatórios, os slides e a folha de rosto. O gerador de resumo e SVG já está implementado em `bench/analyze.py`, portanto os resultados oficiais alimentam diretamente as tabelas e figuras quando a corrida completa terminar.
+Os CSVs oficiais, o resumo medido × estimado, os gráficos e o post-mortem estão prontos. Ainda faltam os PDFs dos relatórios, os slides e a folha de rosto com nomes e DRE.
