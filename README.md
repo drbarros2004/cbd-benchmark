@@ -43,6 +43,14 @@ uv run python -m bench.run join --scale 0.001 --min-repetitions 1 --max-repetiti
 
 Os discos simulados intermediários ficam em `data/bench/`, que não é versionado. `--out`, `--workspace`, `--seed`, `--tolerance`, `--min-repetitions` e `--max-repetitions` permitem reproduzir outra configuração sem alterar os resultados oficiais.
 
+Depois das medições, o comando abaixo agrega as repetições de cada célula e prepara a comparação entre custo medido e estimado:
+
+```bash
+uv run python -m bench.analyze
+```
+
+Ele produz `results/summary.csv`, `results/summary.md` e um gráfico SVG por operação em `results/figures/`. As tabelas e os gráficos colocam as transferências físicas medidas e estimadas lado a lado, além de registrar o desvio percentual, o tempo médio e a taxa média de acerto do buffer pool.
+
 ## Setup
 
 1. Clone o repositório.
