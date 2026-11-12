@@ -13,3 +13,6 @@ __pycache__/
 
 # arquivo SQLite da base: binário, refeito pelo bench.export a partir do gerador
 base/base.sqlite
+
+# dependências node das skills dos agentes (cada um roda npm install)
+node_modules/

@@ -17,8 +17,9 @@ build-backend = "hatchling.build"
 [tool.ruff]
 line-length = 100
 target-version = "py312"
-# os exemplos de código nos .md são ilustrativos e não passam pelo formatador
-extend-exclude = ["*.md"]
+# os exemplos de código nos .md são ilustrativos e não passam pelo formatador;
+# .agents/ guarda ferramentas dos agentes de IA, não código do trabalho
+extend-exclude = ["*.md", ".agents"]
 
 [tool.ruff.lint]
 # padrão (E, F) + import ordenado, bugbear e modernização da sintaxe
