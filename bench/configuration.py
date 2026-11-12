@@ -1,6 +1,7 @@
 """Montagem física de tabelas e índices descritos pelo catálogo."""
 
 from dataclasses import dataclass
+from math import ceil
 
 from minidb.buffer import BufferPool
 from minidb.storage import (
@@ -14,6 +15,7 @@ from minidb.storage import (
     IndexType,
     Organization,
 )
+from minidb.storage.keys import row_key
 
 
 @dataclass
@@ -56,6 +58,60 @@ def build_table(
     catalog.put(entry)
     pool.force_write()
     return BuiltTable(entry, source, indexes)
+
+
+def maintain_table(table: BuiltTable, rows: list[tuple], fraction: float = 0.05) -> dict[str, int]:
+    """Remove e reinsere uma fração determinística da carga e devolve a ocupação final."""
+    if not 0 < fraction <= 1:
+        raise ValueError("fraction deve estar em (0, 1]")
+    if not rows:
+        return table.occupancy()
+    count = max(1, ceil(len(rows) * fraction))
+    selected = rows[:count]
+    stable_ids = None if isinstance(table.source, BPlusFile) else _record_ids(table)
+
+    for row in selected:
+        record_id = (
+            _bplus_record_id(table, row)
+            if stable_ids is None
+            else stable_ids[row_key(table.entry.schema, table.entry.schema.key, row)]
+        )
+        for descriptor in table.entry.indexes:
+            index = table.indexes[descriptor.name]
+            key = row_key(table.entry.schema, descriptor.fields, row)
+            posting = _index_posting(table, index, row, record_id)
+            index.delete(key, posting)
+        table.source.delete(record_id)
+
+    for row in selected:
+        record_id = table.source.insert(row)
+        for index in table.indexes.values():
+            index.insert(row, record_id)
+    table.source.pool.force_write()
+    return table.occupancy()
+
+
+def _record_ids(table: BuiltTable) -> dict[tuple, object]:
+    result = {}
+    table.source.reset()
+    while item := table.source.scan():
+        record_id, row = item
+        result[row_key(table.entry.schema, table.entry.schema.key, row)] = record_id
+    return result
+
+
+def _bplus_record_id(table: BuiltTable, row: tuple):
+    key = row_key(table.entry.schema, table.entry.organization_fields, row)
+    for record_id, candidate in table.source.find_all(key):
+        if candidate == row:
+            return record_id
+    raise KeyError(row_key(table.entry.schema, table.entry.schema.key, row))
+
+
+def _index_posting(table: BuiltTable, index, row: tuple, record_id):
+    if isinstance(index, BPlusIndex) and index.logical_fields is not None:
+        return row_key(table.entry.schema, index.logical_fields, row)
+    return record_id
 
 
 def _primary(pool: BufferPool, entry: CatalogEntry):

@@ -25,6 +25,9 @@ def test_selection_matrix_runs_15_cells_and_writes_csv(tmp_path):
     }
     assert all(dict(result.spec.parameters)["block_size"] == 4096 for result in results)
     assert all(dict(result.spec.parameters)["primary_blocks"] > 0 for result in results)
+    assert all(
+        dict(result.spec.parameters)["primary_blocks_after_maintenance"] > 0 for result in results
+    )
 
     with output.open(encoding="utf-8", newline="") as source:
         rows = list(csv.DictReader(source))

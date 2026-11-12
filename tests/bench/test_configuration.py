@@ -1,4 +1,4 @@
-from bench.configuration import build_table
+from bench.configuration import build_table, maintain_table
 from minidb.buffer import LRU, Area, BufferPool
 from minidb.monitor import RangeSelection
 from minidb.storage import (
@@ -108,4 +108,37 @@ def test_hash_configuration_requires_bucket_count(tmp_path):
         assert str(error) == "parâmetro obrigatório ausente: bucket_count"
     else:
         raise AssertionError("hash sem bucket_count foi aceito")
+    catalog.close()
+
+
+def test_maintenance_preserves_rows_and_records_final_occupancy(tmp_path):
+    pool = make_pool(tmp_path)
+    catalog = Catalog(pool)
+    catalog.create()
+    entry = CatalogEntry(
+        SCHEMA,
+        Organization.HEAP,
+        indexes=(
+            CatalogIndex(
+                "sample_code.idx",
+                IndexType.HASH,
+                ("code",),
+                unique=True,
+                parameters=(("bucket_count", 7),),
+            ),
+            CatalogIndex("sample_group.idx", IndexType.BPLUS, ("group",)),
+        ),
+    )
+    table = build_table(pool, catalog, entry, ROWS)
+
+    after = maintain_table(table, ROWS, fraction=0.1)
+
+    table.source.reset()
+    loaded = []
+    while item := table.source.scan():
+        loaded.append(item[1])
+    assert sorted(loaded) == sorted(ROWS)
+    assert after == table.occupancy()
+    assert table.indexes["sample_code.idx"].find(1017) is not None
+    table.close()
     catalog.close()

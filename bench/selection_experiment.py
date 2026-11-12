@@ -1,12 +1,12 @@
 """Matriz de 15 células das seleções da bancada."""
 
 import shutil
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from math import ceil
 from pathlib import Path
 
-from bench.configuration import BuiltTable, build_table
+from bench.configuration import BuiltTable, build_table, maintain_table
 from bench.costs import (
     bplus_primary_range,
     bplus_primary_unique,
@@ -145,7 +145,14 @@ def _measure_cell(
             estimated,
             tuple(parameters.items()),
         )
-        return measure(pool, operator, spec)
+        result = measure(pool, operator, spec)
+        after = maintain_table(table, rows)
+        updated = dict(spec.parameters)
+        updated["primary_blocks_after_maintenance"] = after["primary"]
+        updated["secondary_blocks_after_maintenance"] = sum(
+            blocks for name, blocks in after.items() if name != "primary"
+        )
+        return replace(result, spec=replace(spec, parameters=tuple(updated.items())))
     finally:
         table.close()
         catalog.close()

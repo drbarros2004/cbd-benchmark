@@ -30,6 +30,10 @@ def test_join_matrix_runs_45_cells_and_writes_csv(tmp_path):
     assert all(
         dict(result.spec.parameters)["expected_rows"] == result.result_rows for result in results
     )
+    assert all(
+        dict(result.spec.parameters)["left_primary_blocks_after_maintenance"] > 0
+        for result in results
+    )
 
     with output.open(encoding="utf-8", newline="") as source:
         rows = list(csv.DictReader(source))

@@ -1,12 +1,12 @@
 """Matriz de 45 células do NATURAL JOIN mestre-detalhe."""
 
 import shutil
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from math import ceil
 from pathlib import Path
 
-from bench.configuration import BuiltTable, build_table
+from bench.configuration import BuiltTable, build_table, maintain_table
 from bench.costs import block_nested_loop, partition_hash_join, sort_merge_join
 from bench.generate import generate
 from bench.reference import load
@@ -148,7 +148,17 @@ def _measure_cell(
             estimated,
             parameters,
         )
-        return measure(pool, operator, spec)
+        result = measure(pool, operator, spec)
+        left_after = maintain_table(left, tables[case.left])
+        right_after = maintain_table(right, tables[case.right])
+        updated = dict(spec.parameters)
+        updated |= {
+            "left_primary_blocks_after_maintenance": left_after["primary"],
+            "right_primary_blocks_after_maintenance": right_after["primary"],
+            "left_secondary_blocks_after_maintenance": _secondary_blocks(left_after),
+            "right_secondary_blocks_after_maintenance": _secondary_blocks(right_after),
+        }
+        return replace(result, spec=replace(spec, parameters=tuple(updated.items())))
     finally:
         left.close()
         right.close()
