@@ -1,3 +1,6 @@
+import tempfile
+from pathlib import Path
+
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -6,7 +9,11 @@ from minidb.storage import BPlusFile, Field, FieldType, Schema
 
 SCHEMA = Schema(
     "sample",
-    (Field("id", FieldType.INT), Field("group", FieldType.INT), Field("name", FieldType.VARCHAR, 20)),
+    (
+        Field("id", FieldType.INT),
+        Field("group", FieldType.INT),
+        Field("name", FieldType.VARCHAR, 20),
+    ),
     key=("id",),
 )
 
@@ -23,21 +30,24 @@ def make_tree(tmp_path, unique=False):
 
 @settings(max_examples=25, deadline=None)
 @given(st.lists(st.integers(min_value=-100, max_value=100), min_size=1, max_size=60, unique=True))
-def test_bplus_insert_find_and_scan_keep_keys_ordered(tmp_path, values):
-    _, tree = make_tree(tmp_path)
-    tree.create()
-    rows = [(i, value, f"r{i}") for i, value in enumerate(values)]
-    for row in rows:
-        tree.insert(row)
+def test_bplus_insert_find_and_scan_keep_keys_ordered(values):
+    with tempfile.TemporaryDirectory(dir=Path.cwd()) as directory:
+        _, tree = make_tree(Path(directory))
+        tree.create()
+        rows = [(i, value, f"r{i}") for i, value in enumerate(values)]
+        for row in rows:
+            tree.insert(row)
 
-    scanned = []
-    while item := tree.scan():
-        scanned.append(item[1])
+        scanned = []
+        while item := tree.scan():
+            scanned.append(item[1])
 
-    assert [row[1] for row in scanned] == sorted(values)
-    for value in values:
-        assert [row for _, row in tree.find_all(value)] == [row for row in rows if row[1] == value]
-    tree.close()
+        assert [row[1] for row in scanned] == sorted(values)
+        for value in values:
+            assert [row for _, row in tree.find_all(value)] == [
+                row for row in rows if row[1] == value
+            ]
+        tree.close()
 
 
 def test_bplus_repeated_key_can_cross_leaf_boundary(tmp_path):
