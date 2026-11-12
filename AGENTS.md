@@ -9,7 +9,7 @@ Bancada de teste que mede **blocos transferidos entre disco simulado e buffer po
 - A documentação descreve o projeto e as decisões do grupo. Ela também é lida por quem avalia o trabalho, então não comenta a avaliação.
 - Use poucas referências cruzadas entre docs: parafraseie o trecho curto em vez de apontar "seção N" ou âncoras, e, quando precisar de um link, aponte para o arquivo.
 - Comentários no código não apontam para ADR: explicam o porquê em poucas palavras ou não existem. A exceção são os testes que reproduzem um exemplo numérico de um ADR, porque os números vêm de lá.
-- As instruções para agentes de IA ficam somente neste arquivo.
+- As instruções para agentes de IA ficam somente neste arquivo. A exceção são as skills em `.agents/skills/`, como a `explain-diff-html`, que gera uma página HTML explicando um PR para quem vai revisá-lo.
 
 ## Arquitetura em camadas
 
