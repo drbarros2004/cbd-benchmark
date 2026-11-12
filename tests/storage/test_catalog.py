@@ -32,6 +32,15 @@ def sample_entry(organization=Organization.HEAP):
     return CatalogEntry(schema, organization, organization_fields=fields)
 
 
+def entry_with_fields(table, count):
+    schema = Schema(
+        table,
+        tuple(Field(f"field_{i}", FieldType.VARCHAR, 60) for i in range(count)),
+        key=("field_0",),
+    )
+    return CatalogEntry(schema, Organization.HEAP)
+
+
 def test_catalog_roundtrip_through_catalog_area(tmp_path):
     pool = make_pool(tmp_path)
     catalog = Catalog(pool)
@@ -81,4 +90,23 @@ def test_catalog_rejects_unknown_organization_field(tmp_path):
         assert "campo de organização inexistente" in str(error)
     else:
         raise AssertionError("entrada inválida foi aceita")
+    catalog.close()
+
+
+def test_catalog_preserves_first_inclusion_order_across_pages(tmp_path):
+    pool = make_pool(tmp_path)
+    catalog = Catalog(pool)
+    catalog.create()
+    entries = (
+        entry_with_fields("small_a", 1),
+        entry_with_fields("small_b", 1),
+        entry_with_fields("large", 20),
+        entry_with_fields("small_c", 1),
+    )
+    for entry in entries:
+        catalog.put(entry)
+
+    assert tuple(entry.schema.name for entry in catalog.tables()) == tuple(
+        entry.schema.name for entry in entries
+    )
     catalog.close()
