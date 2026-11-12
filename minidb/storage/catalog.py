@@ -81,8 +81,9 @@ class Catalog:
         if len(encoded) + 8 > self.pool.block_size:
             raise ValueError("entrada do catálogo não cabe em um bloco")
 
-        for block_no in range(1, self.pool.num_blocks(file_id)):
-            block = BlockId(file_id, block_no)
+        last_block = self.pool.num_blocks(file_id) - 1
+        if last_block >= 1:
+            block = BlockId(file_id, last_block)
             with self.pool.page(block) as page:
                 available = free_space(page)
             if available >= len(encoded):
