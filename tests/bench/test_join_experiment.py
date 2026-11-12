@@ -5,7 +5,14 @@ from bench.join_experiment import run_join_experiment
 
 def test_join_matrix_runs_45_cells_and_writes_csv(tmp_path):
     output = tmp_path / "results" / "join.csv"
-    results = run_join_experiment(tmp_path / "work", output, seed=1, scale=0.001)
+    results = run_join_experiment(
+        tmp_path / "work",
+        output,
+        seed=1,
+        scale=0.001,
+        min_repetitions=1,
+        max_repetitions=1,
+    )
 
     assert len(results) == 45
     assert {result.spec.scenario for result in results} == {"a", "b", "c", "d", "e"}

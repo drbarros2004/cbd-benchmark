@@ -2,6 +2,7 @@
 
 import shutil
 from dataclasses import dataclass
+from functools import partial
 from math import ceil
 from pathlib import Path
 
@@ -9,6 +10,7 @@ from bench.configuration import BuiltTable, build_table
 from bench.costs import block_nested_loop, partition_hash_join, sort_merge_join
 from bench.generate import generate
 from bench.reference import load
+from bench.repetition import repeat_until_stable
 from bench.runner import MeasurementResult, MeasurementSpec, measure, write_results
 from bench.schema import TABLES
 from minidb.buffer import LRU, Area, BufferPool
@@ -52,7 +54,9 @@ def run_join_experiment(
     *,
     seed: int = 1,
     scale: float = 0.01,
-    repetition: int = 1,
+    min_repetitions: int = 3,
+    max_repetitions: int = 10,
+    tolerance: float = 0.05,
 ) -> list[MeasurementResult]:
     """Executa as 45 células do NATURAL JOIN e valida cardinalidades no SQLite."""
     tables = generate(seed, scale)
@@ -66,7 +70,8 @@ def run_join_experiment(
             ).fetchone()[0]
             for scenario in "abcde":
                 for algorithm in ("block_nested_loop", "sort_merge", "partition_hash"):
-                    result = _measure_cell(
+                    run_cell = partial(
+                        _measure_cell,
                         workspace,
                         tables,
                         case,
@@ -74,14 +79,21 @@ def run_join_experiment(
                         algorithm,
                         expected_rows,
                         seed,
-                        repetition,
+                        tolerance=tolerance,
                     )
-                    if result.result_rows != expected_rows:
-                        raise AssertionError(
-                            f"{case.operation}/{scenario}/{algorithm}: "
-                            f"MiniDB={result.result_rows}, SQLite={expected_rows}"
-                        )
-                    results.append(result)
+                    cell_results = repeat_until_stable(
+                        run_cell,
+                        min_repetitions=min_repetitions,
+                        max_repetitions=max_repetitions,
+                        tolerance=tolerance,
+                    )
+                    for result in cell_results:
+                        if result.result_rows != expected_rows:
+                            raise AssertionError(
+                                f"{case.operation}/{scenario}/{algorithm}: "
+                                f"MiniDB={result.result_rows}, SQLite={expected_rows}"
+                            )
+                    results.extend(cell_results)
     finally:
         reference.close()
     write_results(results_path, results)
@@ -97,6 +109,7 @@ def _measure_cell(
     expected_rows: int,
     seed: int,
     repetition: int,
+    tolerance: float,
 ) -> MeasurementResult:
     cell_dir = workspace / f"{case.operation}-{scenario}-{algorithm}-r{repetition}"
     if cell_dir.exists():
@@ -116,6 +129,8 @@ def _measure_cell(
             ("block_size", BLOCK_SIZE),
             ("work_frames", WORK_FRAMES),
             ("expected_rows", expected_rows),
+            ("stability_metric", "transfers"),
+            ("stability_tolerance", tolerance),
             ("left_primary_blocks", left_occupancy["primary"]),
             ("right_primary_blocks", right_occupancy["primary"]),
             ("left_secondary_blocks", _secondary_blocks(left_occupancy)),
