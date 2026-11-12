@@ -94,7 +94,9 @@ def _secondary(pool: BufferPool, entry: CatalogEntry, index):
         logical_fields = (
             entry.organization_fields if entry.organization == Organization.BPLUS else None
         )
-        return BPlusIndex(pool, index.name, entry.schema, index.fields, logical_fields=logical_fields)
+        return BPlusIndex(
+            pool, index.name, entry.schema, index.fields, logical_fields=logical_fields
+        )
     raise ValueError(f"tipo de índice desconhecido: {index.kind}")
 
 

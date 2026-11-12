@@ -1,3 +1,4 @@
+from bench.configuration import build_table
 from minidb.buffer import LRU, Area, BufferPool
 from minidb.monitor import RangeSelection
 from minidb.storage import (
@@ -11,8 +12,6 @@ from minidb.storage import (
     Schema,
 )
 
-from bench.configuration import build_table
-
 SCHEMA = Schema(
     "sample",
     (
@@ -23,13 +22,13 @@ SCHEMA = Schema(
     key=("id",),
     unique=("code",),
 )
-ROWS = [(i, 1000 + i, i % 4) for i in range(40)]
+ROWS = [(i, 1000 + i, i % 4) for i in range(120)]
 
 
 def make_pool(tmp_path):
     return BufferPool(
         tmp_path,
-        256,
+        1024,
         {area: 4 for area in Area},
         {area: LRU() for area in Area},
     )
