@@ -2,7 +2,7 @@ import sqlite3
 from collections import Counter
 
 from minidb.buffer import LRU, Area, BufferPool
-from minidb.monitor import BlockNestedLoopJoin, SortMergeJoin
+from minidb.monitor import BlockNestedLoopJoin, PartitionHashJoin, SortMergeJoin
 from minidb.storage import Field, FieldType, HeapFile, Schema
 
 MASTER = Schema(
@@ -88,3 +88,54 @@ def test_sort_merge_matches_sqlite_multiset_and_separates_phases(tmp_path):
     join.close()
     master.close()
     detail.close()
+
+
+def test_partition_hash_matches_sqlite_and_repartitions_when_needed(tmp_path):
+    pool, master, detail, masters, details = make_relations(tmp_path, work_frames=3)
+    join = PartitionHashJoin(
+        master,
+        detail,
+        ("id",),
+        ("id",),
+        build_left=True,
+        name="ph_test",
+    )
+    join.open()
+    result = collect(join)
+
+    assert Counter(result) == Counter(sqlite_join(masters, details))
+    assert join.phases["partition"].writes > 0
+    assert join.phases["join"].reads > 0
+    assert join.max_build_blocks <= pool.frames(Area.WORK) - 1
+    join.close()
+    master.close()
+    detail.close()
+
+
+def test_partition_hash_skew_fallback_keeps_result_streaming(tmp_path):
+    frames = {area: 3 for area in Area}
+    pool = BufferPool(tmp_path, 128, frames, {area: LRU() for area in Area})
+    left = HeapFile(pool, "left.heap", MASTER)
+    right = HeapFile(pool, "right.heap", DETAIL)
+    left.create()
+    right.create()
+    left_rows = [(1, f"m{i}-" + "x" * 10) for i in range(8)]
+    right_rows = [(1, i, f"d{i}-" + "x" * 8) for i in range(10)]
+    for row in left_rows:
+        left.insert(row)
+    for row in right_rows:
+        right.insert(row)
+    pool.force_write()
+    pool.clear(Area.DATA)
+
+    join = PartitionHashJoin(
+        left, right, ("id",), ("id",), build_left=True, name="ph_skew"
+    )
+    join.open()
+    result = collect(join)
+
+    assert len(result) == len(left_rows) * len(right_rows)
+    assert join.skew_fallbacks > 0
+    join.close()
+    left.close()
+    right.close()
