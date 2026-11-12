@@ -1,0 +1,9 @@
+# Matriz de NATURAL JOIN da bancada
+
+A matriz obrigatória usa os três pares mestre-detalhe já definidos no ROADMAP: `Curso ⋈ Disciplina`, `Curso ⋈ Aluno` e `Aluno ⋈ Inscricao`. Cada par roda com nested-loop em blocos, sort-merge e partition-hash nos cenários a até e, totalizando 45 células. A base e o SQLite de referência são carregados uma vez por execução, e cada célula confere sua cardinalidade contra o `COUNT(*)` do mesmo NATURAL JOIN.
+
+A realização física escolhida para os cenários usa B+ nas organizações primárias. O cenário a mantém as duas relações em heap. O cenário b organiza a mestre em B+ pela PK da junção e mantém a detalhe em heap. O cenário c organiza ambas em B+ pelos campos da junção. O cenário d mantém a B+ primária na mestre e acrescenta B+ secundária NOT UNIQUE na detalhe. O cenário e usa heap nas duas relações, hash secundário UNIQUE na PK da mestre e B+ secundária NOT UNIQUE na FK da detalhe. Essa escolha torna explícito o ganho do sort-merge quando uma ou as duas entradas já chegam ordenadas. Os índices secundários permanecem presentes nos cenários d e e, embora os três algoritmos obrigatórios não façam busca indexada de registros.
+
+O nested-loop escolhe como externa a relação com menor custo de scan e aplica a fórmula `b_r + ceil(b_r/(M-2))*b_s`. O sort-merge pula a ordenação de qualquer lado que seja B+ primária no campo da junção. O partition-hash usa a fórmula base de três transferências por bloco das entradas. Reparticionamentos recursivos continuam aparecendo nos contadores medidos e serão analisados separadamente quando a escala usada exigir novas passadas.
+
+Cada linha do CSV registra ocupação primária e secundária dos dois lados, custo de scan usado pela fórmula, bloco de 4 KiB e `M = 16`. A montagem, carga e criação de índices acontecem antes da medição.
