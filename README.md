@@ -26,6 +26,23 @@ O comando regrava os CSVs e cria `base/base.sqlite`, a mesma base no SQLite, que
 git log --oneline -- base/
 ```
 
+## Bancada de experimentos
+
+O comando abaixo executa as matrizes de seleção e NATURAL JOIN com a configuração-base e grava uma linha por medição em `results/selection.csv` e `results/join.csv`:
+
+```bash
+uv run python -m bench.run
+```
+
+Por padrão, cada célula usa a seed 1, `scale = 1`, no mínimo três repetições e continua até a variação das transferências físicas ficar em até 5%, com limite de dez repetições. É possível executar só uma matriz e reduzir a escala para uma conferência rápida:
+
+```bash
+uv run python -m bench.run selection --scale 0.01 --min-repetitions 1 --max-repetitions 1
+uv run python -m bench.run join --scale 0.001 --min-repetitions 1 --max-repetitions 1
+```
+
+Os discos simulados intermediários ficam em `data/bench/`, que não é versionado. `--out`, `--workspace`, `--seed`, `--tolerance`, `--min-repetitions` e `--max-repetitions` permitem reproduzir outra configuração sem alterar os resultados oficiais.
+
 ## Setup
 
 1. Clone o repositório.
