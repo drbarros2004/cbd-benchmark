@@ -134,6 +134,34 @@ class BPlusFile:
             raise KeyError(record_id)
         return decode_record(self.schema, encoded)
 
+    def delete(self, record_id: RecordId) -> None:
+        """Remove uma linha e restaura a ocupação mínima da árvore."""
+        row = self.read(record_id)
+        path = self._path_to_block(record_id.block_no)
+        if path is None:
+            raise KeyError(record_id)
+        rows, next_leaf = self._read_leaf(record_id.block_no)
+        index = record_id.slot_no - 1
+        if not 0 <= index < len(rows) or decode_record(self.schema, rows[index]) != row:
+            raise KeyError(record_id)
+        rows.pop(index)
+        self._write_leaf(record_id.block_no, rows, next_leaf)
+
+        if record_id.block_no != self._root:
+            self._refresh_tree_separators(self._root)
+            if len(rows) < self._min_leaf_entries:
+                self._rebalance_leaf(record_id.block_no, path)
+            self._refresh_tree_separators(self._root)
+        self.reset()
+
+    def delete_key(self, key: object) -> int:
+        """Remove todas as linhas de uma chave usando ponteiros atuais das folhas."""
+        removed = 0
+        while found := self.find(key):
+            self.delete(found[0])
+            removed += 1
+        return removed
+
     def find(self, key: object) -> tuple[RecordId, tuple] | None:
         """Devolve a primeira linha de uma chave."""
         found = self.find_all(key)
@@ -233,6 +261,67 @@ class BPlusFile:
             block = first
         return height
 
+    @property
+    def _min_leaf_entries(self) -> int:
+        return (self._leaf_capacity + 1) // 2
+
+    @property
+    def _min_internal_keys(self) -> int:
+        return (self._internal_capacity + 2) // 2 - 1
+
+    def check_invariants(self) -> None:
+        """Confere ocupação, separadores, nível das folhas e cadeia encadeada."""
+        leaves: list[int] = []
+        depths: set[int] = set()
+
+        def visit(block_no: int, depth: int, root: bool) -> tuple[tuple | None, tuple | None]:
+            kind, first, copied = self._read_node(block_no)
+            if kind == _LEAF:
+                rows = [encoded for _, encoded in copied]
+                keys = [
+                    row_key(self.schema, self.fields, decode_record(self.schema, encoded))
+                    for encoded in rows
+                ]
+                if keys != sorted(keys):
+                    raise ValueError("folha B+ fora de ordem")
+                if not root and len(rows) < self._min_leaf_entries:
+                    raise ValueError("folha B+ abaixo da ocupação mínima")
+                if len(rows) > self._leaf_capacity:
+                    raise ValueError("folha B+ acima da capacidade")
+                leaves.append(block_no)
+                depths.add(depth)
+                return (keys[0], keys[-1]) if keys else (None, None)
+
+            entries = copied
+            keys = [key for key, _ in entries]
+            children = [first] + [child for _, child in entries]
+            if not root and len(keys) < self._min_internal_keys:
+                raise ValueError("nó interno B+ abaixo da ocupação mínima")
+            if root and not keys:
+                raise ValueError("raiz interna B+ vazia")
+            if len(keys) > self._internal_capacity:
+                raise ValueError("nó interno B+ acima da capacidade")
+
+            ranges = [visit(child, depth + 1, False) for child in children]
+            expected = [minimum for minimum, _ in ranges[1:]]
+            if any(minimum is None for minimum in expected) or keys != expected:
+                raise ValueError("separador B+ não corresponde ao filho à direita")
+            for (_, left_max), (right_min, _) in zip(ranges, ranges[1:], strict=False):
+                if left_max is not None and right_min is not None and left_max > right_min:
+                    raise ValueError("subárvores B+ fora de ordem")
+            return ranges[0][0], ranges[-1][1]
+
+        visit(self._root, 1, True)
+        if len(depths) != 1:
+            raise ValueError("folhas B+ em níveis diferentes")
+        chained = []
+        leaf = leaves[0]
+        while leaf:
+            chained.append(leaf)
+            _, leaf = self._read_leaf(leaf)
+        if chained != leaves:
+            raise ValueError("cadeia de folhas B+ inconsistente")
+
     def _find_leaf(self, key: tuple, right: bool) -> tuple[int, list[tuple[int, int]]]:
         block = self._root
         path = []
@@ -295,6 +384,148 @@ class BPlusFile:
             list(zip(right_keys, right_children[1:], strict=True)),
         )
         self._insert_parent(path, parent, promoted, sibling)
+
+    def _path_to_block(self, target: int) -> list[tuple[int, int]] | None:
+        stack = [(self._root, [])]
+        while stack:
+            block_no, path = stack.pop()
+            if block_no == target:
+                return path
+            kind, first, entries = self._read_node(block_no)
+            if kind == _INTERNAL:
+                children = [first] + [child for _, child in entries]
+                for index in range(len(children) - 1, -1, -1):
+                    stack.append((children[index], path + [(block_no, index)]))
+        return None
+
+    def _rebalance_leaf(self, block_no: int, path: list[tuple[int, int]]) -> None:
+        parent, index = path[-1]
+        _, _, parent_entries = self._read_node(parent)
+        keys = [key for key, _ in parent_entries]
+        first = self._read_node(parent)[1]
+        children = [first] + [child for _, child in parent_entries]
+        rows, next_leaf = self._read_leaf(block_no)
+
+        if index > 0:
+            left = children[index - 1]
+            left_rows, left_next = self._read_leaf(left)
+            if len(left_rows) > self._min_leaf_entries:
+                rows.insert(0, left_rows.pop())
+                self._write_leaf(left, left_rows, left_next)
+                self._write_leaf(block_no, rows, next_leaf)
+                return
+        if index + 1 < len(children):
+            right = children[index + 1]
+            right_rows, right_next = self._read_leaf(right)
+            if len(right_rows) > self._min_leaf_entries:
+                rows.append(right_rows.pop(0))
+                self._write_leaf(block_no, rows, next_leaf)
+                self._write_leaf(right, right_rows, right_next)
+                return
+
+        if index > 0:
+            left = children[index - 1]
+            left_rows, _ = self._read_leaf(left)
+            self._write_leaf(left, left_rows + rows, next_leaf)
+            keys.pop(index - 1)
+            children.pop(index)
+            self._write_internal(parent, children[0], list(zip(keys, children[1:], strict=True)))
+            self.pool.free(BlockId(self._require_open(), block_no))
+        else:
+            right = children[index + 1]
+            right_rows, right_next = self._read_leaf(right)
+            self._write_leaf(block_no, rows + right_rows, right_next)
+            keys.pop(index)
+            children.pop(index + 1)
+            self._write_internal(parent, children[0], list(zip(keys, children[1:], strict=True)))
+            self.pool.free(BlockId(self._require_open(), right))
+        self._rebalance_internal(parent, path[:-1])
+
+    def _rebalance_internal(self, block_no: int, path: list[tuple[int, int]]) -> None:
+        self._refresh_tree_separators(self._root)
+        keys, children = self._read_internal(block_no)
+        if block_no == self._root:
+            if not keys:
+                new_root = children[0]
+                self._set_root(new_root)
+                self.pool.free(BlockId(self._require_open(), block_no))
+            return
+        if len(keys) >= self._min_internal_keys:
+            return
+
+        parent, index = path[-1]
+        parent_keys, parent_children = self._read_internal(parent)
+        if index > 0:
+            left = parent_children[index - 1]
+            left_keys, left_children = self._read_internal(left)
+            if len(left_keys) > self._min_internal_keys:
+                separator = parent_keys[index - 1]
+                borrowed_child = left_children.pop()
+                parent_keys[index - 1] = left_keys.pop()
+                children.insert(0, borrowed_child)
+                keys.insert(0, separator)
+                self._write_internal(left, left_children[0], list(zip(left_keys, left_children[1:], strict=True)))
+                self._write_internal(block_no, children[0], list(zip(keys, children[1:], strict=True)))
+                self._write_internal(parent, parent_children[0], list(zip(parent_keys, parent_children[1:], strict=True)))
+                return
+        if index + 1 < len(parent_children):
+            right = parent_children[index + 1]
+            right_keys, right_children = self._read_internal(right)
+            if len(right_keys) > self._min_internal_keys:
+                separator = parent_keys[index]
+                borrowed_child = right_children.pop(0)
+                parent_keys[index] = right_keys.pop(0)
+                children.append(borrowed_child)
+                keys.append(separator)
+                self._write_internal(block_no, children[0], list(zip(keys, children[1:], strict=True)))
+                self._write_internal(right, right_children[0], list(zip(right_keys, right_children[1:], strict=True)))
+                self._write_internal(parent, parent_children[0], list(zip(parent_keys, parent_children[1:], strict=True)))
+                return
+
+        if index > 0:
+            left = parent_children[index - 1]
+            left_keys, left_children = self._read_internal(left)
+            merged_keys = left_keys + [parent_keys[index - 1]] + keys
+            merged_children = left_children + children
+            self._write_internal(left, merged_children[0], list(zip(merged_keys, merged_children[1:], strict=True)))
+            parent_keys.pop(index - 1)
+            parent_children.pop(index)
+            self._write_internal(parent, parent_children[0], list(zip(parent_keys, parent_children[1:], strict=True)))
+            self.pool.free(BlockId(self._require_open(), block_no))
+        else:
+            right = parent_children[index + 1]
+            right_keys, right_children = self._read_internal(right)
+            merged_keys = keys + [parent_keys[index]] + right_keys
+            merged_children = children + right_children
+            self._write_internal(block_no, merged_children[0], list(zip(merged_keys, merged_children[1:], strict=True)))
+            parent_keys.pop(index)
+            parent_children.pop(index + 1)
+            self._write_internal(parent, parent_children[0], list(zip(parent_keys, parent_children[1:], strict=True)))
+            self.pool.free(BlockId(self._require_open(), right))
+        self._rebalance_internal(parent, path[:-1])
+
+    def _read_internal(self, block_no: int) -> tuple[list[tuple], list[int]]:
+        kind, first, entries = self._read_node(block_no)
+        if kind != _INTERNAL:
+            raise ValueError("bloco não é nó interno da B+ tree")
+        return [key for key, _ in entries], [first] + [child for _, child in entries]
+
+    def _refresh_tree_separators(self, block_no: int) -> tuple | None:
+        kind, first, entries = self._read_node(block_no)
+        if kind == _LEAF:
+            if not entries:
+                return None
+            row = decode_record(self.schema, entries[0][1])
+            return row_key(self.schema, self.fields, row)
+        children = [first] + [child for _, child in entries]
+        minimums = [self._refresh_tree_separators(child) for child in children]
+        if any(value is None for value in minimums):
+            return minimums[0]
+        keys = minimums[1:]
+        current = [key for key, _ in entries]
+        if current != keys:
+            self._write_internal(block_no, children[0], list(zip(keys, children[1:], strict=True)))
+        return minimums[0]
 
     def _read_node(self, block_no: int):
         file_id = self._require_open()

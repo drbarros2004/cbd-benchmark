@@ -79,3 +79,44 @@ def test_bplus_range_and_root_split_survive_reopen(tmp_path):
     assert [row[1] for _, row in reopened.find_range(20, 29)] == list(range(20, 30))
     assert reopened.height >= 3
     reopened.close()
+
+
+@settings(max_examples=20, deadline=None)
+@given(
+    st.lists(st.integers(min_value=-200, max_value=200), min_size=20, max_size=70, unique=True),
+    st.data(),
+)
+def test_bplus_delete_preserves_occupancy_and_leaf_chain(values, data):
+    with tempfile.TemporaryDirectory(dir=Path.cwd()) as directory:
+        _, tree = make_tree(Path(directory), unique=True)
+        tree.create()
+        for i, value in enumerate(values):
+            tree.insert((i, value, f"r{i}"))
+        tree.check_invariants()
+
+        removed = set(data.draw(st.lists(st.sampled_from(values), unique=True)))
+        for value in removed:
+            found = tree.find(value)
+            assert found is not None
+            tree.delete(found[0])
+            tree.check_invariants()
+
+        scanned = []
+        while item := tree.scan():
+            scanned.append(item[1][1])
+        assert scanned == sorted(set(values) - removed)
+        tree.close()
+
+
+def test_bplus_delete_key_removes_duplicates_across_leaves(tmp_path):
+    _, tree = make_tree(tmp_path)
+    tree.create()
+    for i in range(30):
+        tree.insert((i, 7, f"r{i}"))
+    tree.insert((100, 8, "other"))
+
+    assert tree.delete_key(7) == 30
+    assert tree.find_all(7) == []
+    assert tree.find(8)[1] == (100, 8, "other")
+    tree.check_invariants()
+    tree.close()
