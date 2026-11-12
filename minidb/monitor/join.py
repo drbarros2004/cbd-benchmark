@@ -278,13 +278,11 @@ class PartitionHashJoin:
         partition_count = frames - 1
         before = counter_snapshot(self.pool)
         self._left_parts = self._create_partitions("root_left", self.left.schema, partition_count)
-        self._right_parts = self._create_partitions("root_right", self.right.schema, partition_count)
-        self._partition_source(
-            self.left, self._left_positions, self._left_parts, level=0
+        self._right_parts = self._create_partitions(
+            "root_right", self.right.schema, partition_count
         )
-        self._partition_source(
-            self.right, self._right_positions, self._right_parts, level=0
-        )
+        self._partition_source(self.left, self._left_positions, self._left_parts, level=0)
+        self._partition_source(self.right, self._right_positions, self._right_parts, level=0)
         self.pool.force_write()
         self.pool.clear(Area.WORK)
         after_partition = counter_snapshot(self.pool)
@@ -338,12 +336,8 @@ class PartitionHashJoin:
             return
 
         count = self.pool.frames(Area.WORK) - 1
-        left_parts = self._create_partitions(
-            f"l{level}_{tag}_left", left.schema, count
-        )
-        right_parts = self._create_partitions(
-            f"l{level}_{tag}_right", right.schema, count
-        )
+        left_parts = self._create_partitions(f"l{level}_{tag}_left", left.schema, count)
+        right_parts = self._create_partitions(f"l{level}_{tag}_right", right.schema, count)
         self._partition_source(left, self._left_positions, left_parts, level)
         self._partition_source(right, self._right_positions, right_parts, level)
         self.pool.force_write()
@@ -360,9 +354,7 @@ class PartitionHashJoin:
             for index, (left_part, right_part) in enumerate(
                 zip(left_parts, right_parts, strict=True)
             ):
-                yield from self._join_pair(
-                    left_part, right_part, level + 1, f"{tag}_{index}"
-                )
+                yield from self._join_pair(left_part, right_part, level + 1, f"{tag}_{index}")
         for partition in left_parts + right_parts:
             partition.close()
 
@@ -389,9 +381,7 @@ class PartitionHashJoin:
                     yield _combine(probe_row, build_row, self._drop_right)
 
     def _nested_fallback(self, left: HeapFile, right: HeapFile):
-        nested = BlockNestedLoopJoin(
-            left, right, self.left_fields, self.right_fields
-        )
+        nested = BlockNestedLoopJoin(left, right, self.left_fields, self.right_fields)
         nested.open()
         try:
             while row := nested.next():
@@ -399,9 +389,7 @@ class PartitionHashJoin:
         finally:
             nested.close()
 
-    def _create_partitions(
-        self, tag: str, schema, count: int
-    ) -> list[HeapFile]:
+    def _create_partitions(self, tag: str, schema, count: int) -> list[HeapFile]:
         result = []
         for index in range(count):
             partition = HeapFile(
@@ -430,9 +418,7 @@ class PartitionHashJoin:
 
     def _partition_number(self, key: tuple, count: int, level: int) -> int:
         encoded = encode_key(self._canonical_fields, key)
-        digest = hashlib.blake2b(
-            level.to_bytes(4, "little") + encoded, digest_size=8
-        ).digest()
+        digest = hashlib.blake2b(level.to_bytes(4, "little") + encoded, digest_size=8).digest()
         return int.from_bytes(digest, "little") % count
 
     def _finish_join_phase(self) -> None:

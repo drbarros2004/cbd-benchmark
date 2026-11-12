@@ -119,7 +119,7 @@ def test_partition_hash_skew_fallback_keeps_result_streaming(tmp_path):
     right = HeapFile(pool, "right.heap", DETAIL)
     left.create()
     right.create()
-    left_rows = [(1, f"m{i}-" + "x" * 10) for i in range(8)]
+    left_rows = [(1, f"m{i}-" + "x" * 10) for i in range(24)]
     right_rows = [(1, i, f"d{i}-" + "x" * 8) for i in range(10)]
     for row in left_rows:
         left.insert(row)
@@ -127,10 +127,9 @@ def test_partition_hash_skew_fallback_keeps_result_streaming(tmp_path):
         right.insert(row)
     pool.force_write()
     pool.clear(Area.DATA)
+    assert left.data_blocks > pool.frames(Area.WORK) - 1
 
-    join = PartitionHashJoin(
-        left, right, ("id",), ("id",), build_left=True, name="ph_skew"
-    )
+    join = PartitionHashJoin(left, right, ("id",), ("id",), build_left=True, name="ph_skew")
     join.open()
     result = collect(join)
 
