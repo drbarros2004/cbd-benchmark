@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="430" viewBox="0 0 760 430">
+<rect width="100%" height="100%" fill="white"/>
+<text x="70" y="28" font-family="sans-serif" font-size="18" font-weight="bold">range_cr_1pct</text>
+<line x1="70" y1="305" x2="730" y2="305" stroke="black"/>
+<line x1="70" y1="55" x2="70" y2="305" stroke="black"/>
+<line x1="66" y1="305.00" x2="730" y2="305.00" stroke="#dddddd"/>
+<text x="62" y="309.00" text-anchor="end" font-family="sans-serif" font-size="10">0</text>
+<line x1="66" y1="255.00" x2="730" y2="255.00" stroke="#dddddd"/>
+<text x="62" y="259.00" text-anchor="end" font-family="sans-serif" font-size="10">179</text>
+<line x1="66" y1="205.00" x2="730" y2="205.00" stroke="#dddddd"/>
+<text x="62" y="209.00" text-anchor="end" font-family="sans-serif" font-size="10">358</text>
+<line x1="66" y1="155.00" x2="730" y2="155.00" stroke="#dddddd"/>
+<text x="62" y="159.00" text-anchor="end" font-family="sans-serif" font-size="10">538</text>
+<line x1="66" y1="105.00" x2="730" y2="105.00" stroke="#dddddd"/>
+<text x="62" y="109.00" text-anchor="end" font-family="sans-serif" font-size="10">717</text>
+<line x1="66" y1="55.00" x2="730" y2="55.00" stroke="#dddddd"/>
+<text x="62" y="59.00" text-anchor="end" font-family="sans-serif" font-size="10">896</text>
+<rect x="152.00" y="294.68" width="26.00" height="10.32" fill="#4c78a8"/>
+<rect x="182.00" y="294.12" width="26.00" height="10.88" fill="#f58518"/>
+<text x="180.00" y="323" text-anchor="middle" font-family="sans-serif" font-size="10">bplus_primary</text>
+<text x="180.00" y="337" text-anchor="middle" font-family="sans-serif" font-size="10">cenário b</text>
+<rect x="372.00" y="228.83" width="26.00" height="76.17" fill="#4c78a8"/>
+<rect x="402.00" y="250.87" width="26.00" height="54.13" fill="#f58518"/>
+<text x="400.00" y="323" text-anchor="middle" font-family="sans-serif" font-size="10">bplus_secondary</text>
+<text x="400.00" y="337" text-anchor="middle" font-family="sans-serif" font-size="10">cenário c</text>
+<rect x="592.00" y="55.00" width="26.00" height="250.00" fill="#4c78a8"/>
+<rect x="622.00" y="55.00" width="26.00" height="250.00" fill="#f58518"/>
+<text x="620.00" y="323" text-anchor="middle" font-family="sans-serif" font-size="10">range_scan</text>
+<text x="620.00" y="337" text-anchor="middle" font-family="sans-serif" font-size="10">cenário a</text>
+<rect x="70" y="382" width="12" height="12" fill="#4c78a8"/>
+<text x="88" y="392" font-family="sans-serif" font-size="11">medido</text>
+<rect x="160" y="382" width="12" height="12" fill="#f58518"/>
+<text x="178" y="392" font-family="sans-serif" font-size="11">estimado</text>
+</svg>
