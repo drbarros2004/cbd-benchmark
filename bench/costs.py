@@ -101,7 +101,36 @@ def range_scan(blocks: int) -> EstimatedCost:
     return heap_scan(blocks)
 
 
+def bplus_primary_unique(height: int) -> EstimatedCost:
+    """Igualdade UNIQUE em B+ primária: um bloco por nível da árvore."""
+    return EstimatedCost(_positive(height, "height"))
+
+
+def bplus_primary_range(height: int, leaf_blocks: int) -> EstimatedCost:
+    """Faixa em B+ primária: descida até a primeira folha e folhas seguintes."""
+    height = _positive(height, "height")
+    leaf_blocks = _positive(leaf_blocks, "leaf_blocks")
+    return EstimatedCost(height + leaf_blocks - 1)
+
+
+def secondary_hash_unique(bucket_blocks: int) -> EstimatedCost:
+    """Hash secundário UNIQUE: cadeia do bucket e um bloco do arquivo de dados."""
+    return EstimatedCost(_positive(bucket_blocks, "bucket_blocks") + 1)
+
+
+def secondary_bplus_range(height: int, result_rows: int) -> EstimatedCost:
+    """Faixa em B+ secundária: descida no índice e um acesso de dados por resultado."""
+    height = _positive(height, "height")
+    return EstimatedCost(height + _nonnegative(result_rows, "result_rows"))
+
+
 def _nonnegative(value: int, name: str) -> int:
     if value < 0:
         raise ValueError(f"{name} não pode ser negativo")
+    return value
+
+
+def _positive(value: int, name: str) -> int:
+    if value < 1:
+        raise ValueError(f"{name} deve ser positivo")
     return value

@@ -279,6 +279,16 @@ class BPlusFile:
         return height
 
     @property
+    def leaf_blocks(self) -> int:
+        """Número de folhas encadeadas da organização primária."""
+        leaf = self._leftmost_leaf()
+        count = 0
+        while leaf:
+            count += 1
+            _, leaf = self._read_leaf(leaf)
+        return count
+
+    @property
     def _min_leaf_entries(self) -> int:
         return (self._leaf_capacity + 1) // 2
 
@@ -704,6 +714,11 @@ class BPlusIndex:
     def blocks(self) -> int:
         """Número total de blocos da árvore e das listas de postings."""
         return self._tree.blocks + self.pool.num_blocks(self._require_post_file())
+
+    @property
+    def height(self) -> int:
+        """Altura da árvore de chaves do índice."""
+        return self._tree.height
 
     def insert(self, row: tuple, record_id: RecordId) -> None:
         """Adiciona um ponteiro à lista da chave sem repeti-la na folha."""

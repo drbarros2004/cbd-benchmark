@@ -333,6 +333,18 @@ class HashIndex:
         """Número total de blocos do índice, incluindo cabeçalho e overflow."""
         return self.pool.num_blocks(self._require_open())
 
+    def bucket_blocks(self, key: object) -> int:
+        """Conta os blocos da cadeia do bucket consultado."""
+        file_id = self._require_open()
+        values = normalize_key(self._key_fields, key)
+        block_no = _bucket_number(self._key_fields, values, self.bucket_count)
+        count = 0
+        while block_no:
+            count += 1
+            with self.pool.page(BlockId(file_id, block_no)) as page:
+                block_no = _next_bucket(page)
+        return count
+
     def insert(self, row: tuple, record_id: RecordId) -> None:
         """Insere uma chave e seu ponteiro de registro."""
         key = row_key(self.schema, self.fields, row)

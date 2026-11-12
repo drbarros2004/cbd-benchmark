@@ -21,6 +21,7 @@ class MeasurementSpec:
     seed: int
     repetition: int
     estimated: EstimatedCost
+    parameters: tuple[tuple[str, object], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -60,6 +61,7 @@ class MeasurementResult:
             "estimated_writes": self.spec.estimated.writes,
             "estimated_transfers": self.spec.estimated.transfers,
         }
+        result.update(dict(self.spec.parameters))
         for phase, counters in sorted(self.phases.items()):
             prefix = f"phase_{phase}_"
             result |= {

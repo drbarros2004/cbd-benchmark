@@ -2,11 +2,15 @@ import pytest
 
 from bench.costs import (
     block_nested_loop,
+    bplus_primary_range,
+    bplus_primary_unique,
     external_sort,
     heap_scan,
     linear_unique_selection,
     partition_hash_join,
     range_scan,
+    secondary_bplus_range,
+    secondary_hash_unique,
     sort_merge_join,
 )
 
@@ -40,6 +44,13 @@ def test_selection_scan_costs():
     assert range_scan(20).reads == 20
     assert linear_unique_selection(20).reads == 10
     assert linear_unique_selection(20, match_block=3).reads == 3
+
+
+def test_selection_index_costs():
+    assert bplus_primary_unique(3).reads == 3
+    assert bplus_primary_range(3, 4).reads == 6
+    assert secondary_hash_unique(2).reads == 3
+    assert secondary_bplus_range(3, 10).reads == 13
 
 
 @pytest.mark.parametrize("value", [-1, -10])
