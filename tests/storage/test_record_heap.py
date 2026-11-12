@@ -7,8 +7,8 @@ from minidb.buffer import LRU, Area, BufferPool
 from minidb.storage import Field, FieldType, HeapFile, Schema, decode_record, encode_record
 
 
-def make_pool(path, block_size=128):
-    frames = {area: 2 for area in Area}
+def make_pool(path, block_size=128, data_frames=2):
+    frames = {area: data_frames if area == Area.DATA else 2 for area in Area}
     return BufferPool(path, block_size, frames, {area: LRU() for area in Area})
 
 
@@ -79,4 +79,29 @@ def test_heap_scan_reads_each_data_block_once(tmp_path):
     assert [row for _, row in scanned] == rows
     assert after_io.reads - before_io.reads == heap.data_blocks
     assert after_pool.misses - before_pool.misses == heap.data_blocks
+    heap.close()
+
+
+def test_full_clean_page_is_not_marked_dirty_when_heap_grows(tmp_path):
+    schema = Schema(
+        "sample",
+        (Field("id", FieldType.INT), Field("name", FieldType.VARCHAR, 40)),
+        key=("id",),
+    )
+    pool = make_pool(tmp_path, data_frames=4)
+    heap = HeapFile(pool, "sample.heap", schema)
+    heap.create()
+    heap.insert((1, "x" * 30))
+    heap.insert((2, "x" * 30))
+    assert heap.data_blocks == 1
+
+    pool.force_write()
+    before = pool.pool_stats(Area.DATA)
+    heap.insert((3, "x" * 30))
+    assert heap.data_blocks == 2
+    pool.force_write()
+    after = pool.pool_stats(Area.DATA)
+
+    # Só o cabeçalho e o bloco novo foram alterados; o bloco cheio permaneceu limpo.
+    assert after.forced_writes - before.forced_writes == 2
     heap.close()

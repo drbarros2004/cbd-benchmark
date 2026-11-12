@@ -4,7 +4,7 @@ from dataclasses import dataclass
 
 from minidb.buffer import Area, BufferPool
 from minidb.files import BlockId
-from minidb.storage.page import initialize_page, insert_record, read_record, records
+from minidb.storage.page import can_insert, initialize_page, insert_record, read_record, records
 from minidb.storage.record import decode_record, encode_record
 from minidb.storage.schema import Schema
 
@@ -61,11 +61,11 @@ class HeapFile:
         if self.pool.num_blocks(file_id) > 1:
             block_no = self.pool.num_blocks(file_id) - 1
             block = BlockId(file_id, block_no)
-            with self.pool.page(block, write=True) as page:
-                try:
+            with self.pool.page(block) as page:
+                fits = can_insert(page, len(encoded))
+            if fits:
+                with self.pool.page(block, write=True) as page:
                     return RecordId(block_no, insert_record(page, encoded))
-                except OverflowError:
-                    pass
 
         block = self.pool.allocate(file_id)
         with self.pool.page(block, write=True) as page:

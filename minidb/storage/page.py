@@ -29,6 +29,15 @@ def insert_record(page: memoryview, record: bytes) -> int:
     return slot_count
 
 
+def can_insert(page: memoryview, record_size: int) -> bool:
+    """Indica se cabe um novo slot e um registro desse tamanho."""
+    if record_size <= 0:
+        return False
+    slot_count, free_end = _read_header(page)
+    directory_end = _HEADER.size + (slot_count + 1) * _SLOT.size
+    return free_end - record_size >= directory_end
+
+
 def read_record(page: memoryview, slot_no: int) -> bytes | None:
     """Copia o registro do slot, ou devolve None para um slot removido."""
     slot_count, _ = _read_header(page)
