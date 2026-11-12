@@ -3,7 +3,6 @@ import pytest
 from minidb.buffer import LRU, Area, BufferPool
 from minidb.storage import Field, FieldType, HeapFile, Schema
 
-
 SCHEMA = Schema(
     "sample",
     (Field("id", FieldType.INT), Field("name", FieldType.VARCHAR, 40)),
@@ -65,3 +64,18 @@ def test_reopen_rebuilds_free_space_map(tmp_path):
     assert reopened.read(first) == (1, "a" * 30)
     assert reopened.read(replacement) == (3, "c" * 30)
     reopened.close()
+
+
+def test_deleting_missing_record_does_not_dirty_page(tmp_path):
+    pool, heap = make_heap(tmp_path)
+    heap.create()
+    record_id = heap.insert((1, "a" * 20))
+    heap.delete(record_id)
+    pool.force_write()
+    before = pool.pool_stats(Area.DATA).forced_writes
+
+    with pytest.raises(KeyError):
+        heap.delete(record_id)
+    pool.force_write()
+
+    assert pool.pool_stats(Area.DATA).forced_writes == before
