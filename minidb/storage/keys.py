@@ -64,7 +64,9 @@ def _fixed_width(field: Field) -> int:
 
 def _max_variable_size(field: Field) -> int:
     if field.max_items:
-        item_size = field.size if field.type in (FieldType.CHAR, FieldType.VARCHAR) else _fixed_width(field)
+        item_size = (
+            field.size if field.type in (FieldType.CHAR, FieldType.VARCHAR) else _fixed_width(field)
+        )
         return 2 + field.max_items * (2 + item_size)
     if field.type == FieldType.VARCHAR:
         return field.size
