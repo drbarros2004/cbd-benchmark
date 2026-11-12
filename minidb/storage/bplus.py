@@ -43,7 +43,9 @@ class BPlusFile:
         self.fields = fields
         self.unique = unique
         self._key_fields = key_fields(schema, fields)
-        key_schema = Schema("_key", self._key_fields, key=tuple(field.name for field in self._key_fields))
+        key_schema = Schema(
+            "_key", self._key_fields, key=tuple(field.name for field in self._key_fields)
+        )
         self._leaf_capacity = (pool.block_size - 13) // (max_record_size(schema) + 4)
         internal_entry = max_record_size(key_schema) + _KEY_SIZE.size + _CHILD.size
         self._internal_capacity = (pool.block_size - 13) // (internal_entry + 4)
@@ -98,7 +100,9 @@ class BPlusFile:
 
         leaf, path = self._find_leaf(key, right=True)
         rows, next_leaf = self._read_leaf(leaf)
-        keys = [row_key(self.schema, self.fields, decode_record(self.schema, item)) for item in rows]
+        keys = [
+            row_key(self.schema, self.fields, decode_record(self.schema, item)) for item in rows
+        ]
         position = bisect.bisect_right(keys, key)
         rows.insert(position, encoded)
         if len(rows) <= self._leaf_capacity:
@@ -168,7 +172,9 @@ class BPlusFile:
         high_key = normalize_key(self._key_fields, high) if high is not None else None
         if low_key is not None and high_key is not None and low_key > high_key:
             return []
-        leaf = self._leftmost_leaf() if low_key is None else self._find_leaf(low_key, right=False)[0]
+        leaf = (
+            self._leftmost_leaf() if low_key is None else self._find_leaf(low_key, right=False)[0]
+        )
         result = []
         while leaf:
             rows, next_leaf = self._read_leaf(leaf)
@@ -186,6 +192,7 @@ class BPlusFile:
     def reset(self) -> None:
         """Posiciona a varredura ordenada antes da primeira folha."""
         self._scan_leaf = 0
+        self._scan_started = False
         self._scan_pending: list[tuple[RecordId, bytes]] = []
         self._scan_index = 0
 
@@ -197,9 +204,10 @@ class BPlusFile:
                 record_id, encoded = self._scan_pending[self._scan_index]
                 self._scan_index += 1
                 return record_id, decode_record(self.schema, encoded)
-            if self._scan_leaf == 0:
+            if not self._scan_started:
                 self._scan_leaf = self._leftmost_leaf()
-            elif not self._scan_pending:
+                self._scan_started = True
+            elif self._scan_leaf == 0:
                 return None
 
             leaf = self._scan_leaf
