@@ -134,7 +134,9 @@ class SortMergeJoin:
         self._right_positions = _positions(right.schema, right_fields)
         if len(self._left_positions) != len(self._right_positions):
             raise ValueError("campos de junção com aridades diferentes")
-        self._drop_right = _duplicate_join_positions(left_fields, right_fields, self._right_positions)
+        self._drop_right = _duplicate_join_positions(
+            left_fields, right_fields, self._right_positions
+        )
         self._left_sort = ExternalSort(left, left_fields, f"{name}_left")
         self._right_sort = ExternalSort(right, right_fields, f"{name}_right")
         self.phases: dict[str, CounterSnapshot] = {}
@@ -177,8 +179,13 @@ class SortMergeJoin:
                     self._right_row = self._right_sort.next()
                     return result
                 self._left_row = self._left_sort.next()
-                if self._left_row is not None and self._left_key(self._left_row) == self._matching_key:
-                    raise ValueError("sort-merge obrigatório exige chave UNIQUE na relação esquerda")
+                if (
+                    self._left_row is not None
+                    and self._left_key(self._left_row) == self._matching_key
+                ):
+                    raise ValueError(
+                        "sort-merge obrigatório exige chave UNIQUE na relação esquerda"
+                    )
                 self._matching_left = None
                 self._matching_key = None
                 continue

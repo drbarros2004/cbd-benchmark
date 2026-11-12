@@ -50,8 +50,7 @@ def sqlite_join(masters, details):
     conn.executemany("INSERT INTO master VALUES (?, ?)", masters)
     conn.executemany("INSERT INTO detail VALUES (?, ?, ?)", details)
     result = conn.execute(
-        "SELECT master.id, master.name, detail.seq, detail.value "
-        "FROM master JOIN detail USING(id)"
+        "SELECT master.id, master.name, detail.seq, detail.value FROM master JOIN detail USING(id)"
     ).fetchall()
     conn.close()
     return result
