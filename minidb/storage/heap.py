@@ -27,9 +27,7 @@ class RecordId:
 class HeapFile:
     """Organização heap mínima para carga inicial, leitura e scan."""
 
-    def __init__(
-        self, pool: BufferPool, name: str, schema: Schema, area: Area = Area.DATA
-    ) -> None:
+    def __init__(self, pool: BufferPool, name: str, schema: Schema, area: Area = Area.DATA) -> None:
         self.pool = pool
         self.name = name
         self.schema = schema
