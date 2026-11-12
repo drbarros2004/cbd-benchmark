@@ -5,7 +5,11 @@ from minidb.storage import Field, FieldType, HashFile, Schema
 
 SCHEMA = Schema(
     "sample",
-    (Field("id", FieldType.INT), Field("group", FieldType.INT), Field("name", FieldType.VARCHAR, 80)),
+    (
+        Field("id", FieldType.INT),
+        Field("group", FieldType.INT),
+        Field("name", FieldType.VARCHAR, 80),
+    ),
     key=("id",),
 )
 
