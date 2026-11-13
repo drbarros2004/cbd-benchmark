@@ -70,10 +70,12 @@ def test_catalog_keeps_latest_table_configuration(tmp_path):
         organization_fields=("dre",),
         organization_parameters=(("order", 32),),
         indexes=(CatalogIndex("aluno_cpf", IndexType.HASH, ("cpf",), unique=True),),
+        record_count=20_000,
     )
     catalog.put(updated)
 
     assert catalog.get("aluno") == updated
+    assert catalog.get("aluno").record_count == 20_000
     assert catalog.tables() == (updated,)
     catalog.close()
 

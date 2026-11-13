@@ -47,6 +47,7 @@ class CatalogEntry:
     organization_fields: tuple[str, ...] = ()
     organization_parameters: tuple[tuple[str, CatalogValue], ...] = ()
     indexes: tuple[CatalogIndex, ...] = ()
+    record_count: int = 0
 
 
 class Catalog:
@@ -132,6 +133,8 @@ class Catalog:
 
 
 def _validate_entry(entry: CatalogEntry) -> None:
+    if type(entry.record_count) is not int or entry.record_count < 0:
+        raise ValueError("número de registros inválido")
     names = set(entry.schema.names)
     if entry.organization == Organization.HEAP and entry.organization_fields:
         raise ValueError("heap não usa campo de organização")
@@ -174,6 +177,7 @@ def _encode_entry(entry: CatalogEntry) -> bytes:
         "organization": entry.organization.value,
         "organization_fields": entry.organization_fields,
         "organization_parameters": dict(entry.organization_parameters),
+        "record_count": entry.record_count,
         "indexes": [
             {
                 "name": index.name,
@@ -222,6 +226,7 @@ def _decode_entry(encoded: bytes) -> CatalogEntry:
             )
             for index in payload["indexes"]
         ),
+        record_count=payload.get("record_count", 0),
     )
     _validate_entry(entry)
     return entry
