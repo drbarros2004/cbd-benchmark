@@ -13,7 +13,7 @@ from minidb.storage.page import (
     records,
 )
 from minidb.storage.record import decode_record, encode_record
-from minidb.storage.schema import Schema
+from minidb.storage.schema import Schema, check_value
 
 
 @dataclass(frozen=True)
@@ -102,6 +102,32 @@ class HeapFile:
             raise KeyError(record_id)
         return decode_record(self.schema, encoded)
 
+    def find(self, key: object) -> tuple[RecordId, tuple] | None:
+        """Posiciona a busca na chave primária e devolve a primeira linha."""
+        self.reset()
+        self._find_key = self._normalize_key(key)
+        return self.find_next()
+
+    def find_next(self) -> tuple[RecordId, tuple] | None:
+        """Devolve a próxima linha da chave posicionada por find."""
+        if self._find_key is None:
+            return None
+        positions = tuple(self.schema.names.index(name) for name in self.schema.key)
+        while item := self.scan():
+            if tuple(item[1][position] for position in positions) == self._find_key:
+                return item
+        self._find_key = None
+        return None
+
+    def find_all(self, key: object) -> list[tuple[RecordId, tuple]]:
+        """Devolve todas as linhas da chave primária por varredura do heap."""
+        result = []
+        item = self.find(key)
+        while item is not None:
+            result.append(item)
+            item = self.find_next()
+        return result
+
     def delete(self, record_id: RecordId) -> None:
         """Remove um registro, compacta sua página e atualiza o mapa de espaço livre."""
         file_id = self._require_open()
@@ -120,6 +146,7 @@ class HeapFile:
         self._next_block = 1
         self._pending: list[tuple[RecordId, bytes]] = []
         self._pending_index = 0
+        self._find_key: tuple | None = None
 
     def scan(self) -> tuple[RecordId, tuple] | None:
         """Devolve o próximo registro do scan, ou None ao chegar ao fim."""
@@ -155,3 +182,14 @@ class HeapFile:
         for block_no in range(1, self.pool.num_blocks(file_id)):
             with self.pool.page(BlockId(file_id, block_no)) as page:
                 self._free_space[block_no] = free_space(page)
+
+    def _normalize_key(self, key: object) -> tuple:
+        values = key if isinstance(key, tuple) else (key,)
+        if len(values) != len(self.schema.key):
+            raise ValueError(f"chave com {len(values)} valores para {len(self.schema.key)} campos")
+        by_name = {field.name: field for field in self.schema.fields}
+        for name, value in zip(self.schema.key, values, strict=True):
+            if name not in by_name:
+                raise ValueError(f"campo de chave inexistente: {name}")
+            check_value(by_name[name], value)
+        return tuple(values)

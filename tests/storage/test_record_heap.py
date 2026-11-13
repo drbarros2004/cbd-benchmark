@@ -105,3 +105,37 @@ def test_full_clean_page_is_not_marked_dirty_when_heap_grows(tmp_path):
     # Só o cabeçalho e o bloco novo foram alterados; o bloco cheio permaneceu limpo.
     assert after.forced_writes - before.forced_writes == 2
     heap.close()
+
+
+def test_heap_find_and_find_all_use_primary_key(tmp_path):
+    schema = Schema(
+        "sample",
+        (Field("id", FieldType.INT), Field("name", FieldType.VARCHAR, 40)),
+        key=("id",),
+    )
+    pool = make_pool(tmp_path)
+    heap = HeapFile(pool, "sample.heap", schema)
+    heap.create()
+    rows = [(1, "um"), (2, "dois"), (3, "três")]
+    record_ids = [heap.insert(row) for row in rows]
+
+    assert heap.find(2) == (record_ids[1], rows[1])
+    assert heap.find_next() is None
+    assert heap.find_all(3) == [(record_ids[2], rows[2])]
+    assert heap.find(99) is None
+    heap.close()
+
+
+def test_heap_rejects_record_larger_than_one_block(tmp_path):
+    schema = Schema(
+        "sample",
+        (Field("id", FieldType.INT), Field("name", FieldType.VARCHAR, 80)),
+        key=("id",),
+    )
+    pool = make_pool(tmp_path, block_size=64)
+    heap = HeapFile(pool, "sample.heap", schema)
+    heap.create()
+
+    with pytest.raises(ValueError, match="registro não cabe em um bloco"):
+        heap.insert((1, "x" * 60))
+    heap.close()
