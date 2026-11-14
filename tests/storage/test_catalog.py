@@ -120,20 +120,26 @@ def test_catalog_rejects_unknown_organization_field(tmp_path):
     catalog.close()
 
 
-def test_catalog_preserves_first_inclusion_order_across_pages(tmp_path):
+def catalog_blocks(pool, catalog):
+    """Blocos de dados do catálogo, contados pelas faltas de uma leitura completa."""
+    pool.force_write()
+    pool.clear(Area.CATALOG)
+    before = pool.pool_stats(Area.CATALOG).misses
+    catalog.tables()
+    return pool.pool_stats(Area.CATALOG).misses - before
+
+
+def test_catalog_update_reuses_space_of_earlier_blocks(tmp_path):
     pool = make_pool(tmp_path)
     catalog = Catalog(pool)
     catalog.create()
-    entries = (
-        entry_with_fields("small_a", 1),
-        entry_with_fields("small_b", 1),
-        entry_with_fields("large", 20),
-        entry_with_fields("small_c", 1),
-    )
-    for entry in entries:
-        catalog.put(entry)
+    for table in ("a", "b", "c", "d"):
+        catalog.put(entry_with_fields(table, 20))
+    blocks = catalog_blocks(pool, catalog)
+    assert blocks >= 2
 
-    assert tuple(entry.schema.name for entry in catalog.tables()) == tuple(
-        entry.schema.name for entry in entries
-    )
+    for _ in range(5):
+        catalog.put(entry_with_fields("a", 20))
+
+    assert catalog_blocks(pool, catalog) == blocks
     catalog.close()

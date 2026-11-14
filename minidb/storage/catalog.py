@@ -95,10 +95,10 @@ class Catalog:
             with self.pool.page(BlockId(file_id, block_no), write=True) as page:
                 delete_record(page, slot_no)
 
-        last_block = self.pool.num_blocks(file_id) - 1
-        if last_block >= 1:  # o bloco 0 é o cabeçalho do arquivo
-            block = BlockId(file_id, last_block)
-            with self.pool.page(block) as page:
+        # primeiro bloco com espaço, para reaproveitar o que a remoção liberou (o 0 é o cabeçalho)
+        for block_no in range(1, self.pool.num_blocks(file_id)):
+            block = BlockId(file_id, block_no)
+            with self.pool.page(block) as page:  # sem write=True: um bloco cheio não fica dirty
                 available = free_space(page)
             if available >= len(encoded):
                 with self.pool.page(block, write=True) as page:
