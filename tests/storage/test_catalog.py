@@ -59,7 +59,7 @@ def test_catalog_roundtrip_through_catalog_area(tmp_path):
     catalog.close()
 
 
-def test_catalog_keeps_latest_table_configuration(tmp_path):
+def test_catalog_replaces_table_configuration(tmp_path):
     pool = make_pool(tmp_path)
     catalog = Catalog(pool)
     catalog.create()

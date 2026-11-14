@@ -6,7 +6,7 @@ from enum import StrEnum
 
 from minidb.buffer import Area, BufferPool
 from minidb.files import BlockId
-from minidb.storage.page import free_space, initialize_page, insert_record, records
+from minidb.storage.page import delete_record, free_space, initialize_page, insert_record, records
 from minidb.storage.schema import Field, FieldType, Schema
 
 type CatalogValue = str | int | float | bool
@@ -75,12 +75,18 @@ class Catalog:
         self._file_id = None
 
     def put(self, entry: CatalogEntry) -> None:
-        """Acrescenta a versão atual da configuração de uma tabela."""
+        """Grava a configuração de uma tabela, substituindo a anterior."""
         file_id = self._require_open()
         _validate_entry(entry)
         encoded = _encode_entry(entry)
         if len(encoded) + 8 > self.pool.block_size:
             raise ValueError("entrada do catálogo não cabe em um bloco")
+
+        old = self._find(entry.schema.name)
+        if old is not None:
+            block_no, slot_no, _ = old
+            with self.pool.page(BlockId(file_id, block_no), write=True) as page:
+                delete_record(page, slot_no)
 
         last_block = self.pool.num_blocks(file_id) - 1
         if last_block >= 1:
@@ -98,29 +104,30 @@ class Catalog:
             insert_record(page, encoded)
 
     def get(self, table: str) -> CatalogEntry:
-        """Lê a versão mais recente da entrada de uma tabela."""
-        found = None
-        for entry in self._entries():
-            if entry.schema.name == table:
-                found = entry
+        """Lê a entrada de uma tabela."""
+        found = self._find(table)
         if found is None:
             raise KeyError(table)
-        return found
+        _, _, entry = found
+        return entry
 
     def tables(self) -> tuple[CatalogEntry, ...]:
-        """Lista uma versão por tabela, na ordem da primeira inclusão."""
-        current: dict[str, CatalogEntry] = {}
-        for entry in self._entries():
-            current[entry.schema.name] = entry
-        return tuple(current.values())
+        """Lista as entradas na ordem dos blocos e slots."""
+        return tuple(entry for _, _, entry in self._entries())
+
+    def _find(self, table: str) -> tuple[int, int, CatalogEntry] | None:
+        for block_no, slot_no, entry in self._entries():
+            if entry.schema.name == table:
+                return block_no, slot_no, entry
+        return None
 
     def _entries(self):
         file_id = self._require_open()
         for block_no in range(1, self.pool.num_blocks(file_id)):
             with self.pool.page(BlockId(file_id, block_no)) as page:
                 copied = records(page)
-            for _, encoded in copied:
-                yield _decode_entry(encoded)
+            for slot_no, encoded in copied:
+                yield block_no, slot_no, _decode_entry(encoded)
 
     def _require_open(self) -> int:
         if self._file_id is None:
