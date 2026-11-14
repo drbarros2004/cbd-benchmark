@@ -9,6 +9,7 @@ from minidb.storage.page import (
     free_space,
     initialize_page,
     insert_record,
+    max_record_size,
     read_record,
     records,
 )
@@ -25,7 +26,7 @@ class RecordId:
 
 
 class HeapFile:
-    """Organização heap mínima para carga inicial, leitura e scan."""
+    """Organização heap com mapa de espaço livre e cursor registro a registro."""
 
     def __init__(self, pool: BufferPool, name: str, schema: Schema) -> None:
         self.pool = pool
@@ -63,30 +64,18 @@ class HeapFile:
         return self.pool.num_blocks(self._require_open()) - 1
 
     def insert(self, row: tuple) -> RecordId:
-        """Insere no último bloco com espaço ou acrescenta um bloco."""
+        """Insere no primeiro bloco com espaço ou acrescenta um bloco."""
         file_id = self._require_open()
         encoded = encode_record(self.schema, row)
-        if len(encoded) + 8 > self.pool.block_size:
+        if len(encoded) > max_record_size(self.pool.block_size):
             raise ValueError("registro não cabe em um bloco")
 
-        block_no = next(
-            (
-                block_no
-                for block_no, available in self._free_space.items()
-                if available >= len(encoded)
-            ),
-            None,
-        )
-        if block_no is not None:
-            block = BlockId(file_id, block_no)
-            with self.pool.page(block, write=True) as page:
-                slot_no = insert_record(page, encoded)
-                self._free_space[block_no] = free_space(page)
-            return RecordId(block_no, slot_no)
-
-        block = self.pool.allocate(file_id)
+        block_no = self._block_with_space(len(encoded))
+        new_block = block_no is None
+        block = self.pool.allocate(file_id) if new_block else BlockId(file_id, block_no)
         with self.pool.page(block, write=True) as page:
-            initialize_page(page)
+            if new_block:
+                initialize_page(page)
             slot_no = insert_record(page, encoded)
             self._free_space[block.block_no] = free_space(page)
         return RecordId(block.block_no, slot_no)
@@ -95,7 +84,7 @@ class HeapFile:
         """Lê um registro pelo par bloco e slot."""
         file_id = self._require_open()
         if record_id.block_no < 1:
-            raise ValueError("RecordId não aponta para bloco de dados")
+            raise ValueError("ponteiro de registro não aponta para bloco de dados")
         with self.pool.page(BlockId(file_id, record_id.block_no)) as page:
             encoded = read_record(page, record_id.slot_no)
         if encoded is None:
@@ -114,7 +103,8 @@ class HeapFile:
             return None
         positions = tuple(self.schema.names.index(name) for name in self.schema.key)
         while item := self.scan():
-            if tuple(item[1][position] for position in positions) == self._find_key:
+            _, row = item
+            if tuple(row[position] for position in positions) == self._find_key:
                 return item
         self._find_key = None
         return None
@@ -132,7 +122,7 @@ class HeapFile:
         """Remove um registro, compacta sua página e atualiza o mapa de espaço livre."""
         file_id = self._require_open()
         if record_id.block_no < 1:
-            raise ValueError("RecordId não aponta para bloco de dados")
+            raise ValueError("ponteiro de registro não aponta para bloco de dados")
         block = BlockId(file_id, record_id.block_no)
         with self.pool.page(block) as page:
             if read_record(page, record_id.slot_no) is None:
@@ -175,6 +165,12 @@ class HeapFile:
     def _require_closed(self) -> None:
         if self._file_id is not None:
             raise RuntimeError("heap já está aberto")
+
+    def _block_with_space(self, size: int) -> int | None:
+        for block_no, available in self._free_space.items():
+            if available >= size:
+                return block_no
+        return None
 
     def _rebuild_free_space(self) -> None:
         file_id = self._require_open()

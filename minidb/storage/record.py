@@ -16,9 +16,7 @@ _MAX_OFFSET = 0xFFFF
 def encode_record(schema: Schema, row: tuple) -> bytes:
     """Serializa uma linha usando parte fixa, null bitmap e dados variáveis."""
     check_row(schema, row)
-    fixed_size = sum(_fixed_width(field) for field in schema.fields)
-    bitmap_size = (len(schema.fields) + 7) // 8
-    variable_start = fixed_size + bitmap_size
+    fixed_size, variable_start = _layout(schema)
     fixed = bytearray(variable_start)
     payload = bytearray()
     cursor = 0
@@ -46,9 +44,7 @@ def encode_record(schema: Schema, row: tuple) -> bytes:
 def decode_record(schema: Schema, data: bytes | memoryview) -> tuple:
     """Desserializa um registro e rejeita deslocamentos fora da faixa."""
     view = memoryview(data)
-    fixed_size = sum(_fixed_width(field) for field in schema.fields)
-    bitmap_size = (len(schema.fields) + 7) // 8
-    variable_start = fixed_size + bitmap_size
+    fixed_size, variable_start = _layout(schema)
     if len(view) < variable_start:
         raise ValueError("registro menor que a parte fixa")
 
@@ -72,6 +68,13 @@ def decode_record(schema: Schema, data: bytes | memoryview) -> tuple:
     result = tuple(row)
     check_row(schema, result)
     return result
+
+
+def _layout(schema: Schema) -> tuple[int, int]:
+    # tamanho da parte fixa e início dos dados variáveis, depois do null bitmap de um bit por campo
+    fixed_size = sum(_fixed_width(field) for field in schema.fields)
+    bitmap_size = (len(schema.fields) + 7) // 8
+    return fixed_size, fixed_size + bitmap_size
 
 
 def _is_variable(field: Field) -> bool:

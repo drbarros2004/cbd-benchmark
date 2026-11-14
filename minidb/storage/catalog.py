@@ -6,7 +6,14 @@ from enum import StrEnum
 
 from minidb.buffer import Area, BufferPool
 from minidb.files import BlockId
-from minidb.storage.page import delete_record, free_space, initialize_page, insert_record, records
+from minidb.storage.page import (
+    delete_record,
+    free_space,
+    initialize_page,
+    insert_record,
+    max_record_size,
+    records,
+)
 from minidb.storage.schema import Field, FieldType, Schema
 
 type CatalogValue = str | int | float | bool
@@ -79,7 +86,7 @@ class Catalog:
         file_id = self._require_open()
         _validate_entry(entry)
         encoded = _encode_entry(entry)
-        if len(encoded) + 8 > self.pool.block_size:
+        if len(encoded) > max_record_size(self.pool.block_size):
             raise ValueError("entrada do catálogo não cabe em um bloco")
 
         old = self._find(entry.schema.name)
@@ -89,7 +96,7 @@ class Catalog:
                 delete_record(page, slot_no)
 
         last_block = self.pool.num_blocks(file_id) - 1
-        if last_block >= 1:
+        if last_block >= 1:  # o bloco 0 é o cabeçalho do arquivo
             block = BlockId(file_id, last_block)
             with self.pool.page(block) as page:
                 available = free_space(page)
@@ -222,7 +229,7 @@ def _decode_entry(encoded: bytes) -> CatalogEntry:
             )
             for index in payload["indexes"]
         ),
-        record_count=payload.get("record_count", 0),
+        record_count=payload["record_count"],
     )
     _validate_entry(entry)
     return entry
