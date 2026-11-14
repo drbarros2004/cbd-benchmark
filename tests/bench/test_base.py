@@ -8,7 +8,8 @@ from bench.export import OUT, SCALE, SEED, write_csv
 from bench.generate import generate
 from bench.reference import load
 from bench.schema import TABLES
-from minidb.storage import check_row
+from minidb.buffer import LRU, Area, BufferPool
+from minidb.storage import HeapFile, check_row
 
 
 @pytest.fixture(scope="module")
@@ -88,3 +89,22 @@ def test_versioned_base_is_current(base, tmp_path):
         != (versioned / f"{name}.csv").read_text("utf-8")
     ]
     assert stale == [], "base/ desatualizada: rode `uv run python -m bench.export`"
+
+
+def test_heap_block_categories_match_adr(base, tmp_path):
+    frames = {Area.DATA: 16, Area.INDEX: 8, Area.CATALOG: 2, Area.WORK: 16}
+    pool = BufferPool(tmp_path, 4096, frames, {area: LRU() for area in Area})
+    blocks = {}
+    for name in ("curso", "disciplina", "turma", "aluno", "inscricao"):
+        heap = HeapFile(pool, f"{name}.heap", TABLES[name])
+        heap.create()
+        for row in base[name]:
+            heap.insert(row)
+        blocks[name] = heap.data_blocks
+        heap.close()
+
+    assert blocks["curso"] <= 16
+    assert blocks["disciplina"] <= 16
+    assert 16 < blocks["turma"] <= 256
+    assert blocks["aluno"] > 256
+    assert blocks["inscricao"] > 256
