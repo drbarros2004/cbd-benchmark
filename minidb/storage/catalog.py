@@ -167,14 +167,9 @@ def _encode_entry(entry: CatalogEntry) -> bytes:
     payload = {
         "schema": {
             "name": entry.schema.name,
+            # lista na ordem de Field: repetir os nomes das chaves em cada campo dobra a entrada
             "fields": [
-                {
-                    "name": field.name,
-                    "type": field.type.value,
-                    "size": field.size,
-                    "nullable": field.nullable,
-                    "max_items": field.max_items,
-                }
+                [field.name, field.type.value, field.size, field.nullable, field.max_items]
                 for field in entry.schema.fields
             ],
             "key": entry.schema.key,
@@ -205,14 +200,8 @@ def _decode_entry(encoded: bytes) -> CatalogEntry:
     schema = Schema(
         schema_data["name"],
         tuple(
-            Field(
-                field["name"],
-                FieldType(field["type"]),
-                field["size"],
-                field["nullable"],
-                field["max_items"],
-            )
-            for field in schema_data["fields"]
+            Field(name, FieldType(kind), size, nullable, max_items)
+            for name, kind, size, nullable, max_items in schema_data["fields"]
         ),
         key=tuple(schema_data["key"]),
         unique=tuple(schema_data["unique"]),

@@ -1,3 +1,4 @@
+from bench.schema import TABLES
 from minidb.buffer import LRU, Area, BufferPool
 from minidb.storage import (
     Catalog,
@@ -77,6 +78,30 @@ def test_catalog_replaces_table_configuration(tmp_path):
     assert catalog.get("aluno") == updated
     assert catalog.get("aluno").record_count == 20_000
     assert catalog.tables() == (updated,)
+    catalog.close()
+
+
+def test_university_catalog_fits_one_block_and_stays_in_pool(tmp_path):
+    pool = make_pool(tmp_path, block_size=4096)
+    catalog = Catalog(pool)
+    catalog.create()
+    for record_count in (0, 1_000):
+        for schema in TABLES.values():
+            catalog.put(CatalogEntry(schema, Organization.HEAP, record_count=record_count))
+    pool.force_write()
+    pool.clear(Area.CATALOG)
+
+    # a área de catálogo guarda o cabeçalho e um bloco
+    before = pool.pool_stats(Area.CATALOG)
+    assert len(catalog.tables()) == len(TABLES)
+    assert pool.pool_stats(Area.CATALOG).misses - before.misses == 1
+
+    # começo de uma medição: só a área de catálogo continua com suas páginas
+    pool.clear(Area.DATA, Area.INDEX, Area.WORK)
+    before = pool.pool_stats(Area.CATALOG)
+    for table in TABLES:
+        assert catalog.get(table).record_count == 1_000
+    assert pool.pool_stats(Area.CATALOG).misses == before.misses
     catalog.close()
 
 
