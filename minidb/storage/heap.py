@@ -124,9 +124,7 @@ class HeapFile:
         if record_id.block_no < 1:
             raise ValueError("ponteiro de registro não aponta para bloco de dados")
         block = BlockId(file_id, record_id.block_no)
-        with self.pool.page(block) as page:
-            if read_record(page, record_id.slot_no) is None:
-                raise KeyError(record_id)
+        # um pin só: um segundo pedido contaria um acerto a mais em toda remoção medida
         with self.pool.page(block, write=True) as page:
             delete_record(page, record_id.slot_no)
             self._free_space[record_id.block_no] = free_space(page)

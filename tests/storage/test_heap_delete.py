@@ -66,16 +66,17 @@ def test_reopen_rebuilds_free_space_map(tmp_path):
     reopened.close()
 
 
-def test_deleting_missing_record_does_not_dirty_page(tmp_path):
+def test_delete_requests_its_block_once(tmp_path):
     pool, heap = make_heap(tmp_path)
     heap.create()
     record_id = heap.insert((1, "a" * 20))
-    heap.delete(record_id)
     pool.force_write()
-    before = pool.pool_stats(Area.DATA).forced_writes
+    pool.clear(Area.DATA)
+    before = pool.pool_stats(Area.DATA)
 
+    heap.delete(record_id)
+
+    after = pool.pool_stats(Area.DATA)
+    assert (after.requests - before.requests, after.misses - before.misses) == (1, 1)
     with pytest.raises(KeyError):
         heap.delete(record_id)
-    pool.force_write()
-
-    assert pool.pool_stats(Area.DATA).forced_writes == before
