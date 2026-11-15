@@ -28,10 +28,11 @@ class RecordId:
 class HeapFile:
     """Organização heap com mapa de espaço livre e cursor registro a registro."""
 
-    def __init__(self, pool: BufferPool, name: str, schema: Schema) -> None:
+    def __init__(self, pool: BufferPool, name: str, schema: Schema, area: Area = Area.DATA) -> None:
         self.pool = pool
         self.name = name
         self.schema = schema
+        self.area = area
         self._file_id: int | None = None
         self._free_space: dict[int, int] = {}
         self.reset()
@@ -39,14 +40,14 @@ class HeapFile:
     def create(self) -> None:
         """Cria o arquivo heap vazio."""
         self._require_closed()
-        self._file_id = self.pool.create_file(self.name, Area.DATA)
+        self._file_id = self.pool.create_file(self.name, self.area)
         self._free_space = {}
         self.reset()
 
     def open(self) -> None:
         """Abre um heap existente."""
         self._require_closed()
-        self._file_id = self.pool.open_file(self.name, Area.DATA)
+        self._file_id = self.pool.open_file(self.name, self.area)
         self._rebuild_free_space()
         self.reset()
 
