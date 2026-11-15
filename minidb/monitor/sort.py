@@ -109,7 +109,7 @@ class ExternalSort:
         )
         run.create()
         for row in rows:
-            run.insert(row)
+            run.append(row)
         return run
 
     def _merge_batch(self, runs: list[HeapFile], pass_no: int, batch_no: int) -> HeapFile:
@@ -131,7 +131,7 @@ class ExternalSort:
 
         while queue:
             _, _, index, row = heapq.heappop(queue)
-            output.insert(row)
+            output.append(row)
             item = runs[index].scan()
             if item is not None:
                 heapq.heappush(queue, (self._key(item[1]), serial, index, item[1]))
