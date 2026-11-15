@@ -57,12 +57,21 @@ class HeapFile:
 
     def insert(self, row: tuple) -> RecordId:
         """Insere no primeiro bloco com espaço ou acrescenta um bloco."""
+        encoded = encode_record(self.schema, row)
+        return self._write(encoded, self._block_with_space(len(encoded)))
+
+    def append(self, row: tuple) -> RecordId:
+        """Insere no último bloco de dados, ou acrescenta um bloco novo no fim."""
         file_id = self._require_open()
         encoded = encode_record(self.schema, row)
+        last = self.pool.num_blocks(file_id) - 1
+        block_no = last if last >= 1 and self._free_space.get(last, 0) >= len(encoded) else None
+        return self._write(encoded, block_no)
+
+    def _write(self, encoded: bytes, block_no: int | None) -> RecordId:
+        file_id = self._require_open()
         if len(encoded) > max_record_size(self.pool.block_size):
             raise ValueError("registro não cabe em um bloco")
-
-        block_no = self._block_with_space(len(encoded))
         new_block = block_no is None
         block = self.pool.allocate(file_id) if new_block else BlockId(file_id, block_no)
         with self.pool.page(block, write=True) as page:
