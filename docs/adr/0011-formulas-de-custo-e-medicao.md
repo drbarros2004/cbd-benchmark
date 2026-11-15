@@ -1,0 +1,27 @@
+# Fórmulas de custo analítico e protocolo de medição da bancada
+
+## Configuração-base e políticas de substituição
+
+A configuração-base da bancada usa blocos de 4.096 bytes, um bloco por página e áreas fixas de 16 frames em `DATA`, 8 em `INDEX`, 2 em `CATALOG` e 16 em `WORK`, resultando em *M* = 16 e *M*² = 256 blocos. O experimento de política de substituição usa `MRU` na área de dados durante o *block nested-loop join* e `LRU` nas demais áreas e primitivas.
+
+## Fórmulas de custo dos livros-texto
+
+As estimativas comparadas às medições seguem a notação do Silberschatz (*Database System Concepts*, 7ª ed.) e do Elmasri & Navathe (*Fundamentals of Database Systems*, 7ª ed.), separando leituras, gravações e total de blocos transferidos:
+
+- **Seleções (Silberschatz, seção 15.3.1, p. 695–698; Elmasri, seção 18.2.1, p. 664–665):** scan de heap custa *b_r* leituras; busca linear em campo `UNIQUE` custa ⌈*b_r* / 2⌉ na média; busca pontual em B+ tree primária custa a altura *h* da árvore (*h_i* + 1 no livro); faixa em B+ tree primária custa *h* − 1 + *b*; índice secundário em B+ tree custa *h* + 1 para campo `UNIQUE` e *h* − 1 + *b* + *n* para faixa; hash primário e secundário `UNIQUE` somam os blocos do bucket e da cadeia de overflow, acrescidos de um acesso de dados no caso secundário.
+- **Ordenação externa multi-passadas (Silberschatz, seção 15.4.2, p. 702–703):** gera ⌈*b_r* / *M*⌉ *runs* iniciais e executa passadas de intercalação de ordem *M* − 1 até restar uma única *run*, totalizando *b_r* · (1 + passadas) leituras e o mesmo número de gravações. Para tabelas grandes como `Aluno` (*b_r* = 896 com *M* = 16), são necessárias 2 passadas de intercalação.
+- **Block nested-loop join (Silberschatz, seção 15.5.2, p. 707):** custa *b_r* + ⌈*b_r* / (*M* − 2)⌉ · *b_s* leituras.
+- **Sort-merge join (Silberschatz, seção 15.5.3, p. 710):** soma a ordenação externa de cada entrada ainda não ordenada à leitura final *b_r* + *b_s* da intercalação.
+- **Partition-hash join recursivo (Silberschatz, seção 15.5.5.3, p. 716):** quando a relação de construção cabe em uma passada (*M* − 1 partições de até *M* − 1 blocos cada), o custo é o clássico 3 · (*b_r* + *b_s*). Quando a relação de construção ultrapassa (*M* − 1)² blocos (como `Aluno` ⋈ `Inscrição` com *M* = 16), aplica particionamento recursivo com *p* passadas, resultando em (*p* + 1) · (*b_r* + *b_s*) leituras e *p* · (*b_r* + *b_s*) gravações; caso ambos os lados já reutilizem hash primário compatível, o custo reduz-se a *b_r* + *b_s* leituras.
+
+## Protocolo de medição e registro em CSV
+
+Antes de medir uma primitiva, o orquestrador executa `force_write()` e esvazia as áreas `DATA`, `INDEX` e `WORK`, mantendo `CATALOG` carregado para não contaminar a operação com páginas residuais nem cobrar leituras de catálogo fora das fórmulas. Em seguida, captura o retrato inicial dos contadores, mede `open()` (fase bloqueante de ordenação ou particionamento), consome todo o iterador via `next()` sem materializar o resultado em memória, fecha com `close()` e força a gravação final antes do retrato de encerramento.
+
+Os resultados são gravados em CSV com uma linha por medição contendo identificação, tempo de relógio, número de linhas, métricas globais de disco e buffer pool, custo estimado e colunas dinâmicas por fase. A ocupação física em blocos de cada estrutura é registrada separadamente após a carga inicial e após cargas de manutenção.
+
+## Opções consideradas
+
+- **Fórmulas sem multi-passadas ou sem particionamento recursivo:** subestimariam o custo das tabelas grandes (`Aluno` e `Inscrição`) com *M* = 16 e divergiriam dos operadores do Monitor.
+- **Materializar o resultado do operador durante a medição:** alocaria listas proporcionais à saída fora do buffer pool, contra a regra de não manter estruturas maiores que a área de trabalho.
+- **Esvaziar também a área `CATALOG` antes de cada medição:** adicionaria faltas de metadados não previstas nas fórmulas dos livros-texto.
