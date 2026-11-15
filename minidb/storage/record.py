@@ -13,6 +13,22 @@ _EPOCH = date(1970, 1, 1)
 _MAX_OFFSET = 0xFFFF
 
 
+def max_encoded_size(schema: Schema) -> int:
+    """Calcula o maior tamanho possível de um registro do esquema."""
+    _, size = _layout(schema)
+    for field in schema.fields:
+        if field.max_items:
+            width = {
+                FieldType.REAL: _REAL.size,
+                FieldType.INT: _INT.size,
+                FieldType.DATE: _INT.size,
+            }.get(field.type, field.size)
+            size += _COUNT.size + field.max_items * (_COUNT.size + width)
+        elif field.type == FieldType.VARCHAR:
+            size += field.size
+    return size
+
+
 def encode_record(schema: Schema, row: tuple) -> bytes:
     """Serializa uma linha usando parte fixa, null bitmap e dados variáveis."""
     check_row(schema, row)
