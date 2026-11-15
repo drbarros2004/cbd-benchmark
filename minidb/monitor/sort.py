@@ -139,4 +139,4 @@ class ExternalSort:
         return output
 
     def _key(self, row: tuple) -> tuple:
-        return tuple(row[index] for index in self._positions)
+        return tuple((row[index] is not None, row[index]) for index in self._positions)
