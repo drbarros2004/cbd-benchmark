@@ -33,24 +33,24 @@ def linear_unique_selection(blocks: int, match_block: int | None = None) -> Esti
 
 
 def bplus_primary_unique(height: int) -> EstimatedCost:
-    """Igualdade UNIQUE em B+ primária (Silberschatz 7ª ed., seção 15.3.1, p. 696)."""
+    """Igualdade em B+ primária, height níveis (Silberschatz 7ª ed., seção 15.3.1, p. 696)."""
     return EstimatedCost(_positive(height, "height"))
 
 
 def bplus_primary_range(height: int, leaf_blocks: int) -> EstimatedCost:
-    """Faixa em B+ primária: h_i + b leituras (Silberschatz 7ª ed., seção 15.3.1, p. 696, 698)."""
+    """Faixa em B+ primária, height níveis (Silberschatz 7ª ed., seção 15.3.1, p. 696, 698)."""
     height = _positive(height, "height")
     leaf_blocks = _positive(leaf_blocks, "leaf_blocks")
     return EstimatedCost(height - 1 + leaf_blocks)
 
 
 def secondary_bplus_unique(height: int) -> EstimatedCost:
-    """Igualdade UNIQUE em B+ secundária (Silberschatz 7ª ed., seção 15.3.1, p. 697)."""
+    """Igualdade em B+ secundária, height níveis (Silberschatz 7ª ed., seção 15.3.1, p. 697)."""
     return EstimatedCost(_positive(height, "height") + 1)
 
 
 def secondary_bplus_range(height: int, leaf_blocks: int, result_rows: int) -> EstimatedCost:
-    """Faixa em B+ secundária: h_i + b + n (Silberschatz 7ª ed., seção 15.3.1, p. 697-698)."""
+    """Faixa em B+ secundária, height níveis (Silberschatz 7ª ed., seção 15.3.1, p. 697-698)."""
     height = _positive(height, "height")
     leaf_blocks = _positive(leaf_blocks, "leaf_blocks")
     rows = _nonnegative(result_rows, "result_rows")
@@ -58,12 +58,12 @@ def secondary_bplus_range(height: int, leaf_blocks: int, result_rows: int) -> Es
 
 
 def primary_hash_selection(bucket_blocks: int) -> EstimatedCost:
-    """Seleção em hash primário (Elmasri & Navathe 7ª ed., seção 18.2.1, p. 664)."""
+    """Igualdade em hash primário e overflow (Silberschatz 7ª ed., seção 14.5.1, p. 655)."""
     return EstimatedCost(_positive(bucket_blocks, "bucket_blocks"))
 
 
 def secondary_hash_unique(bucket_blocks: int) -> EstimatedCost:
-    """Igualdade UNIQUE em hash secundário (Elmasri & Navathe 7ª ed., seção 18.2.1, p. 665)."""
+    """Hash secundário UNIQUE (Silberschatz 7ª ed., seções 14.5.1 e 15.3.1, p. 655, 696)."""
     return EstimatedCost(_positive(bucket_blocks, "bucket_blocks") + 1)
 
 
@@ -117,7 +117,7 @@ def sort_merge_join(
 def partition_hash_join(
     build_blocks: int,
     probe_blocks: int,
-    work_frames: int | None = None,
+    work_frames: int,
     *,
     reused_primary_hash: bool = False,
 ) -> EstimatedCost:
@@ -125,14 +125,13 @@ def partition_hash_join(
     build = _nonnegative(build_blocks, "build_blocks")
     probe = _nonnegative(probe_blocks, "probe_blocks")
     total = build + probe
-    if work_frames is not None:
-        _min_work_frames(work_frames)
+    frames = _min_work_frames(work_frames)
     if reused_primary_hash:
         return EstimatedCost(total)
 
     passes = 1
-    if work_frames is not None and build > 0:
-        fanout = work_frames - 1
+    if build > 0:
+        fanout = frames - 1
         partition_size = ceil(build / fanout)
         while partition_size > fanout:
             passes += 1
