@@ -199,6 +199,8 @@ class RangeSelection:
         return tuple(row[index] for index in self._positions)
 
     def _contains(self, key: tuple) -> bool:
+        if any(value is None for value in key):
+            return False
         if self._low is not None:
             if key < self._low or (key == self._low and not self.low_inclusive):
                 return False
