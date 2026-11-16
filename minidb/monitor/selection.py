@@ -32,9 +32,11 @@ class EqualitySelection:
         self._before = counter_snapshot(self.pool)
         if self.index is not None:
             posting = self.index.find(self.value)
-            rows = () if posting is None else (self._resolve_posting(posting),)
+            rows = () if posting is None else tuple(self._iter_resolved_postings(posting))
             self._iterator = iter(rows)
-        elif getattr(self.source, "fields", None) == self.fields and hasattr(self.source, "find"):
+        elif _source_fields(self.source) == self.fields:
+            if not hasattr(self.source, "find"):
+                raise ValueError("organização primária no campo selecionado não oferece find()")
             found = self.source.find(self.value)
             rows = () if found is None else (found[1],)
             self._iterator = iter(rows)
@@ -74,15 +76,12 @@ class EqualitySelection:
                 yield row
                 return
 
-    def _resolve_posting(self, posting):
-        if isinstance(posting, RecordId):
-            return self.source.read(posting)
-        if not hasattr(self.source, "find"):
-            raise ValueError("ponteiro lógico exige organização primária pesquisável")
-        found = self.source.find(posting)
-        if found is None:
-            raise KeyError(posting)
-        return found[1]
+    def _iter_resolved_postings(self, posting):
+        for item in _unpack_postings(posting):
+            for row in _resolve_posting_rows(self.source, item):
+                if self._row_key(row) == self._target:
+                    yield row
+                    return
 
     def _row_key(self, row: tuple) -> tuple:
         return tuple(row[index] for index in self._positions)
@@ -135,9 +134,7 @@ class RangeSelection:
         self._before = counter_snapshot(self.pool)
         if self.index is not None and hasattr(self.index, "iter_range"):
             self._iterator = self._from_index(self.index.iter_range(self.low, self.high))
-        elif getattr(self.source, "fields", None) == self.fields and hasattr(
-            self.source, "iter_range"
-        ):
+        elif _source_fields(self.source) == self.fields and hasattr(self.source, "iter_range"):
             self._iterator = self._from_primary(self.source.iter_range(self.low, self.high))
         else:
             self.source.reset()
@@ -183,17 +180,10 @@ class RangeSelection:
         for key, posting in items:
             normalized = key if isinstance(key, tuple) else (key,)
             if self._contains(normalized):
-                yield self._resolve_posting(posting)
-
-    def _resolve_posting(self, posting):
-        if isinstance(posting, RecordId):
-            return self.source.read(posting)
-        if not hasattr(self.source, "find"):
-            raise ValueError("ponteiro lógico exige organização primária pesquisável")
-        found = self.source.find(posting)
-        if found is None:
-            raise KeyError(posting)
-        return found[1]
+                for item in _unpack_postings(posting):
+                    for row in _resolve_posting_rows(self.source, item):
+                        if self._row_key(row) == normalized:
+                            yield row
 
     def _row_key(self, row: tuple) -> tuple:
         return tuple(row[index] for index in self._positions)
@@ -246,5 +236,37 @@ def _validate_index(source, fields: tuple[str, ...], index) -> None:
         return
     if index.pool is not source.pool:
         raise ValueError("seleção exige relação e índice no mesmo buffer pool")
-    if index.fields != fields:
+    if _source_fields(index) != fields:
         raise ValueError("campos do índice não correspondem à seleção")
+
+
+def _source_fields(obj) -> tuple[str, ...] | None:
+    return getattr(obj, "fields", None) or getattr(obj, "organization_fields", None)
+
+
+def _unpack_postings(posting) -> tuple:
+    if isinstance(posting, list):
+        return tuple(posting)
+    if isinstance(posting, tuple) and posting and isinstance(posting[0], RecordId):
+        return posting
+    return (posting,)
+
+
+def _resolve_posting_rows(source, posting) -> tuple[tuple, ...]:
+    if isinstance(posting, RecordId):
+        return (source.read(posting),)
+    if hasattr(source, "find_all"):
+        matches = source.find_all(posting)
+        if not matches:
+            raise KeyError(posting)
+        return tuple(row for _, row in matches)
+    if not hasattr(source, "find"):
+        raise ValueError("ponteiro lógico exige organização primária pesquisável")
+    found = source.find(posting)
+    if found is None:
+        raise KeyError(posting)
+    rows = [found[1]]
+    if hasattr(source, "find_next"):
+        while nxt := source.find_next():
+            rows.append(nxt[1])
+    return tuple(rows)

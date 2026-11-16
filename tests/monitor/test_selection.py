@@ -305,6 +305,15 @@ def test_range_secondary_bplus_resolves_physical_and_logical_postings(tmp_path):
     sel_log.open()
     assert Counter(collect(sel_log)) == Counter(sqlite_select("grp BETWEEN ? AND ?", (2, 3)))
     sel_log.close()
+
+    grouped: dict[tuple, list[int]] = {}
+    for key, posting in logical_entries:
+        grouped.setdefault(key, []).append(posting)
+    sec_grouped = _SecondaryBPlusStub(pool, ("grp",), list(grouped.items()))
+    sel_grouped = RangeSelection(primary, ("grp",), low=2, high=3, index=sec_grouped)
+    sel_grouped.open()
+    assert Counter(collect(sel_grouped)) == Counter(sqlite_select("grp BETWEEN ? AND ?", (2, 3)))
+    sel_grouped.close()
     primary.close()
 
 
