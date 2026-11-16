@@ -112,3 +112,39 @@ def test_sort_merge_matches_sqlite_multiset_and_separates_phases(tmp_path):
     join.close()
     master.close()
     detail.close()
+
+
+def test_joins_ignore_null_keys_like_sqlite(tmp_path):
+    left_schema = Schema(
+        "prof",
+        (Field("siape", FieldType.INT, nullable=True), Field("name", FieldType.VARCHAR, 20)),
+        key=("name",),
+    )
+    right_schema = Schema(
+        "student",
+        (Field("dre", FieldType.INT), Field("siape", FieldType.INT, nullable=True)),
+        key=("dre",),
+    )
+    frames = {area: 3 for area in Area}
+    frames[Area.WORK] = 4
+    pool = BufferPool(tmp_path, 128, frames, {area: LRU() for area in Area})
+    left = HeapFile(pool, "prof.heap", left_schema)
+    right = HeapFile(pool, "student.heap", right_schema)
+    left.create()
+    right.create()
+    for row in [(None, "sem_siape"), (10, "p10"), (20, "p20")]:
+        left.insert(row)
+    for row in [(1, None), (2, 10), (3, None), (4, 10)]:
+        right.insert(row)
+
+    bnl = BlockNestedLoopJoin(left, right, ("siape",), ("siape",))
+    bnl.open()
+    assert Counter(collect(bnl)) == Counter([(10, "p10", 2), (10, "p10", 4)])
+    bnl.close()
+
+    sm = SortMergeJoin(left, right, ("siape",), ("siape",), "sm_null")
+    sm.open()
+    assert Counter(collect(sm)) == Counter([(10, "p10", 2), (10, "p10", 4)])
+    sm.close()
+    left.close()
+    right.close()
