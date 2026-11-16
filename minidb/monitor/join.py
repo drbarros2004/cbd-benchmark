@@ -1,8 +1,11 @@
 """Junções do Mini Monitor como iteradores open/next/close."""
 
+import hashlib
+
 from minidb.buffer import Area, BufferPool
 from minidb.monitor.metrics import CounterSnapshot, counter_snapshot
 from minidb.monitor.sort import ExternalSort
+from minidb.storage import HeapFile, Schema, encode_record
 
 
 class BlockNestedLoopJoin:
@@ -244,6 +247,206 @@ class SortMergeJoin:
 
     def _right_key(self, row: tuple) -> tuple:
         return tuple(row[index] for index in self._right_positions)
+
+
+class PartitionHashJoin:
+    """Grace hash join com partições em disco e reparticionamento recursivo."""
+
+    def __init__(
+        self,
+        left,
+        right,
+        left_fields: tuple[str, ...],
+        right_fields: tuple[str, ...],
+        build_left: bool = True,
+        name: str = "__partition_hash",
+    ) -> None:
+        if left.pool is not right.pool:
+            raise ValueError("junção exige as duas relações no mesmo buffer pool")
+        self.left = left
+        self.right = right
+        self.left_fields = left_fields
+        self.right_fields = right_fields
+        self.build_left = build_left
+        self.name = name
+        self.pool: BufferPool = left.pool
+        self._left_positions = _positions(left.schema, left_fields)
+        self._right_positions = _positions(right.schema, right_fields)
+        if len(self._left_positions) != len(self._right_positions):
+            raise ValueError("campos de junção com aridades diferentes")
+        key_fields = tuple(left.schema.fields[index] for index in self._left_positions)
+        self._key_schema = Schema("__key", key_fields, key=tuple(f.name for f in key_fields))
+        self._drop_right = _duplicate_join_positions(
+            left_fields, right_fields, self._right_positions
+        )
+        self.phases: dict[str, CounterSnapshot] = {}
+        self.recursive_repartitions = 0
+        self.skew_fallbacks = 0
+        self.max_build_blocks = 0
+        self._left_parts: list[HeapFile] = []
+        self._right_parts: list[HeapFile] = []
+        self._iterator = None
+        self._join_before: CounterSnapshot | None = None
+        self._opened = False
+        self._finished = False
+
+    def open(self) -> None:
+        """Particiona as duas entradas e prepara a fase de construção/sondagem."""
+        if self._opened:
+            raise RuntimeError("partition-hash já está aberto")
+        frames = self.pool.frames(Area.WORK)
+        if frames < 3:
+            raise ValueError("partition-hash exige ao menos 3 frames de trabalho")
+        partition_count = frames - 1
+        before = counter_snapshot(self.pool)
+        self._left_parts = self._create_partitions("root_left", self.left.schema, partition_count)
+        self._right_parts = self._create_partitions(
+            "root_right", self.right.schema, partition_count
+        )
+        self._partition_source(self.left, self._left_positions, self._left_parts, level=0)
+        self._partition_source(self.right, self._right_positions, self._right_parts, level=0)
+        self.pool.force_write()
+        self.pool.clear(Area.WORK)
+        after_partition = counter_snapshot(self.pool)
+        self.phases = {"partition": after_partition - before}
+        self.recursive_repartitions = 0
+        self.skew_fallbacks = 0
+        self.max_build_blocks = 0
+        self._iterator = self._join_all_partitions()
+        self._join_before = after_partition
+        self._opened = True
+        self._finished = False
+
+    def next(self) -> tuple | None:
+        """Devolve a próxima linha produzida pela construção e sondagem."""
+        if not self._opened or self._iterator is None:
+            raise RuntimeError("partition-hash fechado")
+        if self._finished:
+            return None
+        try:
+            return next(self._iterator)
+        except StopIteration:
+            self._finish_join_phase()
+            return None
+
+    def close(self) -> None:
+        """Fecha as partições temporárias."""
+        if not self._opened:
+            raise RuntimeError("partition-hash fechado")
+        self._finish_join_phase()
+        if self._iterator is not None:
+            self._iterator.close()
+        for partition in self._left_parts + self._right_parts:
+            partition.close()
+        self._left_parts = []
+        self._right_parts = []
+        self._iterator = None
+        self._opened = False
+
+    def _join_all_partitions(self):
+        for index, (left, right) in enumerate(
+            zip(self._left_parts, self._right_parts, strict=True)
+        ):
+            yield from self._join_pair(left, right, level=1, tag=str(index))
+
+    def _join_pair(self, left: HeapFile, right: HeapFile, level: int, tag: str):
+        build = left if self.build_left else right
+        limit = self.pool.frames(Area.WORK) - 1
+        if build.data_blocks <= limit:
+            self.max_build_blocks = max(self.max_build_blocks, build.data_blocks)
+            yield from self._probe_pair(left, right)
+            return
+
+        count = self.pool.frames(Area.WORK) - 1
+        left_parts = self._create_partitions(f"l{level}_{tag}_left", left.schema, count)
+        right_parts = self._create_partitions(f"l{level}_{tag}_right", right.schema, count)
+        self._partition_source(left, self._left_positions, left_parts, level)
+        self._partition_source(right, self._right_positions, right_parts, level)
+        self.pool.force_write()
+        self.pool.clear(Area.WORK)
+        self.recursive_repartitions += 1
+
+        build_parts = left_parts if self.build_left else right_parts
+        largest = max((part.data_blocks for part in build_parts), default=0)
+        if largest >= build.data_blocks:
+            self.skew_fallbacks += 1
+            for left_part, right_part in zip(left_parts, right_parts, strict=True):
+                yield from self._nested_fallback(left_part, right_part)
+        else:
+            for index, (left_part, right_part) in enumerate(
+                zip(left_parts, right_parts, strict=True)
+            ):
+                yield from self._join_pair(left_part, right_part, level + 1, f"{tag}_{index}")
+        for partition in left_parts + right_parts:
+            partition.close()
+
+    def _probe_pair(self, left: HeapFile, right: HeapFile):
+        build = left if self.build_left else right
+        probe = right if self.build_left else left
+        build_positions = self._left_positions if self.build_left else self._right_positions
+        probe_positions = self._right_positions if self.build_left else self._left_positions
+        table: dict[tuple, list[tuple]] = {}
+        build.reset()
+        while item := build.scan():
+            row = item[1]
+            key = tuple(row[index] for index in build_positions)
+            table.setdefault(key, []).append(row)
+
+        probe.reset()
+        while item := probe.scan():
+            probe_row = item[1]
+            key = tuple(probe_row[index] for index in probe_positions)
+            for build_row in table.get(key, ()):
+                if self.build_left:
+                    yield _combine(build_row, probe_row, self._drop_right)
+                else:
+                    yield _combine(probe_row, build_row, self._drop_right)
+
+    def _nested_fallback(self, left: HeapFile, right: HeapFile):
+        nested = BlockNestedLoopJoin(left, right, self.left_fields, self.right_fields)
+        nested.open()
+        try:
+            while row := nested.next():
+                yield row
+        finally:
+            nested.close()
+
+    def _create_partitions(self, tag: str, schema, count: int) -> list[HeapFile]:
+        result = []
+        for index in range(count):
+            partition = HeapFile(
+                self.pool,
+                f"{self.name}_{tag}_p{index}.heap",
+                schema,
+                area=Area.WORK,
+            )
+            partition.create()
+            result.append(partition)
+        return result
+
+    def _partition_source(
+        self,
+        source,
+        positions: tuple[int, ...],
+        partitions: list[HeapFile],
+        level: int,
+    ) -> None:
+        source.reset()
+        while item := source.scan():
+            row = item[1]
+            key = tuple(row[index] for index in positions)
+            partition = self._partition_number(key, len(partitions), level)
+            partitions[partition].insert(row)
+
+    def _partition_number(self, key: tuple, count: int, level: int) -> int:
+        encoded = encode_record(self._key_schema, key)
+        digest = hashlib.blake2b(level.to_bytes(4, "little") + encoded, digest_size=8).digest()
+        return int.from_bytes(digest, "little") % count
+
+    def _finish_join_phase(self) -> None:
+        if not self._finished and self._join_before is not None:
+            self.phases["join"] = counter_snapshot(self.pool) - self._join_before
+            self._finished = True
 
 
 def _positions(schema, fields: tuple[str, ...]) -> tuple[int, ...]:
