@@ -1,6 +1,9 @@
 """Testes do orquestrador de medição, configuração-base, ocupação e CSV."""
 
 import csv
+from dataclasses import replace
+
+import pytest
 
 from bench.costs import heap_scan
 from bench.runner import (
@@ -99,6 +102,8 @@ def test_measure_heap_scan_retains_catalog_and_separates_phases(tmp_path):
     assert result.counters.reads == result.spec.estimated.reads
     assert result.phases["open"].reads == 0
     assert result.phases["next"].reads == heap.data_blocks
+    assert result.areas[Area.DATA].misses == heap.data_blocks
+    assert result.areas[Area.CATALOG].misses == 0
     assert after_catalog.misses == before_catalog.misses
 
     # O catálogo permanece retido após a limpeza de DATA/INDEX/WORK
@@ -115,9 +120,14 @@ def test_measure_heap_scan_retains_catalog_and_separates_phases(tmp_path):
     assert len(parsed) == 1
     assert parsed[0]["reads"] == str(heap.data_blocks)
     assert parsed[0]["estimated_transfers"] == str(heap.data_blocks)
+    assert parsed[0]["area_data_misses"] == str(heap.data_blocks)
+    assert parsed[0]["area_catalog_misses"] == "0"
     assert parsed[0]["phase_open_reads"] == "0"
     assert parsed[0]["phase_next_reads"] == str(heap.data_blocks)
     assert parsed[0]["block_size"] == "256"
+
+    with pytest.raises(ValueError, match="parâmetro colide"):
+        replace(result, spec=replace(spec, parameters=(("reads", 1),))).row()
 
     pool.close()
 

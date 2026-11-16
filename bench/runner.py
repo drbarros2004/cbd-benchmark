@@ -2,13 +2,13 @@
 
 import csv
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from time import perf_counter
 from typing import Protocol
 
 from bench.costs import EstimatedCost
-from minidb.buffer import LRU, MRU, Area, BufferPool, ReplacementPolicy
+from minidb.buffer import LRU, MRU, Area, BufferPool, PoolStats, ReplacementPolicy
 
 BLOCK_SIZE = 4096
 BASE_FRAMES: dict[Area, int] = {
@@ -81,16 +81,14 @@ class CounterSnapshot:
 
     def __sub__(self, other: "CounterSnapshot") -> "CounterSnapshot":
         return CounterSnapshot(
-            reads=self.reads - other.reads,
-            writes=self.writes - other.writes,
-            read_seeks=self.read_seeks - other.read_seeks,
-            write_seeks=self.write_seeks - other.write_seeks,
-            requests=self.requests - other.requests,
-            hits=self.hits - other.hits,
-            misses=self.misses - other.misses,
-            eviction_writes=self.eviction_writes - other.eviction_writes,
-            forced_writes=self.forced_writes - other.forced_writes,
+            **{f.name: getattr(self, f.name) - getattr(other, f.name) for f in fields(self)}
         )
+
+
+def _diff_pool_stats(after: PoolStats, before: PoolStats) -> PoolStats:
+    return PoolStats(
+        **{f.name: getattr(after, f.name) - getattr(before, f.name) for f in fields(PoolStats)}
+    )
 
 
 def counter_snapshot(pool: BufferPool) -> CounterSnapshot:
@@ -181,9 +179,10 @@ class MeasurementResult:
     elapsed_seconds: float
     result_rows: int
     phases: dict[str, CounterSnapshot]
+    areas: dict[Area, PoolStats] = field(default_factory=dict)
 
     def row(self) -> dict[str, object]:
-        """Achata métricas totais, custo estimado e fases para uma linha de CSV."""
+        """Achata métricas totais, custo estimado, áreas e fases para uma linha de CSV."""
         measured = self.counters
         result: dict[str, object] = {
             "experiment": self.spec.experiment,
@@ -209,7 +208,22 @@ class MeasurementResult:
             "estimated_writes": self.spec.estimated.writes,
             "estimated_transfers": self.spec.estimated.transfers,
         }
-        result.update(dict(self.spec.parameters))
+        for key, value in self.spec.parameters:
+            if key in result or key.startswith(("area_", "phase_")):
+                raise ValueError(f"parâmetro colide com coluna reservada: {key}")
+            result[key] = value
+        for area in Area:
+            if area in self.areas:
+                stats = self.areas[area]
+                prefix = f"area_{area.value}_"
+                result |= {
+                    f"{prefix}requests": stats.requests,
+                    f"{prefix}hits": stats.hits,
+                    f"{prefix}misses": stats.misses,
+                    f"{prefix}hit_rate": stats.hit_rate,
+                    f"{prefix}eviction_writes": stats.eviction_writes,
+                    f"{prefix}forced_writes": stats.forced_writes,
+                }
         for phase, counters in sorted(self.phases.items()):
             prefix = f"phase_{phase}_"
             result |= {
@@ -228,6 +242,7 @@ def measure(pool: BufferPool, operator: Operator, spec: MeasurementSpec) -> Meas
     pool.force_write()
     pool.clear(Area.DATA, Area.INDEX, Area.WORK)
     before = counter_snapshot(pool)
+    before_areas = {area: pool.pool_stats(area) for area in Area}
     started = perf_counter()
     operator.open()
     after_open = counter_snapshot(pool)
@@ -240,6 +255,8 @@ def measure(pool: BufferPool, operator: Operator, spec: MeasurementSpec) -> Meas
     pool.force_write()
     elapsed = perf_counter() - started
     after = counter_snapshot(pool)
+    after_areas = {area: pool.pool_stats(area) for area in Area}
+    areas = {area: _diff_pool_stats(after_areas[area], before_areas[area]) for area in Area}
 
     operator_phases = getattr(operator, "phases", None)
     if operator_phases:
@@ -249,7 +266,7 @@ def measure(pool: BufferPool, operator: Operator, spec: MeasurementSpec) -> Meas
             "open": after_open - before,
             "next": after - after_open,
         }
-    return MeasurementResult(spec, after - before, elapsed, rows, phases)
+    return MeasurementResult(spec, after - before, elapsed, rows, phases, areas)
 
 
 def write_results(path: Path, results: Sequence[MeasurementResult]) -> None:
