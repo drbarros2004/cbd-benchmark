@@ -9,7 +9,6 @@ from typing import Protocol
 
 from bench.costs import EstimatedCost
 from minidb.buffer import LRU, MRU, Area, BufferPool, ReplacementPolicy
-from minidb.storage import HeapFile
 
 BLOCK_SIZE = 4096
 BASE_FRAMES: dict[Area, int] = {
@@ -54,26 +53,6 @@ class Operator(Protocol):
 
     def close(self) -> None:
         """Libera recursos e encerra o operador."""
-
-
-class HeapScanOperator:
-    """Adaptador iterador open/next/close para varredura sequencial em heap."""
-
-    def __init__(self, heap: HeapFile) -> None:
-        self.heap = heap
-
-    def open(self) -> None:
-        """Posiciona o cursor no início do arquivo heap."""
-        self.heap.reset()
-
-    def next(self) -> tuple | None:
-        """Devolve a próxima linha da varredura, ou None ao fim."""
-        item = self.heap.scan()
-        return None if item is None else item[1]
-
-    def close(self) -> None:
-        """Reposiciona o cursor ao encerrar a leitura."""
-        self.heap.reset()
 
 
 @dataclass(frozen=True)

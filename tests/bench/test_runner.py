@@ -6,7 +6,6 @@ from bench.costs import heap_scan
 from bench.runner import (
     BASE_FRAMES,
     BLOCK_SIZE,
-    HeapScanOperator,
     MeasurementSpec,
     make_base_pool,
     make_policies,
@@ -31,6 +30,23 @@ SCHEMA = Schema(
     (Field("id", FieldType.INT), Field("name", FieldType.VARCHAR, 40)),
     key=("id",),
 )
+
+
+class HeapScanOperator:
+    """Dublê de operador para exercitar measure() sobre HeapFile antes do Monitor."""
+
+    def __init__(self, heap: HeapFile) -> None:
+        self.heap = heap
+
+    def open(self) -> None:
+        self.heap.reset()
+
+    def next(self) -> tuple | None:
+        item = self.heap.scan()
+        return None if item is None else item[1]
+
+    def close(self) -> None:
+        self.heap.reset()
 
 
 def test_base_config_and_policies(tmp_path):
