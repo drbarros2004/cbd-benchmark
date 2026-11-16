@@ -435,6 +435,8 @@ class PartitionHashJoin:
         while item := source.scan():
             row = item[1]
             key = tuple(row[index] for index in positions)
+            if _has_null(key):
+                continue
             partition = self._partition_number(key, len(partitions), level)
             partitions[partition].insert(row)
 

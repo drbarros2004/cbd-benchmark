@@ -146,6 +146,11 @@ def test_joins_ignore_null_keys_like_sqlite(tmp_path):
     sm.open()
     assert Counter(collect(sm)) == Counter([(10, "p10", 2), (10, "p10", 4)])
     sm.close()
+
+    ph = PartitionHashJoin(left, right, ("siape",), ("siape",), build_left=True, name="ph_null")
+    ph.open()
+    assert Counter(collect(ph)) == Counter([(10, "p10", 2), (10, "p10", 4)])
+    ph.close()
     left.close()
     right.close()
 
