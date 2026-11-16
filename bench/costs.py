@@ -22,14 +22,9 @@ def heap_scan(blocks: int) -> EstimatedCost:
     return EstimatedCost(_nonnegative(blocks, "blocks"))
 
 
-def linear_unique_selection(blocks: int, match_block: int | None = None) -> EstimatedCost:
+def linear_unique_selection(blocks: int) -> EstimatedCost:
     """Busca linear UNIQUE (Silberschatz 7ª ed., seção 15.3.1, p. 695)."""
-    blocks = _nonnegative(blocks, "blocks")
-    if match_block is None:
-        return EstimatedCost(ceil(blocks / 2))
-    if blocks == 0 or not 1 <= match_block <= blocks:
-        raise ValueError("match_block deve apontar para um bloco existente")
-    return EstimatedCost(match_block)
+    return EstimatedCost(ceil(_nonnegative(blocks, "blocks") / 2))
 
 
 def bplus_primary_unique(height: int) -> EstimatedCost:
@@ -58,12 +53,12 @@ def secondary_bplus_range(height: int, leaf_blocks: int, result_rows: int) -> Es
 
 
 def primary_hash_selection(bucket_blocks: int) -> EstimatedCost:
-    """Igualdade em hash primário e overflow (Silberschatz 7ª ed., seção 14.5.1, p. 655)."""
+    """Igualdade em hash primário e overflow (Silberschatz 7ª ed., seção 14.5, p. 658)."""
     return EstimatedCost(_positive(bucket_blocks, "bucket_blocks"))
 
 
 def secondary_hash_unique(bucket_blocks: int) -> EstimatedCost:
-    """Hash secundário UNIQUE (Silberschatz 7ª ed., seções 14.5.1 e 15.3.1, p. 655, 696)."""
+    """Hash secundário UNIQUE (Silberschatz 7ª ed., seções 14.5 e 15.3.1, p. 658, 696)."""
     return EstimatedCost(_positive(bucket_blocks, "bucket_blocks") + 1)
 
 
@@ -102,7 +97,7 @@ def sort_merge_join(
     left_ordered: bool = False,
     right_ordered: bool = False,
 ) -> EstimatedCost:
-    """Sort-merge join com runs materializadas (Silberschatz 7ª ed., seção 15.5.3, p. 710)."""
+    """Sort-merge join com runs materializadas (Silberschatz 7ª ed., seção 15.5.4.2, p. 710)."""
     left = _nonnegative(left_blocks, "left_blocks")
     right = _nonnegative(right_blocks, "right_blocks")
     frames = _min_work_frames(work_frames)
@@ -121,7 +116,7 @@ def partition_hash_join(
     *,
     reused_primary_hash: bool = False,
 ) -> EstimatedCost:
-    """Partition-hash join com recursão (Silberschatz 7ª ed., seção 15.5.5.3, p. 716)."""
+    """Partition-hash join (Silberschatz 7ª ed., seções 15.5.5.2 e 15.5.5.4, p. 714, 716)."""
     build = _nonnegative(build_blocks, "build_blocks")
     probe = _nonnegative(probe_blocks, "probe_blocks")
     total = build + probe

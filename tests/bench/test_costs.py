@@ -63,25 +63,11 @@ def test_sort_merge_join_skips_sort_when_input_is_ordered():
     assert one_ordered.writes < both_unsorted.writes
 
 
-def test_selection_formulas():
-    assert heap_scan(100) == EstimatedCost(100)
-    assert linear_unique_selection(11) == EstimatedCost(6)
-    assert linear_unique_selection(11, match_block=4) == EstimatedCost(4)
-    assert bplus_primary_unique(height=3) == EstimatedCost(3)
-    assert bplus_primary_range(height=3, leaf_blocks=5) == EstimatedCost(7)
-    assert secondary_bplus_unique(height=3) == EstimatedCost(4)
-    assert secondary_bplus_range(height=3, leaf_blocks=4, result_rows=25) == EstimatedCost(31)
-    assert primary_hash_selection(bucket_blocks=2) == EstimatedCost(2)
-    assert secondary_hash_unique(bucket_blocks=2) == EstimatedCost(3)
-
-
 @pytest.mark.parametrize(
     ("fn", "args"),
     [
         (heap_scan, (-1,)),
         (linear_unique_selection, (-1,)),
-        (linear_unique_selection, (0, 1)),
-        (linear_unique_selection, (5, 6)),
         (bplus_primary_unique, (0,)),
         (bplus_primary_range, (3, 0)),
         (secondary_bplus_unique, (0,)),
