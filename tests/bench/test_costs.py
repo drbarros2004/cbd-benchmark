@@ -26,10 +26,14 @@ def test_block_nested_loop_matches_adr_0007_example():
 
 
 def test_external_sort_computes_multipass_merge():
-    # Aluno (~910 blocos, M=16): 57 runs exigem 2 passadas de intercalação (3 passadas ao todo)
-    cost = external_sort(blocks=910, work_frames=16)
-    assert cost == EstimatedCost(reads=2730, writes=2730)
-    assert cost.transfers == 5460
+    # Aluno (896 blocos no heap, M=16): 56 runs exigem 2 passadas de intercalação
+    materialized = external_sort(blocks=896, work_frames=16)
+    assert materialized == EstimatedCost(reads=2688, writes=2688)
+    assert materialized.transfers == 5376
+
+    unmaterialized = external_sort(blocks=896, work_frames=16, materialize_output=False)
+    assert unmaterialized == EstimatedCost(reads=2688, writes=1792)
+    assert unmaterialized.transfers == 4480
     assert external_sort(blocks=0, work_frames=16) == EstimatedCost(0, 0)
 
 

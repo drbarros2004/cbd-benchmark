@@ -67,8 +67,10 @@ def secondary_hash_unique(bucket_blocks: int) -> EstimatedCost:
     return EstimatedCost(_positive(bucket_blocks, "bucket_blocks") + 1)
 
 
-def external_sort(blocks: int, work_frames: int) -> EstimatedCost:
-    """Ordenação externa multi-passadas em runs (Silberschatz 7ª ed., seção 15.4.2, p. 702-703)."""
+def external_sort(
+    blocks: int, work_frames: int, *, materialize_output: bool = True
+) -> EstimatedCost:
+    """Ordenação externa com ou sem gravação final (Silberschatz 7ª ed., seção 15.4.2, p. 703)."""
     blocks = _nonnegative(blocks, "blocks")
     frames = _min_work_frames(work_frames)
     if blocks == 0:
@@ -78,8 +80,9 @@ def external_sort(blocks: int, work_frames: int) -> EstimatedCost:
     while runs > 1:
         runs = ceil(runs / (frames - 1))
         merge_passes += 1
-    passes = 1 + merge_passes
-    return EstimatedCost(blocks * passes, blocks * passes)
+    read_passes = 1 + merge_passes
+    write_passes = read_passes if materialize_output else merge_passes
+    return EstimatedCost(blocks * read_passes, blocks * write_passes)
 
 
 def block_nested_loop(outer_blocks: int, inner_blocks: int, work_frames: int) -> EstimatedCost:
