@@ -1,15 +1,17 @@
 """Junções do Mini Monitor como iteradores open/next/close."""
 
 import hashlib
+from inspect import signature
 
 from minidb.buffer import Area, BufferPool
 from minidb.monitor.metrics import CounterSnapshot, counter_snapshot
 from minidb.monitor.sort import ExternalSort
 from minidb.storage import HeapFile, Schema, encode_record
+from minidb.storage.page import max_record_size
 
 
 class BlockNestedLoopJoin:
-    """Nested-loop em blocos com até M-2 blocos copiados da relação externa."""
+    """Nested-loop em blocos com até M-2 páginas copiadas da relação externa."""
 
     def __init__(
         self,
@@ -30,8 +32,11 @@ class BlockNestedLoopJoin:
         self._drop_inner = _duplicate_join_positions(
             outer_fields, inner_fields, self._inner_positions
         )
+        self.phases: dict[str, CounterSnapshot] = {}
         self.max_outer_blocks = 0
         self._opened = False
+        self._finished = False
+        self._before: CounterSnapshot | None = None
         self._lookahead = None
         self._outer_rows: list[tuple] = []
         self._outer_by_key: dict[tuple, list[tuple]] = {}
@@ -45,8 +50,10 @@ class BlockNestedLoopJoin:
             raise RuntimeError("nested-loop já está aberto")
         if self.pool.frames(Area.WORK) < 3:
             raise ValueError("nested-loop em blocos exige ao menos 3 frames de trabalho")
+        self._before = counter_snapshot(self.pool)
         self.outer.reset()
         self.inner.reset()
+        self.phases = {}
         self.max_outer_blocks = 0
         self._lookahead = None
         self._outer_rows = []
@@ -55,14 +62,18 @@ class BlockNestedLoopJoin:
         self._inner_row = None
         self._outer_index = 0
         self._opened = True
+        self._finished = False
 
     def next(self) -> tuple | None:
         """Devolve a próxima linha da junção."""
         if not self._opened:
             raise RuntimeError("nested-loop fechado")
+        if self._finished:
+            return None
         while True:
             if not self._outer_rows:
                 if not self._load_outer_group():
+                    self._finish()
                     return None
                 self.inner.reset()
                 self._inner_row = None
@@ -92,6 +103,7 @@ class BlockNestedLoopJoin:
         """Libera o estado copiado dos cursores."""
         if not self._opened:
             raise RuntimeError("nested-loop fechado")
+        self._finish()
         self._outer_rows = []
         self._outer_by_key = {}
         self._matching_outer_rows = []
@@ -100,14 +112,14 @@ class BlockNestedLoopJoin:
         self._opened = False
 
     def _load_outer_group(self) -> bool:
-        limit = self.pool.frames(Area.WORK) - 2
+        limit = (self.pool.frames(Area.WORK) - 2) * getattr(self.pool, "blocks_per_page", 1)
         rows = []
         blocks = set()
         item = self._lookahead
         self._lookahead = None
         while True:
             if item is None:
-                item = self.outer.scan()
+                item = _scan_in_area(self.outer, Area.WORK)
             if item is None:
                 break
             record_id, row = item
@@ -117,6 +129,8 @@ class BlockNestedLoopJoin:
             blocks.add(record_id.block_no)
             rows.append(row)
             item = None
+            if len(blocks) == limit and getattr(self.outer, "has_pending_in_block", None) is False:
+                break
         self._outer_rows = rows
         self._outer_by_key = {}
         for row in rows:
@@ -125,6 +139,11 @@ class BlockNestedLoopJoin:
                 self._outer_by_key.setdefault(key, []).append(row)
         self.max_outer_blocks = max(self.max_outer_blocks, len(blocks))
         return bool(rows)
+
+    def _finish(self) -> None:
+        if not self._finished and self._before is not None:
+            self.phases["join"] = counter_snapshot(self.pool) - self._before
+            self._finished = True
 
     def _outer_key(self, row: tuple) -> tuple:
         return tuple(row[index] for index in self._outer_positions)
@@ -166,6 +185,7 @@ class SortMergeJoin:
         self._right_row: tuple | None = None
         self._matching_left: tuple | None = None
         self._matching_key: tuple | None = None
+        self._prev_left_key: tuple | None = None
         self._join_before: CounterSnapshot | None = None
         self._opened = False
         self._finished = False
@@ -179,11 +199,12 @@ class SortMergeJoin:
         self._open_side(self.right, self._right_sort)
         after_sort = counter_snapshot(self.pool)
         self.phases = {"sort": after_sort - before}
+        self._join_before = after_sort
         self._left_row = self._next_side(self.left, self._left_sort)
         self._right_row = self._next_side(self.right, self._right_sort)
         self._matching_left = None
         self._matching_key = None
-        self._join_before = counter_snapshot(self.pool)
+        self._prev_left_key = None
         self._opened = True
         self._finished = False
 
@@ -200,14 +221,7 @@ class SortMergeJoin:
                     result = _combine(self._matching_left, self._right_row, self._drop_right)
                     self._right_row = self._next_side(self.right, self._right_sort)
                     return result
-                self._left_row = self._next_side(self.left, self._left_sort)
-                if (
-                    self._left_row is not None
-                    and self._left_key(self._left_row) == self._matching_key
-                ):
-                    raise ValueError(
-                        "sort-merge obrigatório exige chave UNIQUE na relação esquerda"
-                    )
+                self._advance_left(self._matching_key)
                 self._matching_left = None
                 self._matching_key = None
                 continue
@@ -221,7 +235,7 @@ class SortMergeJoin:
                 self._right_row = self._next_side(self.right, self._right_sort)
                 continue
             if left_key < right_key:
-                self._left_row = self._next_side(self.left, self._left_sort)
+                self._advance_left(left_key)
             elif left_key > right_key:
                 self._right_row = self._next_side(self.right, self._right_sort)
             else:
@@ -260,6 +274,12 @@ class SortMergeJoin:
         if not self._finished and self._join_before is not None:
             self.phases["join"] = counter_snapshot(self.pool) - self._join_before
             self._finished = True
+
+    def _advance_left(self, current_key: tuple) -> None:
+        self._prev_left_key = current_key
+        self._left_row = self._next_side(self.left, self._left_sort)
+        if self._left_row is not None and self._left_key(self._left_row) == self._prev_left_key:
+            raise ValueError("sort-merge obrigatório exige chave UNIQUE na relação esquerda")
 
     def _left_key(self, row: tuple) -> tuple:
         return tuple(row[index] for index in self._left_positions)
@@ -337,10 +357,12 @@ class PartitionHashJoin:
             self._finished = False
             return
         self._left_parts = self._create_partitions("root_left", self.left.schema, partition_count)
+        self._partition_source(self.left, self._left_positions, self._left_parts, level=0)
+        self.pool.force_write()
+        self.pool.clear(Area.WORK)
         self._right_parts = self._create_partitions(
             "root_right", self.right.schema, partition_count
         )
-        self._partition_source(self.left, self._left_positions, self._left_parts, level=0)
         self._partition_source(self.right, self._right_positions, self._right_parts, level=0)
         self.pool.force_write()
         self.pool.clear(Area.WORK)
@@ -389,23 +411,25 @@ class PartitionHashJoin:
     def _join_primary_hash_buckets(self):
         left = self.left
         right = self.right
-        limit = self.pool.frames(Area.WORK) - 1
+        limit = (self.pool.frames(Area.WORK) - 1) * getattr(self.pool, "blocks_per_page", 1)
         build_source = left if self.build_left else right
         for bucket in range(left.bucket_count):
+            if left.bucket_blocks(bucket) == 0 or right.bucket_blocks(bucket) == 0:
+                continue
             build_blocks = build_source.bucket_blocks(bucket)
             if build_blocks <= limit:
                 self.max_build_blocks = max(self.max_build_blocks, build_blocks)
                 yield from self._probe_primary_hash_bucket(left, right, bucket)
                 continue
-            left_temp = self._materialize_hash_bucket(left, bucket, f"primary_{bucket}_left")
-            right_temp = self._materialize_hash_bucket(right, bucket, f"primary_{bucket}_right")
-            self.pool.force_write()
-            self.pool.clear(Area.WORK)
-            try:
-                yield from self._join_pair(left_temp, right_temp, level=1, tag=f"primary_{bucket}")
-            finally:
-                left_temp.close()
-                right_temp.close()
+            yield from self._repartition_and_join(
+                (row for _, row in left.iter_bucket(bucket)),
+                (row for _, row in right.iter_bucket(bucket)),
+                left.schema,
+                right.schema,
+                build_blocks,
+                level=1,
+                tag=f"primary_{bucket}",
+            )
 
     def _probe_primary_hash_bucket(self, left, right, bucket: int):
         build = left if self.build_left else right
@@ -417,6 +441,8 @@ class PartitionHashJoin:
             key = tuple(row[index] for index in build_positions)
             if not _has_null(key):
                 table.setdefault(key, []).append(row)
+        if not table:
+            return
         for _, probe_row in probe.iter_bucket(bucket):
             key = tuple(probe_row[index] for index in probe_positions)
             for build_row in table.get(key, ()):
@@ -425,43 +451,63 @@ class PartitionHashJoin:
                 else:
                     yield _combine(probe_row, build_row, self._drop_right)
 
-    def _materialize_hash_bucket(self, source, bucket: int, tag: str) -> HeapFile:
-        heap = HeapFile(self.pool, f"{self.name}_{tag}.heap", source.schema, area=Area.WORK)
-        heap.create()
-        for _, row in source.iter_bucket(bucket):
-            heap.insert(row)
-        return heap
-
     def _join_pair(self, left: HeapFile, right: HeapFile, level: int, tag: str):
+        if left.data_blocks == 0 or right.data_blocks == 0:
+            return
         build = left if self.build_left else right
-        limit = self.pool.frames(Area.WORK) - 1
+        limit = (self.pool.frames(Area.WORK) - 1) * getattr(self.pool, "blocks_per_page", 1)
         if build.data_blocks <= limit:
             self.max_build_blocks = max(self.max_build_blocks, build.data_blocks)
             yield from self._probe_pair(left, right)
             return
 
+        yield from self._repartition_and_join(
+            _iter_source_rows(left),
+            _iter_source_rows(right),
+            left.schema,
+            right.schema,
+            build.data_blocks,
+            level=level,
+            tag=tag,
+        )
+
+    def _repartition_and_join(
+        self,
+        left_rows,
+        right_rows,
+        left_schema: Schema,
+        right_schema: Schema,
+        parent_build_blocks: int,
+        level: int,
+        tag: str,
+    ):
         count = self.pool.frames(Area.WORK) - 1
-        left_parts = self._create_partitions(f"l{level}_{tag}_left", left.schema, count)
-        right_parts = self._create_partitions(f"l{level}_{tag}_right", right.schema, count)
-        self._partition_source(left, self._left_positions, left_parts, level)
-        self._partition_source(right, self._right_positions, right_parts, level)
+        left_parts = self._create_partitions(f"l{level}_{tag}_left", left_schema, count)
+        self._partition_rows(left_rows, left_schema, self._left_positions, left_parts, level)
+        self.pool.force_write()
+        self.pool.clear(Area.WORK)
+        right_parts = self._create_partitions(f"l{level}_{tag}_right", right_schema, count)
+        self._partition_rows(right_rows, right_schema, self._right_positions, right_parts, level)
         self.pool.force_write()
         self.pool.clear(Area.WORK)
         self.recursive_repartitions += 1
 
         build_parts = left_parts if self.build_left else right_parts
         largest = max((part.data_blocks for part in build_parts), default=0)
-        if largest >= build.data_blocks:
-            self.skew_fallbacks += 1
-            for left_part, right_part in zip(left_parts, right_parts, strict=True):
-                yield from self._nested_fallback(left_part, right_part)
-        else:
-            for index, (left_part, right_part) in enumerate(
-                zip(left_parts, right_parts, strict=True)
-            ):
-                yield from self._join_pair(left_part, right_part, level + 1, f"{tag}_{index}")
-        for partition in left_parts + right_parts:
-            partition.close()
+        try:
+            if largest >= parent_build_blocks:
+                self.skew_fallbacks += 1
+                for left_part, right_part in zip(left_parts, right_parts, strict=True):
+                    if left_part.data_blocks and right_part.data_blocks:
+                        yield from self._nested_fallback(left_part, right_part)
+            else:
+                for index, (left_part, right_part) in enumerate(
+                    zip(left_parts, right_parts, strict=True)
+                ):
+                    yield from self._join_pair(left_part, right_part, level + 1, f"{tag}_{index}")
+        finally:
+            for partition in left_parts + right_parts:
+                partition.close()
 
     def _probe_pair(self, left: HeapFile, right: HeapFile):
         build = left if self.build_left else right
@@ -474,6 +520,8 @@ class PartitionHashJoin:
             row = item[1]
             key = tuple(row[index] for index in build_positions)
             table.setdefault(key, []).append(row)
+        if not table:
+            return
 
         probe.reset()
         while item := probe.scan():
@@ -514,14 +562,36 @@ class PartitionHashJoin:
         partitions: list[HeapFile],
         level: int,
     ) -> None:
-        source.reset()
-        while item := source.scan():
-            row = item[1]
+        self._partition_rows(_iter_source_rows(source), source.schema, positions, partitions, level)
+
+    def _partition_rows(
+        self,
+        rows,
+        schema: Schema,
+        positions: tuple[int, ...],
+        partitions: list[HeapFile],
+        level: int,
+    ) -> None:
+        count = len(partitions)
+        buffers: list[list[tuple]] = [[] for _ in range(count)]
+        used = [0] * count
+        capacity = max_record_size(self.pool.block_size)
+        for row in rows:
             key = tuple(row[index] for index in positions)
             if _has_null(key):
                 continue
-            partition = self._partition_number(key, len(partitions), level)
-            partitions[partition].insert(row)
+            partition = self._partition_number(key, count, level)
+            size = len(encode_record(schema, row)) + 4
+            if used[partition] + size > capacity and buffers[partition]:
+                for buffered_row in buffers[partition]:
+                    partitions[partition].append(buffered_row)
+                buffers[partition].clear()
+                used[partition] = 0
+            buffers[partition].append(row)
+            used[partition] += size
+        for partition, buffered_rows in enumerate(buffers):
+            for buffered_row in buffered_rows:
+                partitions[partition].append(buffered_row)
 
     def _partition_number(self, key: tuple, count: int, level: int) -> int:
         encoded = encode_record(self._key_schema, key)
@@ -547,7 +617,7 @@ def _positions(schema, fields: tuple[str, ...]) -> tuple[int, ...]:
 def _sort_if_needed(source, fields: tuple[str, ...], name: str, ordered: bool):
     if not ordered:
         return ExternalSort(source, fields, name)
-    if getattr(source, "fields", None) != fields or not hasattr(source, "iter_range"):
+    if _source_fields(source) != fields or not hasattr(source, "iter_range"):
         raise ValueError("entrada marcada como ordenada exige B+ primária no campo da junção")
     return None
 
@@ -555,13 +625,26 @@ def _sort_if_needed(source, fields: tuple[str, ...], name: str, ordered: bool):
 def _validate_primary_hash_reuse(left, right, left_fields, right_fields) -> None:
     if not (hasattr(left, "iter_bucket") and hasattr(right, "iter_bucket")):
         raise ValueError("reuso de partições exige hash primário nos dois lados")
-    if (
-        getattr(left, "fields", None) != left_fields
-        or getattr(right, "fields", None) != right_fields
-    ):
+    if _source_fields(left) != left_fields or _source_fields(right) != right_fields:
         raise ValueError("hash primário deve usar os campos da junção")
     if left.bucket_count != right.bucket_count:
         raise ValueError("hashes primários devem ter o mesmo número de buckets")
+
+
+def _source_fields(source) -> tuple[str, ...] | None:
+    return getattr(source, "fields", None) or getattr(source, "organization_fields", None)
+
+
+def _scan_in_area(source, area: Area):
+    if "area" in signature(source.scan).parameters:
+        return source.scan(area=area)
+    return source.scan()
+
+
+def _iter_source_rows(source):
+    source.reset()
+    while item := source.scan():
+        yield item[1]
 
 
 def _duplicate_join_positions(

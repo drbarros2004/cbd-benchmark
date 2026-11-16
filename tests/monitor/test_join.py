@@ -1,8 +1,8 @@
 import sqlite3
 from collections import Counter
 
-from minidb.buffer import LRU, Area, BufferPool
-from minidb.monitor import BlockNestedLoopJoin, PartitionHashJoin, SortMergeJoin
+from minidb.buffer import LRU, MRU, Area, BufferPool
+from minidb.monitor import BlockNestedLoopJoin, PartitionHashJoin, SortMergeJoin, counter_snapshot
 from minidb.storage import Field, FieldType, HeapFile, Schema
 
 MASTER = Schema(
@@ -101,17 +101,58 @@ def test_block_nested_loop_preserves_multiple_outer_rows_for_same_key(tmp_path):
 
 
 def test_sort_merge_matches_sqlite_multiset_and_separates_phases(tmp_path):
-    _, master, detail, masters, details = make_relations(tmp_path, work_frames=4)
+    pool, master, detail, masters, details = make_relations(tmp_path, work_frames=4)
+    before = counter_snapshot(pool)
     join = SortMergeJoin(master, detail, ("id",), ("id",), "sm_test")
     join.open()
     result = collect(join)
+    join.close()
+    total = counter_snapshot(pool) - before
 
     assert Counter(result) == Counter(sqlite_join(masters, details))
     assert join.phases["sort"].writes > 0
     assert join.phases["join"].reads > 0
-    join.close()
+    assert join.phases["sort"] + join.phases["join"] == total
     master.close()
     detail.close()
+
+
+def test_block_nested_loop_uses_work_area_and_mru_reduces_inner_reads(tmp_path):
+    # ADR 0007: externa R de 10 blocos na área WORK (M = 4), interna S de 5 blocos em 3 frames DATA
+    reads_by_policy = {}
+    for label, policy_cls in (("lru", LRU), ("mru", MRU)):
+        sub = tmp_path / label
+        frames = {Area.DATA: 3, Area.INDEX: 2, Area.CATALOG: 2, Area.WORK: 4}
+        policies = {area: LRU() for area in Area} | {Area.DATA: policy_cls()}
+        pool = BufferPool(sub, 512, frames, policies)
+        outer = HeapFile(pool, "outer.heap", MASTER)
+        inner = HeapFile(pool, "inner.heap", DETAIL)
+        outer.create()
+        inner.create()
+        for i in range(250):
+            outer.insert((i, "m" * 18))
+            if outer.data_blocks == 10 and not outer.has_pending_in_block:
+                break
+        while outer.data_blocks < 10:
+            outer.insert((999, "m" * 18))
+        for i in range(125):
+            inner.insert((i % 10, i, "d" * 18))
+            if inner.data_blocks == 5:
+                break
+        pool.force_write()
+        pool.clear(Area.DATA, Area.WORK)
+
+        join = BlockNestedLoopJoin(outer, inner, ("id",), ("id",))
+        join.open()
+        collect(join)
+        join.close()
+
+        assert pool.pool_stats(Area.WORK).requests > 0
+        reads_by_policy[label] = join.phases["join"].reads
+        outer.close()
+        inner.close()
+
+    assert reads_by_policy["mru"] < reads_by_policy["lru"]
 
 
 def test_joins_ignore_null_keys_like_sqlite(tmp_path):
