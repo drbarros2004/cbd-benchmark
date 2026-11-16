@@ -199,6 +199,18 @@ def test_equality_scan_and_secondary_hash_match_sqlite(tmp_path):
     heap.close()
 
 
+def test_equality_unique_scan_stops_after_first_match(tmp_path):
+    pool = make_pool(tmp_path)
+    heap = load_heap(pool)
+    selection = EqualitySelection(heap, ("code",), 1029)
+
+    selection.open()
+    assert collect(selection) == sqlite_select("code = ?", (1029,))
+    assert selection.phases["select"].reads == 1
+    selection.close()
+    heap.close()
+
+
 def test_equality_primary_organization_matches_sqlite(tmp_path):
     pool = make_pool(tmp_path)
     primary = _OrderedPrimaryStub(pool, "sample.bpt", SCHEMA, ("code",))
