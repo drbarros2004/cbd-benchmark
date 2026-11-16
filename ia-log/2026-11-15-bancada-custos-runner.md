@@ -1,7 +1,7 @@
 # Fórmulas de custo e orquestrador de medição da bancada
 
 - **Ferramenta:** Antigravity
-- **Modelo:** Orchestrator (Argon)
+- **Modelo:** Claude Opus 4.6 e Gemini 2.5 Pro
 - **Data:** 2026-11-15
 - **Issue:** #31
 - **Commits `ai-raw`:** `f06753f` (`git log --grep '^Prompt: ia-log/2026-11-15-bancada-custos-runner.md'`)
