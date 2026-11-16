@@ -39,7 +39,8 @@ class ExternalSort:
         self.phases = {}
         self.max_merge_inputs = 0
         before = counter_snapshot(self.pool)
-        runs = self._initial_runs(frames)
+        run_blocks = frames * getattr(self.pool, "blocks_per_page", 1)
+        runs = self._initial_runs(run_blocks)
         self.pool.force_write()
         self.pool.clear(Area.WORK)
         after_runs = counter_snapshot(self.pool)
@@ -80,7 +81,7 @@ class ExternalSort:
         self._result = None
         self._opened = False
 
-    def _initial_runs(self, frames: int) -> list[HeapFile]:
+    def _initial_runs(self, block_limit: int) -> list[HeapFile]:
         self.source.reset()
         runs = []
         rows: list[tuple] = []
@@ -88,13 +89,21 @@ class ExternalSort:
         run_no = 0
         while item := self.source.scan():
             record_id, row = item
-            if record_id.block_no not in blocks and len(blocks) == frames:
+            if record_id.block_no not in blocks and len(blocks) == block_limit:
                 runs.append(self._write_run(rows, 0, run_no))
                 run_no += 1
                 rows = []
                 blocks = set()
             blocks.add(record_id.block_no)
             rows.append(row)
+            if (
+                len(blocks) == block_limit
+                and getattr(self.source, "has_pending_in_block", None) is False
+            ):
+                runs.append(self._write_run(rows, 0, run_no))
+                run_no += 1
+                rows = []
+                blocks = set()
         if rows or not runs:
             runs.append(self._write_run(rows, 0, run_no))
         return runs

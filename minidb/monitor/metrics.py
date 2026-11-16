@@ -2,7 +2,7 @@
 
 from dataclasses import dataclass
 
-from minidb.buffer import BufferPool
+from minidb.buffer import Area, BufferPool
 
 
 @dataclass(frozen=True)
@@ -18,6 +18,16 @@ class CounterSnapshot:
     misses: int
     eviction_writes: int
     forced_writes: int
+
+    @property
+    def seeks(self) -> int:
+        """Total de seeks físicos de leitura e gravação."""
+        return self.read_seeks + self.write_seeks
+
+    @property
+    def hit_rate(self) -> float:
+        """Taxa de acerto do snapshot; 0 sem requisições."""
+        return self.hits / self.requests if self.requests else 0.0
 
     def __add__(self, other: "CounterSnapshot") -> "CounterSnapshot":
         """Soma contadores de fases independentes."""
@@ -48,10 +58,10 @@ class CounterSnapshot:
         )
 
 
-def counter_snapshot(pool: BufferPool) -> CounterSnapshot:
-    """Copia os contadores globais de disco e buffer."""
+def counter_snapshot(pool: BufferPool, area: Area | None = None) -> CounterSnapshot:
+    """Copia os contadores globais de disco e os do buffer (globais ou de uma área)."""
     io = pool.io_stats()
-    buffer = pool.pool_stats()
+    buffer = pool.pool_stats(area)
     return CounterSnapshot(
         io.reads,
         io.writes,
