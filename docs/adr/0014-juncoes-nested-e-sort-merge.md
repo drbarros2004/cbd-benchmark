@@ -12,3 +12,12 @@ Os contadores do sort-merge são separados em `sort`, que cobre as duas ordenaç
 
 - **Comparar linearmente cada linha interna com todas as linhas dos `M - 2` blocos externos**: preserva o mesmo padrão de E/S, mas multiplica o tempo de CPU no caso `Aluno ⋈ Inscrição` (20 mil × 200 mil). O mapa em memória por grupo externo mantém a mesma contagem de blocos e elimina comparações que não podem casar.
 - **Rebobinar a relação direita em disco para junções muitos-para-muitos**: aumentaria a complexidade do operador para um caso opcional fora da matriz principal (mestre-detalhe e equijoin UNIQUE têm chave única no lado esquerdo).
+
+## Partition-hash join
+
+O hash join (`PartitionHashJoin`) usa `M - 1` partições por nível (Silberschatz, seção 15.5.5, p. 714–717). As duas relações são particionadas em `HeapFile` temporários da área `WORK`, usando BLAKE2b determinístico sobre a codificação binária da chave (`encode_record`) combinada com o nível de reparticionamento. A relação de construção (`build_left`) é escolhida explicitamente pela bancada, e linhas com `NULL` na chave de junção são descartadas já no particionamento.
+
+Na fase de junção, uma partição da relação de construção com até `M - 1` blocos é carregada em uma tabela hash em memória e a partição correspondente da outra relação é sondada bloco a bloco. Se a partição de construção não couber em `M - 1` blocos, o par de partições correspondente é reparticionado recursivamente com outro nível do hash. Se o maior bucket não diminuir após o reparticionamento, caracterizando skew sem progresso, aquele par cai para `BlockNestedLoopJoin`, mantendo o limite de memória `M` e garantindo término.
+
+Os contadores ficam separados em `partition` para o primeiro particionamento e `join` para reparticionamentos recursivos, construção, sondagem e eventual fallback por skew.
+
