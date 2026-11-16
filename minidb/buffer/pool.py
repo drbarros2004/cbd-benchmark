@@ -90,6 +90,7 @@ class BufferPool:
         if missing := frames.keys() - policies.keys():
             raise ValueError(f"área sem política de substituição: {missing}")
         self.block_size = block_size
+        self.blocks_per_page = blocks_per_page
         self._stats = {area: PoolStats() for area in Area}
         self._fm = FileManager(directory, block_size)
         self.blocks_per_page = blocks_per_page

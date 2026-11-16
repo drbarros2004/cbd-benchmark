@@ -137,7 +137,12 @@ class HeapFile:
         self._pending_index = 0
         self._find_key: tuple | None = None
 
-    def scan(self) -> tuple[RecordId, tuple] | None:
+    @property
+    def has_pending_in_block(self) -> bool:
+        """Indica se ainda há registros copiados da página corrente no cursor."""
+        return self._pending_index < len(self._pending)
+
+    def scan(self, area: Area | None = None) -> tuple[RecordId, tuple] | None:
         """Devolve o próximo registro do scan, ou None ao chegar ao fim."""
         file_id = self._require_open()
         while True:
@@ -146,14 +151,20 @@ class HeapFile:
                 self._pending_index += 1
                 return record_id, decode_record(self.schema, encoded)
 
-            if self._next_block >= self.pool.num_blocks(file_id):
+            num_blocks = self.pool.num_blocks(file_id)
+            if self._next_block >= num_blocks:
                 return None
 
-            block_no = self._next_block
-            self._next_block += 1
-            with self.pool.page(BlockId(file_id, block_no)) as page:
-                copied = records(page)
-            self._pending = [(RecordId(block_no, slot_no), data) for slot_no, data in copied]
+            k = getattr(self.pool, "blocks_per_page", 1)
+            end_block = min(self._next_block + k - (self._next_block - 1) % k, num_blocks)
+            pending: list[tuple[RecordId, bytes]] = []
+            while self._next_block < end_block:
+                block_no = self._next_block
+                self._next_block += 1
+                with self.pool.page(BlockId(file_id, block_no), area=area) as page:
+                    copied = records(page)
+                pending.extend((RecordId(block_no, slot_no), data) for slot_no, data in copied)
+            self._pending = pending
             self._pending_index = 0
 
     def _require_open(self) -> int:
