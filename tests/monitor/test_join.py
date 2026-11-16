@@ -1,0 +1,90 @@
+import sqlite3
+from collections import Counter
+
+from minidb.buffer import LRU, Area, BufferPool
+from minidb.monitor import BlockNestedLoopJoin, SortMergeJoin
+from minidb.storage import Field, FieldType, HeapFile, Schema
+
+MASTER = Schema(
+    "master",
+    (Field("id", FieldType.INT), Field("name", FieldType.VARCHAR, 20)),
+    key=("id",),
+)
+DETAIL = Schema(
+    "detail",
+    (
+        Field("id", FieldType.INT),
+        Field("seq", FieldType.INT),
+        Field("value", FieldType.VARCHAR, 20),
+    ),
+    key=("id", "seq"),
+)
+
+
+def make_relations(tmp_path, work_frames=4):
+    frames = {area: 3 for area in Area}
+    frames[Area.WORK] = work_frames
+    pool = BufferPool(tmp_path, 128, frames, {area: LRU() for area in Area})
+    master = HeapFile(pool, "master.heap", MASTER)
+    detail = HeapFile(pool, "detail.heap", DETAIL)
+    master.create()
+    detail.create()
+    masters = [(i, f"m{i}") for i in range(12)]
+    details = [(i % 12, i, f"d{i}-" + "x" * 8) for i in range(36)]
+    for row in reversed(masters):
+        master.insert(row)
+    for row in reversed(details):
+        detail.insert(row)
+    pool.force_write()
+    pool.clear(Area.DATA)
+    return pool, master, detail, masters, details
+
+
+def sqlite_join(masters, details):
+    conn = sqlite3.connect(":memory:")
+    conn.execute("CREATE TABLE master(id INTEGER PRIMARY KEY, name TEXT NOT NULL)")
+    conn.execute(
+        "CREATE TABLE detail(id INTEGER NOT NULL, seq INTEGER NOT NULL, value TEXT NOT NULL, "
+        "PRIMARY KEY(id, seq))"
+    )
+    conn.executemany("INSERT INTO master VALUES (?, ?)", masters)
+    conn.executemany("INSERT INTO detail VALUES (?, ?, ?)", details)
+    result = conn.execute(
+        "SELECT master.id, master.name, detail.seq, detail.value FROM master JOIN detail USING(id)"
+    ).fetchall()
+    conn.close()
+    return result
+
+
+def collect(operator):
+    result = []
+    while row := operator.next():
+        result.append(row)
+    return result
+
+
+def test_block_nested_loop_matches_sqlite_multiset_and_respects_m(tmp_path):
+    pool, master, detail, masters, details = make_relations(tmp_path, work_frames=4)
+    join = BlockNestedLoopJoin(master, detail, ("id",), ("id",))
+    join.open()
+    result = collect(join)
+
+    assert Counter(result) == Counter(sqlite_join(masters, details))
+    assert join.max_outer_blocks <= pool.frames(Area.WORK) - 2
+    join.close()
+    master.close()
+    detail.close()
+
+
+def test_sort_merge_matches_sqlite_multiset_and_separates_phases(tmp_path):
+    _, master, detail, masters, details = make_relations(tmp_path, work_frames=4)
+    join = SortMergeJoin(master, detail, ("id",), ("id",), "sm_test")
+    join.open()
+    result = collect(join)
+
+    assert Counter(result) == Counter(sqlite_join(masters, details))
+    assert join.phases["sort"].writes > 0
+    assert join.phases["join"].reads > 0
+    join.close()
+    master.close()
+    detail.close()
