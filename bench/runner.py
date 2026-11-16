@@ -245,10 +245,10 @@ def measure(pool: BufferPool, operator: Operator, spec: MeasurementSpec) -> Meas
     before = counter_snapshot(pool)
     before_areas = {area: pool.pool_stats(area) for area in Area}
     started = perf_counter()
-    operator.open()
-    after_open = counter_snapshot(pool)
     rows = 0
     try:
+        operator.open()
+        after_open = counter_snapshot(pool)
         while operator.next() is not None:
             rows += 1
     finally:
@@ -260,15 +260,10 @@ def measure(pool: BufferPool, operator: Operator, spec: MeasurementSpec) -> Meas
     areas = {area: after_areas[area] - before_areas[area] for area in Area}
     area_frames = {area: pool.frames(area) for area in Area}
     area_policies = {area: type(pool.policies[area]).__name__ for area in Area}
-
-    operator_phases = getattr(operator, "phases", None)
-    if operator_phases:
-        phases = dict(operator_phases)
-    else:
-        phases = {
-            "open": after_open - before,
-            "next": after - after_open,
-        }
+    phases = {
+        "open": after_open - before,
+        "next": after - after_open,
+    }
     return MeasurementResult(
         spec,
         after - before,

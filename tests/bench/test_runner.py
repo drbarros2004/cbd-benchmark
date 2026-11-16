@@ -168,3 +168,28 @@ def test_measure_and_write_occupancy(tmp_path):
         }
     ]
     pool.close()
+
+
+def test_measure_closes_operator_even_when_open_fails(tmp_path):
+    class FailingOpenOperator:
+        def __init__(self) -> None:
+            self.closed = False
+
+        def open(self) -> None:
+            raise RuntimeError("falha no open")
+
+        def next(self) -> tuple | None:
+            return None
+
+        def close(self) -> None:
+            self.closed = True
+
+    pool = make_base_pool(tmp_path, block_size=256)
+    operator = FailingOpenOperator()
+    spec = MeasurementSpec("exp", "op", "alg", "a", 1, 1, heap_scan(1))
+
+    with pytest.raises(RuntimeError, match="falha no open"):
+        measure(pool, operator, spec)
+
+    assert operator.closed is True
+    pool.close()
