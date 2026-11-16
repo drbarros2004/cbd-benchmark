@@ -76,6 +76,30 @@ def test_block_nested_loop_matches_sqlite_multiset_and_respects_m(tmp_path):
     detail.close()
 
 
+def test_block_nested_loop_preserves_multiple_outer_rows_for_same_key(tmp_path):
+    frames = {area: 3 for area in Area}
+    frames[Area.WORK] = 4
+    pool = BufferPool(tmp_path, 128, frames, {area: LRU() for area in Area})
+    outer = HeapFile(pool, "outer.heap", MASTER)
+    inner = HeapFile(pool, "inner.heap", DETAIL)
+    outer.create()
+    inner.create()
+    outer_rows = [(1, "first"), (1, "second"), (2, "other")]
+    inner_rows = [(1, 10, "detail")]
+    for row in outer_rows:
+        outer.insert(row)
+    for row in inner_rows:
+        inner.insert(row)
+
+    join = BlockNestedLoopJoin(outer, inner, ("id",), ("id",))
+    join.open()
+
+    assert collect(join) == [(1, "first", 10, "detail"), (1, "second", 10, "detail")]
+    join.close()
+    outer.close()
+    inner.close()
+
+
 def test_sort_merge_matches_sqlite_multiset_and_separates_phases(tmp_path):
     _, master, detail, masters, details = make_relations(tmp_path, work_frames=4)
     join = SortMergeJoin(master, detail, ("id",), ("id",), "sm_test")
