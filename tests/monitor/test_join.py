@@ -205,3 +205,142 @@ def test_partition_hash_skew_fallback_keeps_result_streaming(tmp_path):
     join.close()
     left.close()
     right.close()
+
+
+class _OrderedBPlusRelationStub:
+    """Relação organizada em B+ que já entrega scan() em ordem da chave."""
+
+    def __init__(self, pool: BufferPool, name: str, schema: Schema, fields: tuple[str, ...]):
+        self.pool = pool
+        self.schema = schema
+        self.fields = fields
+        self._heap = HeapFile(pool, name, schema)
+
+    def create(self) -> None:
+        self._heap.create()
+
+    def close(self) -> None:
+        self._heap.close()
+
+    def insert_sorted(self, rows: list[tuple]) -> None:
+        positions = tuple(self.schema.names.index(f) for f in self.fields)
+        for row in sorted(rows, key=lambda r: tuple(r[i] for i in positions)):
+            self._heap.append(row)
+
+    def reset(self) -> None:
+        self._heap.reset()
+
+    def scan(self):
+        return self._heap.scan()
+
+    def iter_range(self, low=None, high=None):
+        self.reset()
+        while item := self.scan():
+            yield item
+
+
+class _HashBucketsRelationStub:
+    """Relação organizada em buckets de hash estático respaldados por HeapFile."""
+
+    def __init__(
+        self,
+        pool: BufferPool,
+        name: str,
+        schema: Schema,
+        fields: tuple[str, ...],
+        bucket_count: int,
+    ):
+        self.pool = pool
+        self.schema = schema
+        self.fields = fields
+        self.bucket_count = bucket_count
+        self._positions = tuple(schema.names.index(f) for f in fields)
+        self._buckets = [HeapFile(pool, f"{name}_b{b}.heap", schema) for b in range(bucket_count)]
+
+    def create(self) -> None:
+        for bucket in self._buckets:
+            bucket.create()
+
+    def close(self) -> None:
+        for bucket in self._buckets:
+            bucket.close()
+
+    def insert(self, row: tuple) -> None:
+        key = tuple(row[i] for i in self._positions)
+        bucket = sum(hash(v) for v in key) % self.bucket_count
+        self._buckets[bucket].insert(row)
+
+    def bucket_blocks(self, bucket: int) -> int:
+        return self._buckets[bucket].data_blocks
+
+    def iter_bucket(self, bucket: int):
+        target = self._buckets[bucket]
+        target.reset()
+        while item := target.scan():
+            yield item
+
+
+def test_sort_merge_reuses_primary_bplus_order(tmp_path):
+    frames = {area: 4 for area in Area}
+    pool = BufferPool(tmp_path, 128, frames, {area: LRU() for area in Area})
+    master = _OrderedBPlusRelationStub(pool, "master.bpt", MASTER, ("id",))
+    detail = _OrderedBPlusRelationStub(pool, "detail.bpt", DETAIL, ("id",))
+    master.create()
+    detail.create()
+    masters = [(i, f"m{i}") for i in range(12)]
+    details = [(i % 12, i, f"d{i}") for i in range(36)]
+    master.insert_sorted(masters)
+    detail.insert_sorted(details)
+    pool.force_write()
+    pool.clear(Area.DATA)
+
+    join = SortMergeJoin(
+        master,
+        detail,
+        ("id",),
+        ("id",),
+        left_ordered=True,
+        right_ordered=True,
+    )
+    join.open()
+    assert Counter(collect(join)) == Counter(sqlite_join(masters, details))
+    assert join.phases["sort"].reads == 0
+    assert join.phases["sort"].writes == 0
+    assert join.phases["join"].reads > 0
+    join.close()
+    master.close()
+    detail.close()
+
+
+def test_partition_hash_reuses_compatible_primary_hash(tmp_path):
+    frames = {area: 4 for area in Area}
+    pool = BufferPool(tmp_path, 128, frames, {area: LRU() for area in Area})
+    master = _HashBucketsRelationStub(pool, "master_h", MASTER, ("id",), 5)
+    detail = _HashBucketsRelationStub(pool, "detail_h", DETAIL, ("id",), 5)
+    master.create()
+    detail.create()
+    masters = [(i, f"m{i}") for i in range(12)]
+    details = [(i % 12, i, f"d{i}") for i in range(36)]
+    for row in masters:
+        master.insert(row)
+    for row in details:
+        detail.insert(row)
+    pool.force_write()
+    pool.clear(Area.DATA)
+
+    join = PartitionHashJoin(
+        master,
+        detail,
+        ("id",),
+        ("id",),
+        build_left=True,
+        reuse_primary_hash=True,
+    )
+    join.open()
+    assert Counter(collect(join)) == Counter(sqlite_join(masters, details))
+    assert join.phases["partition"].reads == 0
+    assert join.phases["partition"].writes == 0
+    assert join.phases["join"].reads > 0
+    join.close()
+    master.close()
+    detail.close()
