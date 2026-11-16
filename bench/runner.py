@@ -8,7 +8,7 @@ from time import perf_counter
 from typing import Protocol
 
 from bench.costs import EstimatedCost
-from minidb.buffer import LRU, MRU, Area, BufferPool, PoolStats, ReplacementPolicy
+from minidb.buffer import LRU, Area, BufferPool, PoolStats, ReplacementPolicy
 
 BLOCK_SIZE = 4096
 BASE_FRAMES: dict[Area, int] = {
@@ -19,25 +19,21 @@ BASE_FRAMES: dict[Area, int] = {
 }
 
 
-def make_policies(*, nested_loop: bool = False) -> dict[Area, ReplacementPolicy]:
-    """Cria políticas padrão: MRU em dados no nested-loop e LRU no restante."""
-    return {area: MRU() if nested_loop and area == Area.DATA else LRU() for area in Area}
-
-
 def make_base_pool(
     directory: Path,
     *,
     block_size: int = BLOCK_SIZE,
     frames: Mapping[Area, int] = BASE_FRAMES,
     blocks_per_page: int = 1,
-    nested_loop: bool = False,
+    data_policy: type[ReplacementPolicy] = LRU,
 ) -> BufferPool:
-    """Instancia um BufferPool com a configuração-base da bancada."""
+    """Instancia um BufferPool com a configuração-base e a política da área de dados."""
+    policies = {area: data_policy() if area == Area.DATA else LRU() for area in Area}
     return BufferPool(
         directory,
         block_size,
         frames,
-        make_policies(nested_loop=nested_loop),
+        policies,
         blocks_per_page=blocks_per_page,
     )
 
@@ -83,12 +79,6 @@ class CounterSnapshot:
         return CounterSnapshot(
             **{f.name: getattr(self, f.name) - getattr(other, f.name) for f in fields(self)}
         )
-
-
-def _diff_pool_stats(after: PoolStats, before: PoolStats) -> PoolStats:
-    return PoolStats(
-        **{f.name: getattr(after, f.name) - getattr(before, f.name) for f in fields(PoolStats)}
-    )
 
 
 def counter_snapshot(pool: BufferPool) -> CounterSnapshot:
@@ -180,6 +170,10 @@ class MeasurementResult:
     result_rows: int
     phases: dict[str, CounterSnapshot]
     areas: dict[Area, PoolStats] = field(default_factory=dict)
+    block_size: int = BLOCK_SIZE
+    blocks_per_page: int = 1
+    area_frames: dict[Area, int] = field(default_factory=dict)
+    area_policies: dict[Area, str] = field(default_factory=dict)
 
     def row(self) -> dict[str, object]:
         """Achata métricas totais, custo estimado, áreas e fases para uma linha de CSV."""
@@ -191,6 +185,8 @@ class MeasurementResult:
             "scenario": self.spec.scenario,
             "seed": self.spec.seed,
             "repetition": self.spec.repetition,
+            "block_size": self.block_size,
+            "blocks_per_page": self.blocks_per_page,
             "result_rows": self.result_rows,
             "elapsed_seconds": self.elapsed_seconds,
             "reads": measured.reads,
@@ -209,9 +205,14 @@ class MeasurementResult:
             "estimated_transfers": self.spec.estimated.transfers,
         }
         for key, value in self.spec.parameters:
-            if key in result or key.startswith(("area_", "phase_")):
+            if key in result or key.startswith(("area_", "phase_", "frames_", "policy_")):
                 raise ValueError(f"parâmetro colide com coluna reservada: {key}")
             result[key] = value
+        for area in Area:
+            if area in self.area_frames:
+                result[f"frames_{area.value}"] = self.area_frames[area]
+            if area in self.area_policies:
+                result[f"policy_{area.value}"] = self.area_policies[area]
         for area in Area:
             if area in self.areas:
                 stats = self.areas[area]
@@ -256,7 +257,9 @@ def measure(pool: BufferPool, operator: Operator, spec: MeasurementSpec) -> Meas
     elapsed = perf_counter() - started
     after = counter_snapshot(pool)
     after_areas = {area: pool.pool_stats(area) for area in Area}
-    areas = {area: _diff_pool_stats(after_areas[area], before_areas[area]) for area in Area}
+    areas = {area: after_areas[area] - before_areas[area] for area in Area}
+    area_frames = {area: pool.frames(area) for area in Area}
+    area_policies = {area: type(pool.policies[area]).__name__ for area in Area}
 
     operator_phases = getattr(operator, "phases", None)
     if operator_phases:
@@ -266,7 +269,18 @@ def measure(pool: BufferPool, operator: Operator, spec: MeasurementSpec) -> Meas
             "open": after_open - before,
             "next": after - after_open,
         }
-    return MeasurementResult(spec, after - before, elapsed, rows, phases, areas)
+    return MeasurementResult(
+        spec,
+        after - before,
+        elapsed,
+        rows,
+        phases,
+        areas,
+        pool.block_size,
+        pool.blocks_per_page,
+        area_frames,
+        area_policies,
+    )
 
 
 def write_results(path: Path, results: Sequence[MeasurementResult]) -> None:

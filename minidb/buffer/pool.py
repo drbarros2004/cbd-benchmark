@@ -44,6 +44,15 @@ class PoolStats:
         """Acertos sobre requisições; 0 sem requisições."""
         return self.hits / self.requests if self.requests else 0.0
 
+    def __sub__(self, other: "PoolStats") -> "PoolStats":
+        return PoolStats(
+            self.requests - other.requests,
+            self.hits - other.hits,
+            self.misses - other.misses,
+            self.eviction_writes - other.eviction_writes,
+            self.forced_writes - other.forced_writes,
+        )
+
 
 class ReplacementPolicy(Protocol):
     """Escolhe qual frame expulsar dentro de uma área; frames pinados nunca são candidatos."""
@@ -83,8 +92,8 @@ class BufferPool:
         self.block_size = block_size
         self._stats = {area: PoolStats() for area in Area}
         self._fm = FileManager(directory, block_size)
-        self._k = blocks_per_page
-        self._policies = policies
+        self.blocks_per_page = blocks_per_page
+        self.policies = policies
         self._frames = [
             _Frame(area, bytearray(block_size * blocks_per_page))
             for area, n in frames.items()
@@ -188,7 +197,7 @@ class BufferPool:
             # o dirty é ligado no unpin, não no pin: uma gravação forçada com a
             # página ainda pinada não perde o que for alterado depois dela
             frame.dirty |= write
-            self._policies[frame.area].access(i)
+            self.policies[frame.area].access(i)
 
     def force_write(self, file_id: int | None = None) -> None:
         """Gravação forçada das páginas dirty do arquivo, ou de todas."""
@@ -258,11 +267,11 @@ class BufferPool:
         """Primeiro bloco da página: o cabeçalho é uma página só sua, e as de dados contam do 1."""
         if block.block_no == 0:
             return block
-        return BlockId(block.file_id, block.block_no - (block.block_no - 1) % self._k)
+        return BlockId(block.file_id, block.block_no - (block.block_no - 1) % self.blocks_per_page)
 
     def _blocks(self, first: BlockId) -> list[BlockId]:
         """Blocos já alocados da página; só eles são lidos na falta e gravados."""
-        size = 1 if first.block_no == 0 else self._k
+        size = 1 if first.block_no == 0 else self.blocks_per_page
         end = min(first.block_no + size, self._num_blocks[first.file_id])
         return [BlockId(first.file_id, n) for n in range(first.block_no, end)]
 
@@ -296,7 +305,7 @@ class BufferPool:
         candidates = {i for i in frames if not self._frames[i].pins}
         if not candidates:
             raise RuntimeError(f"todos os frames da área {area} estão pinados")
-        i = self._policies[area].evict(candidates)
+        i = self.policies[area].evict(candidates)
         frame = self._frames[i]
         if frame.dirty:
             self._write(frame)
@@ -324,5 +333,5 @@ class BufferPool:
         view[:] = bytes(self.block_size)
         frame.dirty = True
         # a alocação conta como uso para a política, já que não há unpin
-        self._policies[frame.area].access(i)
+        self.policies[frame.area].access(i)
         return view

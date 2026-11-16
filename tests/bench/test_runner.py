@@ -11,7 +11,6 @@ from bench.runner import (
     BLOCK_SIZE,
     MeasurementSpec,
     make_base_pool,
-    make_policies,
     measure,
     measure_occupancy,
     write_occupancy,
@@ -53,17 +52,18 @@ class HeapScanOperator:
 
 
 def test_base_config_and_policies(tmp_path):
-    default_policies = make_policies()
-    assert all(isinstance(policy, LRU) for policy in default_policies.values())
-
-    nl_policies = make_policies(nested_loop=True)
-    assert isinstance(nl_policies[Area.DATA], MRU)
-    assert all(isinstance(nl_policies[area], LRU) for area in Area if area != Area.DATA)
-
     pool = make_base_pool(tmp_path)
     assert pool.block_size == BLOCK_SIZE
+    assert pool.blocks_per_page == 1
     assert {area: pool.frames(area) for area in Area} == BASE_FRAMES
+    assert all(isinstance(pool.policies[area], LRU) for area in Area)
     pool.close()
+
+    mru_pool = make_base_pool(tmp_path, blocks_per_page=2, data_policy=MRU)
+    assert mru_pool.blocks_per_page == 2
+    assert isinstance(mru_pool.policies[Area.DATA], MRU)
+    assert all(isinstance(mru_pool.policies[area], LRU) for area in Area if area != Area.DATA)
+    mru_pool.close()
 
 
 def test_measure_heap_scan_retains_catalog_and_separates_phases(tmp_path):
@@ -90,7 +90,6 @@ def test_measure_heap_scan_retains_catalog_and_separates_phases(tmp_path):
         seed=1,
         repetition=1,
         estimated=heap_scan(heap.data_blocks),
-        parameters=(("block_size", 256),),
     )
 
     result = measure(pool, HeapScanOperator(heap), spec)
@@ -125,9 +124,14 @@ def test_measure_heap_scan_retains_catalog_and_separates_phases(tmp_path):
     assert parsed[0]["phase_open_reads"] == "0"
     assert parsed[0]["phase_next_reads"] == str(heap.data_blocks)
     assert parsed[0]["block_size"] == "256"
+    assert parsed[0]["blocks_per_page"] == "1"
+    assert parsed[0]["frames_data"] == "16"
+    assert parsed[0]["policy_data"] == "LRU"
 
     with pytest.raises(ValueError, match="parâmetro colide"):
         replace(result, spec=replace(spec, parameters=(("reads", 1),))).row()
+    with pytest.raises(ValueError, match="parâmetro colide"):
+        replace(result, spec=replace(spec, parameters=(("frames_data", 8),))).row()
 
     pool.close()
 

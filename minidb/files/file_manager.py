@@ -27,6 +27,14 @@ class IOStats:
         """Total de seeks, de leitura e de gravação."""
         return self.read_seeks + self.write_seeks
 
+    def __sub__(self, other: "IOStats") -> "IOStats":
+        return IOStats(
+            self.reads - other.reads,
+            self.writes - other.writes,
+            self.read_seeks - other.read_seeks,
+            self.write_seeks - other.write_seeks,
+        )
+
 
 class FileManager:
     """Único ponto do código que abre arquivos de dados; usado só pelo BufferPool."""
