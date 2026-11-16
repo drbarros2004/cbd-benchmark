@@ -117,7 +117,9 @@ class BlockNestedLoopJoin:
         self._outer_rows = rows
         self._outer_by_key = {}
         for row in rows:
-            self._outer_by_key.setdefault(self._outer_key(row), []).append(row)
+            key = self._outer_key(row)
+            if not _has_null(key):
+                self._outer_by_key.setdefault(key, []).append(row)
         self.max_outer_blocks = max(self.max_outer_blocks, len(blocks))
         return bool(rows)
 
@@ -205,7 +207,13 @@ class SortMergeJoin:
                 continue
 
             left_key = self._left_key(self._left_row)
+            if _has_null(left_key):
+                self._left_row = self._left_sort.next()
+                continue
             right_key = self._right_key(self._right_row)
+            if _has_null(right_key):
+                self._right_row = self._right_sort.next()
+                continue
             if left_key < right_key:
                 self._left_row = self._left_sort.next()
             elif left_key > right_key:
@@ -260,3 +268,7 @@ def _duplicate_join_positions(
 
 def _combine(left: tuple, right: tuple, drop_right: set[int]) -> tuple:
     return left + tuple(value for index, value in enumerate(right) if index not in drop_right)
+
+
+def _has_null(key: tuple) -> bool:
+    return any(value is None for value in key)
