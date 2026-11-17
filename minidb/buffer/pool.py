@@ -199,13 +199,13 @@ class BufferPool:
             if frame.dirty and (file_id is None or frame.page.file_id == file_id):
                 self._write(frame)
                 self._stats[frame.area].forced_writes += 1
-        headers = self._dirty_headers if file_id is None else self._dirty_headers & {file_id}
-        for i in sorted(headers):
-            buf = memoryview(bytearray(self.block_size))
-            write_header(buf, self._headers[i])
-            self._fm.write(BlockId(i, 0), buf)
-            self._stats[self._area[i]].forced_writes += 1
-            self._dirty_headers.discard(i)
+        for i in sorted(self._dirty_headers):
+            if file_id is None or i == file_id:
+                buf = memoryview(bytearray(self.block_size))
+                write_header(buf, self._headers[i])
+                self._fm.write(BlockId(i, 0), buf)
+                self._stats[self._area[i]].forced_writes += 1
+                self._dirty_headers.discard(i)
 
     def clear(self, *areas: Area) -> None:
         """Esvazia as áreas; erro se alguma página delas estiver pinada ou dirty."""
