@@ -199,7 +199,8 @@ class BufferPool:
             if frame.dirty and (file_id is None or frame.page.file_id == file_id):
                 self._write(frame)
                 self._stats[frame.area].forced_writes += 1
-        for i in sorted(self._dirty_headers if file_id is None else {file_id} & self._dirty_headers):
+        headers = self._dirty_headers if file_id is None else self._dirty_headers & {file_id}
+        for i in sorted(headers):
             buf = memoryview(bytearray(self.block_size))
             write_header(buf, self._headers[i])
             self._fm.write(BlockId(i, 0), buf)
