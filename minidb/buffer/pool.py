@@ -324,7 +324,7 @@ class BufferPool:
             del self._table[frame.page]
             frame.page = None
 
-    def _new_block(self, block: BlockId) -> memoryview:
+    def _new_block(self, block: BlockId) -> None:
         """Põe o bloco novo no pool zerado e dirty, sem lê-lo do disco."""
         first = self._first(block)
         i = self._table.get(first)
@@ -334,9 +334,7 @@ class BufferPool:
                 # a página já tem blocos alocados: lê-los conta como falta
                 self._count_request(self._frames[i].area, hit=False)
         frame = self._frames[i]
-        view = self._view(frame, block.block_no - first.block_no)
-        view[:] = bytes(self.block_size)
+        self._view(frame, block.block_no - first.block_no)[:] = bytes(self.block_size)
         frame.dirty = True
         # a alocação conta como uso para a política, já que não há unpin
         self.policies[frame.area].access(i)
-        return view
