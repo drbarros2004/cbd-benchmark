@@ -76,19 +76,32 @@ def test_pins_are_released_and_a_fully_pinned_area_fails(tmp_path):
 def test_block_outside_allocated_blocks_fails(tmp_path):
     pool = make_pool(tmp_path)
     f = file_on_disk(pool, "t", 2)
-    for b in (3, -1):
+    for b in (0, 3, -1):  # o bloco 0 é o cabeçalho, que nunca é página
         with pytest.raises(ValueError):
             touch(pool, f, b)
-    assert pool.pool_stats().requests == 2  # só o cabeçalho, nas alocações
+    assert pool.pool_stats().requests == 0
 
 
-def test_free_list_and_header_in_pool(tmp_path):
+def test_header_lives_with_the_open_file(tmp_path):
+    # o cabeçalho não ocupa frame: alocar em mais arquivos do que a área tem
+    # frames custa só os blocos de dados e uma gravação de cabeçalho por arquivo
+    pool = make_pool(tmp_path, work=2)
+    files = [pool.create_file(f"p{i}", Area.WORK) for i in range(16)]
+    for _ in range(10):
+        for f in files:
+            pool.allocate(f)
+    pool.force_write()
+    stats = pool.pool_stats(Area.WORK)
+    assert pool.io_stats().reads == 0
+    assert (stats.eviction_writes, stats.forced_writes) == (158, 2 + 16)
+    assert pool.io_stats().writes == 176
+
+
+def test_free_list(tmp_path):
     pool = make_pool(tmp_path)
     f = file_on_disk(pool, "t", 0)
     blocks = [pool.allocate(f) for _ in range(100)]
-    # o cabeçalho continua no pool entre as alocações
-    stats = pool.pool_stats(Area.DATA)
-    assert (stats.misses, stats.hits) == (1, 99)
+    assert pool.pool_stats(Area.DATA).requests == 0  # alocar não pede o cabeçalho
     for b in blocks[:20]:
         pool.free(b)
     assert (pool.num_blocks(f), pool.free_blocks(f)) == (101, 20)
