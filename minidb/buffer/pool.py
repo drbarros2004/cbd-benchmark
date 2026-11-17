@@ -110,9 +110,9 @@ class BufferPool:
         """Cria o arquivo, com cabeçalho no bloco 0 e area como padrão, e devolve seu file_id."""
         file_id = self._fm.create(name)
         self._area[file_id] = area
-        # cabeçalho novo, sem leitura: vai para o disco na gravação forçada
-        self._headers[file_id] = Header(1, 0, 0, self.block_size)
-        self._dirty_headers.add(file_id)
+        # cabeçalho novo, sem leitura
+        header = Header(num_blocks=1, first_free=0, free_count=0, block_size=self.block_size)
+        self._set_header(file_id, header)
         return file_id
 
     def open_file(self, name: str, area: Area) -> int:
