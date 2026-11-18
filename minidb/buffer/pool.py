@@ -44,6 +44,15 @@ class PoolStats:
         """Acertos sobre requisições; 0 sem requisições."""
         return self.hits / self.requests if self.requests else 0.0
 
+    def __sub__(self, other: "PoolStats") -> "PoolStats":
+        return PoolStats(
+            self.requests - other.requests,
+            self.hits - other.hits,
+            self.misses - other.misses,
+            self.eviction_writes - other.eviction_writes,
+            self.forced_writes - other.forced_writes,
+        )
+
 
 class ReplacementPolicy(Protocol):
     """Escolhe qual frame expulsar dentro de uma área; frames pinados nunca são candidatos."""
@@ -83,8 +92,8 @@ class BufferPool:
         self.block_size = block_size
         self._stats = {area: PoolStats() for area in Area}
         self._fm = FileManager(directory, block_size)
-        self._k = blocks_per_page
-        self._policies = policies
+        self.blocks_per_page = blocks_per_page
+        self.policies = policies
         self._frames = [
             _Frame(area, bytearray(block_size * blocks_per_page))
             for area, n in frames.items()
@@ -92,75 +101,69 @@ class BufferPool:
         ]
         self._table: dict[BlockId, int] = {}  # primeiro bloco da página -> frame
         self._area: dict[int, Area] = {}  # área padrão de cada arquivo aberto
-        # cópia derivada do cabeçalho, atualizada a cada alocação
-        self._num_blocks: dict[int, int] = {}
+        # cabeçalho de cada arquivo aberto, fora dos frames: lido ao abrir, gravado
+        # na gravação forçada se mudou
+        self._headers: dict[int, Header] = {}
+        self._dirty_headers: set[int] = set()
 
     def create_file(self, name: str, area: Area) -> int:
         """Cria o arquivo, com cabeçalho no bloco 0 e area como padrão, e devolve seu file_id."""
         file_id = self._fm.create(name)
         self._area[file_id] = area
-        # o cabeçalho é o primeiro bloco alocado: entra no pool como um bloco novo
-        self._num_blocks[file_id] = 0
+        # cabeçalho novo, sem leitura
         header = Header(num_blocks=1, first_free=0, free_count=0, block_size=self.block_size)
-        write_header(self._new_block(BlockId(file_id, 0)), header)
-        self._num_blocks[file_id] = 1
+        self._set_header(file_id, header)
         return file_id
 
     def open_file(self, name: str, area: Area) -> int:
         """Abre um arquivo existente, com area como padrão, e devolve seu file_id."""
         file_id = self._fm.open(name)
         self._area[file_id] = area
-        self._num_blocks[file_id] = 1  # só o cabeçalho, até lê-lo
-        with self.page(BlockId(file_id, 0)) as view:
-            header = read_header(view)
+        buf = memoryview(bytearray(self.block_size))
+        self._fm.read(BlockId(file_id, 0), buf)
+        # a leitura do cabeçalho conta como falta: toda leitura física vem de uma falta
+        self._count_request(area, hit=False)
+        self._headers[file_id] = header = read_header(buf)
         if header.block_size != self.block_size:
             self.close(file_id)
             raise ValueError(f"{name!r} tem blocos de {header.block_size} bytes")
-        self._num_blocks[file_id] = header.num_blocks
         return file_id
 
     def allocate(self, file_id: int) -> BlockId:
         """Aloca um bloco zerado, reaproveitando a lista de blocos livres."""
-        with self.page(BlockId(file_id, 0), write=True) as view:
-            header = read_header(view)
-            if header.first_free:
-                # o bloco reaproveitado guarda o próximo livre: é pedido como qualquer página
-                block = BlockId(file_id, header.first_free)
-                with self.page(block, write=True) as free_view:
-                    next_free = read_next_free(free_view)
-                    free_view[:] = bytes(self.block_size)
-                header = header._replace(first_free=next_free, free_count=header.free_count - 1)
-            else:
-                block = BlockId(file_id, header.num_blocks)
-                self._new_block(block)
-                header = header._replace(num_blocks=header.num_blocks + 1)
-                self._num_blocks[file_id] = header.num_blocks
-            write_header(view, header)
+        header = self._headers[file_id]
+        if header.first_free:
+            # o bloco reaproveitado guarda o próximo livre: é pedido como qualquer página
+            block = BlockId(file_id, header.first_free)
+            with self.page(block, write=True) as free_view:
+                next_free = read_next_free(free_view)
+                free_view[:] = bytes(self.block_size)
+            header = header._replace(first_free=next_free, free_count=header.free_count - 1)
+        else:
+            block = BlockId(file_id, header.num_blocks)
+            self._new_block(block)
+            header = header._replace(num_blocks=header.num_blocks + 1)
+        self._set_header(file_id, header)
         return block
 
     def free(self, block: BlockId) -> None:
         """Devolve o bloco para a lista de blocos livres do arquivo."""
         self._check(block)
-        if block.block_no == 0:
-            raise ValueError("o cabeçalho nunca fica livre")
-        with self.page(BlockId(block.file_id, 0), write=True) as view:
-            header = read_header(view)
-            with self.page(block, write=True) as free_view:
-                write_next_free(free_view, header.first_free)
-            write_header(
-                view,
-                header._replace(first_free=block.block_no, free_count=header.free_count + 1),
-            )
+        header = self._headers[block.file_id]
+        with self.page(block, write=True) as free_view:
+            write_next_free(free_view, header.first_free)
+        self._set_header(
+            block.file_id,
+            header._replace(first_free=block.block_no, free_count=header.free_count + 1),
+        )
 
     def num_blocks(self, file_id: int) -> int:
         """Número de blocos do arquivo, contando o cabeçalho e os livres."""
-        # cópia derivada, sem pedir o cabeçalho: um scan de tabela fora do pool custa b_r
-        return self._num_blocks[file_id]
+        return self._headers[file_id].num_blocks
 
     def free_blocks(self, file_id: int) -> int:
         """Número de blocos livres do arquivo, lido do cabeçalho."""
-        with self.page(BlockId(file_id, 0)) as view:
-            return read_header(view).free_count
+        return self._headers[file_id].free_count
 
     @contextmanager
     def page(
@@ -188,14 +191,21 @@ class BufferPool:
             # o dirty é ligado no unpin, não no pin: uma gravação forçada com a
             # página ainda pinada não perde o que for alterado depois dela
             frame.dirty |= write
-            self._policies[frame.area].access(i)
+            self.policies[frame.area].access(i)
 
     def force_write(self, file_id: int | None = None) -> None:
-        """Gravação forçada das páginas dirty do arquivo, ou de todas."""
+        """Gravação forçada das páginas e dos cabeçalhos dirty do arquivo, ou de todos."""
         for frame in self._frames:
             if frame.dirty and (file_id is None or frame.page.file_id == file_id):
                 self._write(frame)
                 self._stats[frame.area].forced_writes += 1
+        for i in sorted(self._dirty_headers):
+            if file_id is None or i == file_id:
+                buf = memoryview(bytearray(self.block_size))
+                write_header(buf, self._headers[i])
+                self._fm.write(BlockId(i, 0), buf)
+                self._stats[self._area[i]].forced_writes += 1
+                self._dirty_headers.discard(i)
 
     def clear(self, *areas: Area) -> None:
         """Esvazia as áreas; erro se alguma página delas estiver pinada ou dirty."""
@@ -238,12 +248,19 @@ class BufferPool:
         self._drop(frames)
         self._fm.close(file_id)
         for i in list(self._area) if file_id is None else [file_id]:
-            del self._area[i], self._num_blocks[i]
+            del self._area[i], self._headers[i]
+
+    def _set_header(self, file_id: int, header: Header) -> None:
+        """Atualiza o cabeçalho em memória; ele vai para o disco na gravação forçada."""
+        self._headers[file_id] = header
+        self._dirty_headers.add(file_id)
 
     def _check(self, block: BlockId) -> None:
-        """Erro se o bloco não está entre os alocados de um arquivo aberto, antes de expulsar."""
-        if not 0 <= block.block_no < self._num_blocks.get(block.file_id, 0):
-            raise ValueError(f"bloco fora dos blocos alocados: {block}")
+        """Erro se o bloco não é de dados alocado num arquivo aberto, antes de expulsar."""
+        header = self._headers.get(block.file_id)
+        # o bloco 0 é o cabeçalho, que fica com o arquivo aberto e nunca é página
+        if header is None or not 1 <= block.block_no < header.num_blocks:
+            raise ValueError(f"bloco fora dos blocos de dados alocados: {block}")
 
     def _count_request(self, area: Area, hit: bool) -> None:
         """Conta uma requisição à área, como acerto ou como falta."""
@@ -255,15 +272,12 @@ class BufferPool:
             stats.misses += 1
 
     def _first(self, block: BlockId) -> BlockId:
-        """Primeiro bloco da página: o cabeçalho é uma página só sua, e as de dados contam do 1."""
-        if block.block_no == 0:
-            return block
-        return BlockId(block.file_id, block.block_no - (block.block_no - 1) % self._k)
+        """Primeiro bloco da página; as páginas contam do bloco 1, depois do cabeçalho."""
+        return BlockId(block.file_id, block.block_no - (block.block_no - 1) % self.blocks_per_page)
 
     def _blocks(self, first: BlockId) -> list[BlockId]:
         """Blocos já alocados da página; só eles são lidos na falta e gravados."""
-        size = 1 if first.block_no == 0 else self._k
-        end = min(first.block_no + size, self._num_blocks[first.file_id])
+        end = min(first.block_no + self.blocks_per_page, self.num_blocks(first.file_id))
         return [BlockId(first.file_id, n) for n in range(first.block_no, end)]
 
     def _view(self, frame: _Frame, j: int) -> memoryview:
@@ -296,7 +310,7 @@ class BufferPool:
         candidates = {i for i in frames if not self._frames[i].pins}
         if not candidates:
             raise RuntimeError(f"todos os frames da área {area} estão pinados")
-        i = self._policies[area].evict(candidates)
+        i = self.policies[area].evict(candidates)
         frame = self._frames[i]
         if frame.dirty:
             self._write(frame)
@@ -310,7 +324,7 @@ class BufferPool:
             del self._table[frame.page]
             frame.page = None
 
-    def _new_block(self, block: BlockId) -> memoryview:
+    def _new_block(self, block: BlockId) -> None:
         """Põe o bloco novo no pool zerado e dirty, sem lê-lo do disco."""
         first = self._first(block)
         i = self._table.get(first)
@@ -320,9 +334,7 @@ class BufferPool:
                 # a página já tem blocos alocados: lê-los conta como falta
                 self._count_request(self._frames[i].area, hit=False)
         frame = self._frames[i]
-        view = self._view(frame, block.block_no - first.block_no)
-        view[:] = bytes(self.block_size)
+        self._view(frame, block.block_no - first.block_no)[:] = bytes(self.block_size)
         frame.dirty = True
         # a alocação conta como uso para a política, já que não há unpin
-        self._policies[frame.area].access(i)
-        return view
+        self.policies[frame.area].access(i)

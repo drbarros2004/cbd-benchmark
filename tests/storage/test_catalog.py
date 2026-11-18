@@ -91,7 +91,7 @@ def test_university_catalog_fits_one_block_and_stays_in_pool(tmp_path):
     pool.force_write()
     pool.clear(Area.CATALOG)
 
-    # a área de catálogo guarda o cabeçalho e um bloco
+    # o catálogo inteiro cabe num bloco da área
     before = pool.pool_stats(Area.CATALOG)
     assert len(catalog.tables()) == len(TABLES)
     assert pool.pool_stats(Area.CATALOG).misses - before.misses == 1
