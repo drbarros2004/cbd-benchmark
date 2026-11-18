@@ -3,6 +3,7 @@
 from bisect import bisect_left, bisect_right
 from collections.abc import Iterator
 from dataclasses import dataclass
+from itertools import accumulate
 from struct import Struct
 
 from minidb.buffer import Area, BufferPool
@@ -46,9 +47,9 @@ class BPlusFile(OrganizedFile):
     ) -> None:
         super().__init__(pool, name, schema, fields, unique=unique, area=area)
         space = pool.block_size - _HEADER.size - 4  # cabeçalho do nó e da slotted page
-        self._leaf_capacity = space // (max_encoded_size(schema) + 4)
+        self._leaf_capacity = space
         self._internal_capacity = space // (max_encoded_size(self.key_schema) + _CHILD.size + 4)
-        if self._leaf_capacity < 2 or self._internal_capacity < 2 or pool.block_size > 65535:
+        if self._leaf_capacity < 8 or self._internal_capacity < 2 or pool.block_size > 65535:
             raise ValueError("bloco pequeno para o esquema da árvore ou fora do limite da página")
 
     def create(self) -> None:
@@ -93,6 +94,30 @@ class BPlusFile(OrganizedFile):
         capacity = self._capacity(node)
         return (capacity + node.leaf) // 2
 
+    def _used(self, node: _Node) -> int:
+        return sum(len(row) + 4 for row in node.rows) if node.leaf else len(node.rows)
+
+    def _leaf_groups(self, rows: list[bytes]) -> list[list[bytes]]:
+        offsets = list(accumulate((len(row) + 4 for row in rows), initial=0))
+        total = offsets[-1]
+        capacity = self._leaf_capacity
+        candidates = [
+            i
+            for i in range(1, len(rows))
+            if offsets[i] <= capacity and total - offsets[i] <= capacity
+        ]
+        if candidates:
+            middle = min(candidates, key=lambda i: abs(total - 2 * offsets[i]))
+            return [rows[:middle], rows[middle:]]
+        # Um registro grande entre dois grupos pode exigir três folhas.
+        groups = []
+        start = 0
+        while start < len(rows):
+            end = bisect_right(offsets, offsets[start] + capacity) - 1
+            groups.append(rows[start:end])
+            start = end
+        return groups
+
     def _descend(
         self, key: tuple | None, *, right: bool = False
     ) -> tuple[int, _Node, list[tuple[int, _Node, int]]]:
@@ -110,7 +135,9 @@ class BPlusFile(OrganizedFile):
     def _split(self, node: _Node, right_number: int) -> tuple[bytes, _Node]:
         middle = len(node.rows) // 2
         if node.leaf:
-            right = _Node(True, node.link, node.rows[middle:])
+            left_rows, right_rows = self._leaf_groups(node.rows)
+            middle = len(left_rows)
+            right = _Node(True, node.link, right_rows)
             key = self._key(decode_record(self.schema, right.rows[0]))
             separator = self._encode_key(key)
             node.link = right_number
@@ -124,6 +151,8 @@ class BPlusFile(OrganizedFile):
     def insert(self, row: tuple) -> RecordId:
         """Insere o registro e propaga as divisões até a raiz."""
         encoded = encode_record(self.schema, row)
+        if len(encoded) + 4 > self._leaf_capacity:
+            raise ValueError("registro não cabe em uma folha")
         key = self._normalize_key(self._key(decode_record(self.schema, encoded)))
         number, node, path = self._descend(key, right=True)
         keys = self._keys(node)
@@ -133,18 +162,39 @@ class BPlusFile(OrganizedFile):
         node.rows.insert(slot, encoded)
         inserted = RecordId(number, slot)
 
-        while len(node.rows) > self._capacity(node):
+        if self._used(node) <= self._leaf_capacity:
+            self._write_node(number, node)
+            self.reset()
+            return inserted
+
+        groups = self._leaf_groups(node.rows)
+        numbers = [self._allocate() if number == _ROOT else number]
+        numbers.extend(self._allocate() for _ in groups[1:])
+        separators = []
+        offset = 0
+        for i, (leaf_number, rows) in enumerate(zip(numbers, groups, strict=True)):
+            following = numbers[i + 1] if i + 1 < len(numbers) else node.link
+            self._write_node(leaf_number, _Node(True, following, rows))
+            if offset <= slot < offset + len(rows):
+                inserted = RecordId(leaf_number, slot - offset)
+            offset += len(rows)
+            if i:
+                separator = self._encode_key(self._key(decode_record(self.schema, rows[0])))
+                separators.append(_CHILD.pack(leaf_number) + separator)
+        if not path:
+            self._write_node(_ROOT, _Node(False, numbers[0], separators))
+            self.reset()
+            return inserted
+        number, node, child_index = path.pop()
+        node.rows[child_index:child_index] = separators
+        while self._used(node) > self._internal_capacity:
             right_number = self._allocate()
             separator, right = self._split(node, right_number)
-            if inserted.block_no == number and node.leaf and slot >= len(node.rows):
-                inserted = RecordId(right_number, slot - len(node.rows))
             self._write_node(right_number, right)
             if not path:
                 left_number = self._allocate()
                 self._write_node(left_number, node)
                 self._write_node(_ROOT, _Node(False, left_number, [separator]))
-                if inserted.block_no == _ROOT:
-                    inserted = RecordId(left_number, slot)
                 break
             self._write_node(number, node)
             number, node, child_index = path.pop()
@@ -186,7 +236,7 @@ class BPlusFile(OrganizedFile):
         number = record_id.block_no
         node = self._read_node(number)
         del node.rows[record_id.slot_no]
-        while path and len(node.rows) < self._minimum(node):
+        while path and self._used(node) < self._minimum(node):
             parent_number, parent, index = path.pop()
             children = parent.children()
             left_index = max(index - 1, 0)
@@ -199,7 +249,7 @@ class BPlusFile(OrganizedFile):
                 bridge = parent.rows[left_index][_CHILD.size :]
                 left.rows.append(_CHILD.pack(right.link) + bridge)
             left.rows.extend(right.rows)
-            if len(left.rows) > self._capacity(left):
+            if self._used(left) > self._capacity(left):
                 parent.rows[left_index], right = self._split(left, right_number)
                 self._write_node(left_number, left)
                 self._write_node(right_number, right)

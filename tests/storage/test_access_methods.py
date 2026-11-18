@@ -8,6 +8,7 @@ from test_record_heap import make_pool
 
 from minidb.buffer import Area
 from minidb.storage import BPlusFile, BPlusIndex, Field, FieldType, HashFile, HashIndex, Schema
+from minidb.storage.record import max_encoded_size
 
 SCHEMA = Schema("sample", (Field("id", FieldType.INT), Field("group", FieldType.INT)), ("id",))
 
@@ -18,9 +19,19 @@ def check_tree(tree):
     def visit(number, depth, lower=None, upper=None):
         node = tree._read_node(number)
         keys = tree._keys(node)
-        assert len(keys) <= tree._capacity(node)
-        if depth:
-            assert len(keys) >= tree._minimum(node)
+        if node.leaf:
+            used = sum(len(row) + 4 for row in node.rows)
+            capacity = tree.pool.block_size - 9
+            assert used <= capacity
+            if depth:
+                # A divisão respeita registros inteiros de tamanho variável.
+                largest = max_encoded_size(tree.schema) + 4
+                assert node.rows
+                assert used >= max(0, (capacity - largest) // 2)
+        else:
+            assert len(keys) <= tree._capacity(node)
+            if depth:
+                assert len(keys) >= tree._minimum(node)
         assert keys == sorted(keys)
         assert all(lower is None or lower <= key for key in keys)
         assert all(upper is None or key <= upper for key in keys)
@@ -233,3 +244,79 @@ def test_bplus_index_resolves_hash_pointers_after_overflow_and_slot_reuse(tmp_pa
     ]
     index.close()
     table.close()
+
+
+def test_bplus_short_records_use_available_leaf_bytes(tmp_path):
+    schema = Schema(
+        "variable", (Field("id", FieldType.INT), Field("text", FieldType.VARCHAR, 40)), ("id",)
+    )
+    pool = make_pool(tmp_path, block_size=128)
+    tree = BPlusFile(pool, "tree", schema, ("id",), unique=True)
+    tree.create()
+    rows = [(i, "x") for i in range(8)]
+    for row in rows:
+        pointer = tree.insert(row)
+        assert tree.read(pointer) == row
+    assert tree.height == 1
+    assert [row for _, row in tree.find_ordered()] == rows
+    tree.close()
+
+
+def test_bplus_large_middle_record_splits_into_three_leaves(tmp_path):
+    schema = Schema(
+        "variable", (Field("id", FieldType.INT), Field("text", FieldType.VARCHAR, 150)), ("id",)
+    )
+    pool = make_pool(tmp_path, block_size=192)
+    tree = BPlusFile(pool, "tree", schema, ("id",), unique=True)
+    tree.create()
+    rows = [(1, "x" * 80), (3, "x" * 70), (2, "x" * 140)]
+    for row in rows:
+        assert tree.read(tree.insert(row)) == row
+    check_tree(tree)
+    assert [row for _, row in tree.find_ordered()] == sorted(rows)
+    tree.delete(tree.find(2)[0])
+    check_tree(tree)
+    assert [row for _, row in tree.find_ordered()] == [rows[0], rows[1]]
+    tree.close()
+
+
+def test_bplus_rejects_oversized_row_without_changing_tree(tmp_path):
+    schema = Schema(
+        "variable", (Field("id", FieldType.INT), Field("text", FieldType.VARCHAR, 200)), ("id",)
+    )
+    pool = make_pool(tmp_path, block_size=128)
+    tree = BPlusFile(pool, "tree", schema, ("id",), unique=True)
+    tree.create()
+    tree.insert((1, "small"))
+    with pytest.raises(ValueError, match="não cabe"):
+        tree.insert((2, "x" * 200))
+    assert [row for _, row in tree.find_ordered()] == [(1, "small")]
+    assert tree.data_blocks == 1
+    tree.close()
+
+
+@given(st.lists(st.integers(0, 150), min_size=35, max_size=55))
+@settings(max_examples=30, deadline=None)
+def test_bplus_variable_leaf_splits_and_merges_preserve_rows(lengths):
+    schema = Schema(
+        "variable", (Field("id", FieldType.INT), Field("text", FieldType.VARCHAR, 150)), ("id",)
+    )
+    with TemporaryDirectory() as directory:
+        pool = make_pool(Path(directory), block_size=192)
+        tree = BPlusFile(pool, "tree", schema, ("id",), unique=True)
+        tree.create()
+        rows = [(i, "x" * size) for i, size in enumerate(lengths)]
+        for row in rows[::2] + rows[1::2]:
+            assert tree.read(tree.insert(row)) == row
+            check_tree(tree)
+        tree.close()
+        tree.open()
+        assert [row for _, row in tree.find_ordered()] == rows
+        remaining = dict(rows)
+        for i, _ in rows[1::2] + rows[::2]:
+            tree.delete(tree.find(i)[0])
+            del remaining[i]
+            check_tree(tree)
+            assert [row for _, row in tree.find_ordered()] == list(remaining.items())
+        assert tree.height == 1
+        tree.close()
