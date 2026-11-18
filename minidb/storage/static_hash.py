@@ -5,9 +5,9 @@ from struct import Struct
 from zlib import crc32
 
 from minidb.buffer import Area, BufferPool
-from minidb.storage.heap import RecordId
 from minidb.storage.organized import Item, OrganizedFile
 from minidb.storage.page import (
+    RecordId,
     delete_record,
     free_space,
     initialize_page,

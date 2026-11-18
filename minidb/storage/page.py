@@ -1,10 +1,19 @@
 """Slotted page com diretório de slots no início e registros no fim do bloco."""
 
 import struct
+from dataclasses import dataclass
 
 _HEADER = struct.Struct("<HH")  # número de slots, início dos registros
 _SLOT = struct.Struct("<HH")  # posição, tamanho
 _MAX_PAGE = 0xFFFF  # posições e tamanhos têm 16 bits
+
+
+@dataclass(frozen=True)
+class RecordId:
+    """Ponteiro de registro dentro de um arquivo de dados."""
+
+    block_no: int
+    slot_no: int
 
 
 def max_record_size(page_size: int) -> int:

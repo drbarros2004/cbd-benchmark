@@ -5,7 +5,7 @@ from math import isnan
 
 from minidb.buffer import Area, BufferPool
 from minidb.files import BlockId
-from minidb.storage.heap import RecordId
+from minidb.storage.page import RecordId
 from minidb.storage.record import decode_record, encode_record
 from minidb.storage.schema import Schema
 

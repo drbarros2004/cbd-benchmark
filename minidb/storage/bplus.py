@@ -7,9 +7,8 @@ from itertools import accumulate
 from struct import Struct
 
 from minidb.buffer import Area, BufferPool
-from minidb.storage.heap import RecordId
 from minidb.storage.organized import Item, OrganizedFile
-from minidb.storage.page import initialize_page, insert_record, records
+from minidb.storage.page import RecordId, initialize_page, insert_record, records
 from minidb.storage.record import decode_record, encode_record, max_encoded_size
 from minidb.storage.schema import Schema
 

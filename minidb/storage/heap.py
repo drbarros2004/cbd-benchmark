@@ -1,10 +1,9 @@
 """Heap file com mapa de espaço livre e varredura registro a registro."""
 
-from dataclasses import dataclass
-
 from minidb.buffer import Area, BufferPool
 from minidb.files import BlockId
 from minidb.storage.page import (
+    RecordId,
     delete_record,
     free_space,
     initialize_page,
@@ -15,14 +14,6 @@ from minidb.storage.page import (
 )
 from minidb.storage.record import decode_record, encode_record
 from minidb.storage.schema import Schema, check_value
-
-
-@dataclass(frozen=True)
-class RecordId:
-    """Ponteiro de registro dentro de um arquivo de dados."""
-
-    block_no: int
-    slot_no: int
 
 
 class HeapFile:

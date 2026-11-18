@@ -5,8 +5,8 @@ from struct import Struct
 
 from minidb.buffer import Area, BufferPool
 from minidb.storage.bplus import BPlusFile
-from minidb.storage.heap import RecordId
 from minidb.storage.page import (
+    RecordId,
     free_space,
     initialize_page,
     insert_record,
