@@ -95,17 +95,12 @@ class BPlusIndex(_Index[BPlusFile]):
         schema: Schema,
         fields: tuple[str, ...],
         *,
-        reference_fields: tuple[str, ...] = (),
+        primary: BPlusFile | None = None,
     ) -> None:
         entries = _entry_schema(schema, fields, "$head")
         super().__init__(BPlusFile(pool, name, entries, fields, unique=True, area=Area.INDEX))
         self.pool = pool
-        positions = tuple(schema.names.index(field) for field in reference_fields)
-        self._reference_schema = (
-            Schema(schema.name, tuple(schema.fields[i] for i in positions), reference_fields)
-            if positions
-            else None
-        )
+        self._reference_schema = None if primary is None else primary.reference_schema
 
     def _encode(self, reference: Reference) -> bytes:
         if self._reference_schema is None:

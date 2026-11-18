@@ -46,9 +46,20 @@ class BPlusFile(OrganizedFile):
         area: Area = Area.DATA,
     ) -> None:
         super().__init__(pool, name, schema, fields, unique=unique, area=area)
+        sort_fields = fields
+        if not unique:
+            if not schema.key:
+                raise ValueError("organização NOT UNIQUE exige chave primária para desempate")
+            sort_fields += tuple(name for name in schema.key if name not in fields)
+        self._sort_positions = tuple(schema.names.index(name) for name in sort_fields)
+        self.reference_schema = Schema(
+            name, tuple(schema.fields[i] for i in self._sort_positions), sort_fields
+        )
         space = pool.block_size - _HEADER.size - 4  # cabeçalho do nó e da slotted page
         self._leaf_capacity = space
-        self._internal_capacity = space // (max_encoded_size(self.key_schema) + _CHILD.size + 4)
+        self._internal_capacity = space // (
+            max_encoded_size(self.reference_schema) + _CHILD.size + 4
+        )
         if self._leaf_capacity < 8 or self._internal_capacity < 2 or pool.block_size > 65535:
             raise ValueError("bloco pequeno para o esquema da árvore ou fora do limite da página")
 
@@ -82,10 +93,24 @@ class BPlusFile(OrganizedFile):
                 for row in node.rows:
                     insert_record(payload, row)
 
-    def _keys(self, node: _Node) -> list[tuple]:
+    def _sort_key(self, row: tuple) -> tuple:
+        return tuple(row[i] for i in self._sort_positions)
+
+    def reference(self, row: tuple) -> tuple:
+        """Devolve a chave completa estável usada pelos índices secundários."""
+        canonical = decode_record(self.schema, encode_record(self.schema, row))
+        return self._sort_key(canonical)
+
+    def _encode_reference(self, key: tuple) -> bytes:
+        self._encode_key(key[: len(self.positions)])
+        return encode_record(self.reference_schema, key)
+
+    def _keys(self, node: _Node, length: int | None = None) -> list[tuple]:
         if node.leaf:
-            return [_order(self._key(decode_record(self.schema, row))) for row in node.rows]
-        return [_order(decode_record(self.key_schema, row[_CHILD.size :])) for row in node.rows]
+            keys = [self._sort_key(decode_record(self.schema, row)) for row in node.rows]
+        else:
+            keys = [decode_record(self.reference_schema, row[_CHILD.size :]) for row in node.rows]
+        return [_order(key[:length]) for key in keys]
 
     def _capacity(self, node: _Node) -> int:
         return self._leaf_capacity if node.leaf else self._internal_capacity
@@ -126,7 +151,7 @@ class BPlusFile(OrganizedFile):
         node = self._read_node(number)
         locate = bisect_right if right else bisect_left
         while not node.leaf:
-            index = 0 if key is None else locate(self._keys(node), _order(key))
+            index = 0 if key is None else locate(self._keys(node, len(key)), _order(key))
             path.append((number, node, index))
             number = node.children()[index]
             node = self._read_node(number)
@@ -138,8 +163,8 @@ class BPlusFile(OrganizedFile):
             left_rows, right_rows = self._leaf_groups(node.rows)
             middle = len(left_rows)
             right = _Node(True, node.link, right_rows)
-            key = self._key(decode_record(self.schema, right.rows[0]))
-            separator = self._encode_key(key)
+            key = self._sort_key(decode_record(self.schema, right.rows[0]))
+            separator = self._encode_reference(key)
             node.link = right_number
         else:
             pivot = node.rows[middle]
@@ -153,11 +178,12 @@ class BPlusFile(OrganizedFile):
         encoded = encode_record(self.schema, row)
         if len(encoded) + 4 > self._leaf_capacity:
             raise ValueError("registro não cabe em uma folha")
-        key = self._normalize_key(self._key(decode_record(self.schema, encoded)))
+        key = self._sort_key(decode_record(self.schema, encoded))
+        self._encode_reference(key)
         number, node, path = self._descend(key, right=True)
         keys = self._keys(node)
         slot = bisect_right(keys, _order(key))
-        if self.unique and slot and keys[slot - 1] == _order(key):
+        if slot and keys[slot - 1] == _order(key):
             raise ValueError("chave duplicada")
         node.rows.insert(slot, encoded)
         inserted = RecordId(number, slot)
@@ -179,7 +205,9 @@ class BPlusFile(OrganizedFile):
                 inserted = RecordId(leaf_number, slot - offset)
             offset += len(rows)
             if i:
-                separator = self._encode_key(self._key(decode_record(self.schema, rows[0])))
+                separator = self._encode_reference(
+                    self._sort_key(decode_record(self.schema, rows[0]))
+                )
                 separators.append(_CHILD.pack(leaf_number) + separator)
         if not path:
             self._write_node(_ROOT, _Node(False, numbers[0], separators))
@@ -204,8 +232,22 @@ class BPlusFile(OrganizedFile):
         self.reset()
         return inserted
 
-    def read(self, record_id: RecordId) -> tuple:
-        """Lê um registro pelo ponteiro físico atual da folha."""
+    def _locate_reference(
+        self, reference: tuple
+    ) -> tuple[int, _Node, list[tuple[int, _Node, int]], int]:
+        key = decode_record(self.reference_schema, self._encode_reference(reference))
+        number, node, path = self._descend(key, right=True)
+        keys = self._keys(node)
+        slot = bisect_left(keys, _order(key))
+        if slot == len(keys) or keys[slot] != _order(key):
+            raise KeyError(reference)
+        return number, node, path, slot
+
+    def read(self, record_id: RecordId | tuple) -> tuple:
+        """Lê por chave completa ou pelo ponteiro físico atual da folha."""
+        if isinstance(record_id, tuple):
+            _, node, _, slot = self._locate_reference(record_id)
+            return decode_record(self.schema, node.rows[slot])
         if record_id.block_no < _ROOT or record_id.slot_no < 0:
             raise KeyError(record_id)
         node = self._read_node(record_id.block_no)
@@ -213,29 +255,15 @@ class BPlusFile(OrganizedFile):
             raise KeyError(record_id)
         return decode_record(self.schema, node.rows[record_id.slot_no])
 
-    def _leaf_path(
-        self, number: int, node: _Node, key: tuple, target: int
-    ) -> list[tuple[int, _Node, int]] | None:
-        if node.leaf:
-            return [] if number == target else None
-        keys = self._keys(node)
-        children = node.children()
-        for index in range(bisect_left(keys, key), bisect_right(keys, key) + 1):
-            child = children[index]
-            path = self._leaf_path(child, self._read_node(child), key, target)
-            if path is not None:
-                return [(number, node, index), *path]
-        return None
-
-    def delete(self, record_id: RecordId) -> None:
+    def delete(self, record_id: RecordId | tuple) -> None:
         """Remove o registro e restaura a ocupação por redistribuição ou fusão."""
-        key = _order(self._key(self.read(record_id)))
-        path = self._leaf_path(_ROOT, self._read_node(_ROOT), key, record_id.block_no)
-        if path is None:
+        reference = (
+            record_id if isinstance(record_id, tuple) else self._sort_key(self.read(record_id))
+        )
+        number, node, path, slot = self._locate_reference(reference)
+        if isinstance(record_id, RecordId) and record_id != RecordId(number, slot):
             raise KeyError(record_id)
-        number = record_id.block_no
-        node = self._read_node(number)
-        del node.rows[record_id.slot_no]
+        del node.rows[slot]
         while path and self._used(node) < self._minimum(node):
             parent_number, parent, index = path.pop()
             children = parent.children()
@@ -283,7 +311,7 @@ class BPlusFile(OrganizedFile):
         start = 0
         if low is not None:
             locate = bisect_left if include_low else bisect_right
-            start = locate(self._keys(node), _order(low))
+            start = locate(self._keys(node, len(low)), _order(low))
         high_order = None if high is None else _order(high)
         low_order = None if low is None else _order(low)
         while True:

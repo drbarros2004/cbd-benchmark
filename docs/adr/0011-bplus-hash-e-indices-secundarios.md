@@ -2,7 +2,7 @@
 
 ## B+ tree
 
-Os registros ficam nas folhas, em ordem pela tupla de campos de organização. O nó interno guarda o primeiro filho no cabeçalho e um separador com o ponteiro para cada filho seguinte. A busca começa pelo lado esquerdo quando o separador coincide com o limite inferior da faixa, pois as repetições podem ocupar folhas vizinhas. As folhas encadeadas permitem continuar a leitura sem voltar à raiz.
+Os registros ficam nas folhas, em ordem pela tupla de campos de organização. Na organização NOT UNIQUE, acrescentamos os campos da chave primária que ainda não aparecem nessa tupla. A organização continua definida pelo campo NOT UNIQUE; a chave primária só desempata seus valores repetidos. Os separadores internos usam a chave completa. Uma busca somente pelo campo de organização compara o prefixo e começa no lado esquerdo quando o separador coincide com o limite inferior da faixa. As folhas encadeadas permitem continuar a leitura sem voltar à raiz.
 
 Cada nó ocupa um bloco. A folha usa o tamanho real dos registros codificados, incluindo quatro bytes de slot por registro. Ela divide quando esses bytes excedem o espaço útil, após descontar os cabeçalhos do nó e da slotted page. A divisão escolhe o corte que mais aproxima as duas metades em bytes, mantendo a ordem e fazendo cada registro caber inteiro. Um registro maior que uma folha é rejeitado antes de alterar o arquivo. Um registro grande entre dois grupos pode exigir três folhas.
 
@@ -10,7 +10,9 @@ A remoção tenta restaurar metade do espaço útil com uma folha irmã. Se os r
 
 Silberschatz, Korth e Sudarshan, *Database System Concepts*, 7ª edição, §14.4.1, p. 650–652, descreve registros nas folhas e redistribuição entre blocos; §14.4.3, p. 653, usa espaço ocupado para entradas de comprimento variável. A divisão por bytes evita reservar o tamanho máximo de cada VARCHAR quando seu valor real é menor.
 
-Uma alteração na folha pode mudar o ponteiro físico de um registro primário da B+ tree. No índice secundário dessa organização, a referência lógica guarda o campo de organização e, se ele permite duplicatas, também a chave primária para identificar o registro entre os encontrados. Heap e hash podem usar o ponteiro físico, pois os slots dos demais registros sobrevivem a inserções e remoções.
+Uma alteração na folha pode mudar o ponteiro físico de um registro primário da B+ tree. O índice secundário recebe a organização primária em seu parâmetro primary e deriva dela o esquema da referência lógica. BPlusFile.reference devolve a chave completa; read e delete aceitam essa tupla e chegam ao registro por uma descida desde a raiz, mesmo com muitas repetições do campo de organização. Uma leitura com área de dados vazia pede h blocos, onde h é a altura da árvore. As buscas find e find_all mantêm a consulta por campo de organização, e as faixas usam esse mesmo prefixo. Heap e hash usam o ponteiro físico, pois os slots dos demais registros sobrevivem a inserções e remoções.
+
+Silberschatz, Korth e Sudarshan, *Database System Concepts*, 7ª edição, §14.3.5, p. 649–650, descreve o uso da chave primária para distinguir valores repetidos; §14.4.2, p. 652–653, descreve referências lógicas em índices secundários quando os registros podem mudar de bloco. Esses dois mecanismos juntos permitem resolver cada referência com uma busca pela chave completa, com custo proporcional à altura.
 
 ## Hash estático
 

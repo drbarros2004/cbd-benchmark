@@ -153,14 +153,13 @@ def test_bplus_index_logical_reference_survives_primary_leaf_splits(tmp_path, un
     fields = ("id",) if unique else ("group",)
     tree = BPlusFile(pool, "primary", SCHEMA, fields, unique=unique)
     other_field = "group" if unique else "id"
-    reference_fields = ("id",) if unique else ("group", "id")
-    index = BPlusIndex(pool, "secondary", SCHEMA, (other_field,), reference_fields=reference_fields)
+    index = BPlusIndex(pool, "secondary", SCHEMA, (other_field,), primary=tree)
     tree.create()
     index.create()
     for i in reversed(range(30)):
         tree.insert((i, 3))
         secondary = 3 if unique else i
-        reference = (i,) if unique else (3, i)
+        reference = tree.reference((i, 3))
         index.insert(secondary, reference)
     tree.close()
     index.close()
@@ -169,8 +168,7 @@ def test_bplus_index_logical_reference_survives_primary_leaf_splits(tmp_path, un
     references = list(index.find_all(3 if unique else 29))
     assert len(references) == (30 if unique else 1)
     for reference in references:
-        matches = tree.find_all(reference[0])
-        assert [row for _, row in matches if row[0] == reference[-1]] == [(reference[-1], 3)]
+        assert tree.read(reference) == (reference[-1], 3)
     index.close()
     tree.close()
 
@@ -320,3 +318,47 @@ def test_bplus_variable_leaf_splits_and_merges_preserve_rows(lengths):
             assert [row for _, row in tree.find_ordered()] == list(remaining.items())
         assert tree.height == 1
         tree.close()
+
+
+def test_bplus_nonunique_reads_complete_reference_in_one_descent(tmp_path):
+    pool = make_pool(tmp_path, block_size=64)
+    tree = BPlusFile(pool, "tree", SCHEMA, ("group",), unique=False)
+    tree.create()
+    for i in reversed(range(150)):
+        tree.insert((i, 7))
+    height = tree.height
+    pool.force_write()
+    pool.clear(Area.DATA)
+    before = pool.pool_stats(Area.DATA)
+    assert tree.read((7, 149)) == (149, 7)
+    after = pool.pool_stats(Area.DATA)
+    assert after.requests - before.requests == height
+    assert after.misses - before.misses == height
+    assert [row[0] for _, row in tree.find_all(7)] == list(range(150))
+    assert list(tree.find_ordered(7, 7, include_lower=False)) == []
+    tree.delete((7, 149))
+    with pytest.raises(KeyError):
+        tree.read((7, 149))
+    assert tree.read((7, 148)) == (148, 7)
+    tree.close()
+
+
+def test_bplus_nonunique_tiebreaks_with_remaining_composite_primary_key(tmp_path):
+    schema = Schema(
+        "composite",
+        (Field("group", FieldType.INT), Field("id", FieldType.INT), Field("value", FieldType.INT)),
+        ("group", "id"),
+    )
+    pool = make_pool(tmp_path, block_size=128)
+    tree = BPlusFile(pool, "tree", schema, ("group",), unique=False)
+    tree.create()
+    rows = [(7, i, 2) for i in reversed(range(30))]
+    for row in rows:
+        tree.insert(row)
+    assert tree.reference_schema.names == ("group", "id")
+    assert tree.reference((7, 29, 2)) == (7, 29)
+    assert tree.read((7, 29)) == (7, 29, 2)
+    with pytest.raises(ValueError, match="duplicada"):
+        tree.insert((7, 29, 4))
+    assert [row for _, row in tree.find_all(7)] == sorted(rows)
+    tree.close()
