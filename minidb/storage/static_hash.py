@@ -33,7 +33,7 @@ class HashFile(OrganizedFile):
         fields: tuple[str, ...],
         *,
         unique: bool,
-        buckets: int = 16,
+        buckets: int,
         area: Area = Area.DATA,
     ) -> None:
         super().__init__(pool, name, schema, fields, unique=unique, area=area)

@@ -61,7 +61,7 @@ class HashIndex(_Index[HashFile]):
         schema: Schema,
         fields: tuple[str, ...],
         *,
-        buckets: int = 16,
+        buckets: int,
     ) -> None:
         entries = _entry_schema(schema, fields, "$block", "$slot")
         super().__init__(

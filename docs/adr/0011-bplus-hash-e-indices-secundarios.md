@@ -10,9 +10,13 @@ Uma alteração na folha pode mudar o ponteiro físico de um registro primário 
 
 ## Hash estático
 
-O arquivo grava o número de buckets e reserva um bloco inicial contíguo por bucket. CRC32 da chave binária determina o bucket por módulo, com distribuição reproduzível entre processos. Cada bloco tem uma slotted page e um ponteiro de overflow. A inserção reaproveita espaço na cadeia e aloca outro bloco sob demanda. Um bloco de overflow vazio volta à lista de blocos livres. Valores muito frequentes podem produzir cadeias longas mesmo com mais buckets, pois todos os registros da mesma chave encaminham para o mesmo bucket.
+O arquivo grava o número de buckets e reserva um bloco inicial contíguo por bucket. CRC32 da chave binária determina o bucket por módulo, com distribuição reproduzível entre processos. As chaves do domínio universitário são inteiros, códigos, textos, datas ou tuplas desses valores. A codificação do registro delimita os campos variáveis, e o CRC32 mistura os bytes dessas representações, inclusive os prefixos comuns dos códigos e os valores inteiros consecutivos. O objetivo é dispersar esses valores no domínio da bancada. O fator de carga e as cadeias medidas permitem conferir essa escolha com os dados reais.
 
-O número de buckets é um parâmetro da montagem. A bancada pode escolhê-lo em função do volume e do fator de carga desejado, mantendo-o fixo durante a medição. O hash secundário UNIQUE usa o mesmo formato e guarda a chave com o ponteiro físico do heap.
+Cada bloco tem uma slotted page e um ponteiro de overflow. A inserção reaproveita espaço na cadeia e aloca outro bloco sob demanda. Um bloco de overflow vazio volta à lista de blocos livres. No hash estático, registros com valor repetido ficam no mesmo bucket e sua cadeia de overflow. Esse desbalanceamento faz parte do custo medido, inclusive quando mais buckets deixam outros blocos vazios.
+
+O número de buckets é obrigatório na construção do arquivo e do índice. A montagem usa M = ⌈r / (bfr · f)⌉, onde r é o número esperado de registros, bfr é a quantidade estimada por bloco de bucket, já descontados o ponteiro e os cabeçalhos, e f é o fator de carga escolhido entre 0,7 e 0,9. Para registros variáveis, bfr usa o tamanho médio codificado da base e o custo dos slots. A montagem mantém M fixo durante a medição. O hash secundário UNIQUE aplica a mesma regra às suas entradas e guarda a chave com o ponteiro físico do heap.
+
+Elmasri e Navathe, *Fundamentals of Database Systems*, 7ª edição, §16.8.1, p. 575, recomenda ocupação entre 70% e 90%; §16.8.2, p. 575–577, estende o endereçamento para buckets em disco e trata overflow. A fórmula acima adapta a ocupação por endereço à capacidade de vários registros em cada bucket.
 
 ## Listas do índice secundário
 

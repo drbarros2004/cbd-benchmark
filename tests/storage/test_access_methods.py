@@ -86,7 +86,8 @@ def test_hash_search_and_delete_through_overflow(tmp_path):
 @pytest.mark.parametrize("kind", [HashFile, BPlusFile])
 def test_primary_unique_rejects_duplicate_keys(tmp_path, kind):
     pool = make_pool(tmp_path)
-    table = kind(pool, "unique", SCHEMA, ("id",), unique=True)
+    parameters = {"buckets": 1} if kind is HashFile else {}
+    table = kind(pool, "unique", SCHEMA, ("id",), unique=True, **parameters)
     table.create()
     table.insert((1, 2))
     with pytest.raises(ValueError, match="duplicada"):
@@ -170,7 +171,7 @@ def test_hash_reopens_with_persisted_bucket_count(tmp_path):
     for i in range(-20, 25):
         table.insert((i, 2))
     table.close()
-    reopened = HashFile(pool, "hash", SCHEMA, ("id",), unique=True)
+    reopened = HashFile(pool, "hash", SCHEMA, ("id",), buckets=1, unique=True)
     reopened.open()
     assert reopened.buckets == 7
     for i in range(-20, 25):
@@ -181,6 +182,13 @@ def test_hash_reopens_with_persisted_bucket_count(tmp_path):
         rows.append(item[1])
     assert sorted(rows) == [(i, 2) for i in range(-20, 25)]
     reopened.close()
+
+
+@pytest.mark.parametrize("kind", [HashFile, HashIndex])
+def test_hash_requires_explicit_bucket_count(tmp_path, kind):
+    parameters = {"unique": True} if kind is HashFile else {}
+    with pytest.raises(TypeError, match="buckets"):
+        kind(make_pool(tmp_path), "hash", SCHEMA, ("id",), **parameters)
 
 
 def test_bplus_index_releases_empty_posting_chain(tmp_path):
