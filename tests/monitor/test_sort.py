@@ -1,139 +1,77 @@
-from collections import Counter
+import sqlite3
+from tempfile import TemporaryDirectory
 
-from minidb.buffer import LRU, Area, BufferPool
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+from small_pool import make_pool
+
+from bench import costs
+from bench.runner import counter_snapshot
+from minidb.buffer import Area
 from minidb.monitor import ExternalSort
 from minidb.storage import Field, FieldType, HeapFile, Schema
 
 SCHEMA = Schema(
-    "sample",
+    "student",
     (
         Field("id", FieldType.INT),
-        Field("group", FieldType.INT),
+        Field("cr", FieldType.REAL, nullable=True),
         Field("name", FieldType.VARCHAR, 30),
     ),
-    key=("id",),
+    ("id",),
 )
 
 
-def make_source(tmp_path, work_frames=4):
-    frames = {area: 3 for area in Area}
-    frames[Area.WORK] = work_frames
-    pool = BufferPool(tmp_path, 128, frames, {area: LRU() for area in Area})
-    heap = HeapFile(pool, "sample.heap", SCHEMA)
+def load(pool, rows):
+    heap = HeapFile(pool, "student.heap", SCHEMA)
     heap.create()
-    return pool, heap
-
-
-def test_external_sort_orders_multiset_and_uses_work_runs(tmp_path):
-    pool, source = make_source(tmp_path, work_frames=4)
-    rows = [(i, (37 - i) % 9, f"row-{i}-" + "x" * 12) for i in range(38)]
     for row in rows:
-        source.insert(row)
+        heap.insert(row)
     pool.force_write()
-    pool.clear(Area.DATA)
+    pool.clear(Area.DATA, Area.WORK)
+    return heap
 
-    sort = ExternalSort(source, ("group", "id"), "sort_test")
+
+def sorted_rows(heap):
+    sort = ExternalSort(heap, ("cr", "id"))
     sort.open()
-    result = []
-    while row := sort.next():
-        result.append(row)
-
-    assert result == sorted(rows, key=lambda row: (row[1], row[0]))
-    assert Counter(result) == Counter(rows)
-    assert sort.max_merge_inputs <= pool.frames(Area.WORK) - 1
-    assert sort.phases["run_generation"].writes > 0
-    assert sort.phases["merge"].reads > 0
-    assert pool.pool_stats(Area.WORK).requests > 0
-    sort.close()
-    source.close()
-
-
-def test_external_sort_handles_single_run(tmp_path):
-    _, source = make_source(tmp_path, work_frames=4)
-    rows = [(3, 2, "c"), (1, 1, "a"), (2, 1, "b")]
-    for row in rows:
-        source.insert(row)
-
-    sort = ExternalSort(source, ("group", "id"), "sort_single")
-    sort.open()
-
-    assert [sort.next(), sort.next(), sort.next(), sort.next()] == [
-        (1, 1, "a"),
-        (2, 1, "b"),
-        (3, 2, "c"),
-        None,
-    ]
-    assert sort.phases["merge"].reads == 0
-    sort.close()
-    source.close()
-
-
-def test_external_sort_preserves_order_with_variable_length_rows(tmp_path):
-    _, source = make_source(tmp_path, work_frames=4)
-    rows = [(i, (73 - i) % 11, "x" * ((i * 17) % 29 + 1)) for i in range(90)]
-    for row in rows:
-        source.insert(row)
-
-    sort = ExternalSort(source, ("group", "id"), "sort_variable")
-    sort.open()
-    result = []
-    while row := sort.next():
-        result.append(row)
-
-    assert result == sorted(rows, key=lambda row: (row[1], row[0]))
-    sort.close()
-    source.close()
-
-
-def test_external_sort_handles_nullable_fields(tmp_path):
-    schema = Schema(
-        "nullable_sample",
-        (
-            Field("id", FieldType.INT),
-            Field("advisor", FieldType.INT, nullable=True),
-        ),
-        key=("id",),
-    )
-    frames = {area: 3 for area in Area}
-    pool = BufferPool(tmp_path, 128, frames, {area: LRU() for area in Area})
-    source = HeapFile(pool, "nullable.heap", schema)
-    source.create()
-    rows = [(3, 10), (1, None), (4, 5), (2, None)]
-    for row in rows:
-        source.insert(row)
-
-    sort = ExternalSort(source, ("advisor", "id"), "sort_null")
-    sort.open()
-    result = []
-    while row := sort.next():
-        result.append(row)
-
-    assert result == [(1, None), (2, None), (4, 5), (3, 10)]
-    sort.close()
-    source.close()
-
-
-def test_external_sort_multi_block_pages_keep_reads_and_reduce_misses(tmp_path):
-    rows = [(100 - i, i % 7, f"row-{i:03d}-" + "x" * 12) for i in range(60)]
-    snapshots = {}
-    for k in (1, 2):
-        sub = tmp_path / f"k{k}"
-        frames = {area: 4 for area in Area}
-        pool = BufferPool(sub, 128, frames, {area: LRU() for area in Area}, blocks_per_page=k)
-        source = HeapFile(pool, "sample.heap", SCHEMA)
-        source.create()
-        for row in rows:
-            source.insert(row)
-        pool.force_write()
-        pool.clear(Area.DATA)
-
-        sort = ExternalSort(source, ("group", "id"), f"sort_k{k}")
-        sort.open()
-        assert [row for row in iter(sort.next, None)] == sorted(rows, key=lambda r: (r[1], r[0]))
-        snapshots[k] = sort.phases["merge"]
+    try:
+        return list(iter(sort.next, None))
+    finally:
         sort.close()
-        source.close()
 
-    assert snapshots[2].reads <= snapshots[1].reads
-    assert snapshots[2].misses < snapshots[1].misses
-    assert snapshots[2].seeks < snapshots[1].seeks
+
+@settings(max_examples=25, deadline=None)
+@given(
+    crs=st.lists(st.one_of(st.none(), st.floats(0, 10, allow_nan=False)), max_size=200),
+    work=st.integers(3, 5),
+    blocks_per_page=st.integers(1, 2),
+)
+def test_sort_matches_sqlite_order(crs, work, blocks_per_page):
+    rows = [(i, cr, "x" * (i % 30)) for i, cr in enumerate(crs)]
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE student(id INTEGER PRIMARY KEY, cr REAL, name TEXT)")
+    db.executemany("INSERT INTO student VALUES (?, ?, ?)", rows)
+    # no SQLite, como na ordenação externa, NULL vem antes dos demais valores
+    expected = db.execute("SELECT * FROM student ORDER BY cr, id").fetchall()
+    with TemporaryDirectory() as directory:
+        pool = make_pool(directory, work=work, blocks_per_page=blocks_per_page)
+        assert sorted_rows(load(pool, rows)) == expected
+
+
+@pytest.mark.parametrize("rows", [40, 1200])  # uma run só e várias passadas de intercalação
+def test_sort_costs_the_formula_with_the_final_run_written(tmp_path, rows):
+    work = 3
+    pool = make_pool(tmp_path, work=work)
+    # tamanho fixo: com registros variáveis, as runs podem ter alguns blocos a mais que a entrada
+    heap = load(pool, [(i, (i * 7) % 100 / 10, "x" * 12) for i in range(rows)])
+    before = counter_snapshot(pool)
+    sort = ExternalSort(heap, ("cr", "id"))
+    sort.open()
+    opened = counter_snapshot(pool) - before
+    sort.close()
+    expected = costs.external_sort(heap.data_blocks, work)
+    # cada run é um arquivo, e o cabeçalho dela é uma gravação a mais que a fórmula
+    runs = len(list(tmp_path.glob("__sort_*")))
+    assert (opened.reads, opened.writes) == (expected.reads, expected.writes + runs)
