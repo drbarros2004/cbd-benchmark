@@ -1,99 +1,75 @@
-"""Seleções do Mini Monitor com scan, organização primária ou índice secundário."""
+"""Seleções do Mini Monitor por índice secundário, organização primária ou scan."""
 
-from minidb.monitor.metrics import CounterSnapshot, counter_snapshot
-from minidb.storage import Field, RecordId, Schema, check_value
+from collections.abc import Generator
+
+from minidb.monitor.common import has_null, positions, project, rows
+from minidb.storage import BPlusFile, BPlusIndex, HashFile, check_value
 
 
-class EqualitySelection:
-    """Seleção por igualdade em campo UNIQUE usando o melhor acesso informado."""
+class _Selection:
+    """Iterador sobre as linhas que o caminho de acesso escolhido devolve."""
 
-    def __init__(self, source, fields: tuple[str, ...], value: object, index=None) -> None:
+    def __init__(self, source, fields: tuple[str, ...], index) -> None:
+        if index is not None and index.fields != fields:
+            raise ValueError("o índice deve ser dos campos da seleção")
         self.source = source
-        self.pool = source.pool
-        self.schema = source.schema
         self.fields = fields
-        self.value = value
         self.index = index
-        self._positions, self._key_fields = _key_metadata(self.schema, fields)
-        self._target = _normalize_key(self._key_fields, value)
-        if not _is_unique(self.schema, fields):
-            raise ValueError("seleção por igualdade desta primitiva exige campo UNIQUE")
-        _validate_index(source, fields, index)
-        self.phases: dict[str, CounterSnapshot] = {}
-        self._iterator = None
-        self._before: CounterSnapshot | None = None
-        self._opened = False
-        self._finished = False
+        self._positions = positions(source.schema, fields)
+        self._rows: Generator[tuple] = (row for row in ())
 
     def open(self) -> None:
-        """Escolhe o caminho de acesso e posiciona a seleção."""
-        if self._opened:
-            raise RuntimeError("seleção por igualdade já está aberta")
-        self._before = counter_snapshot(self.pool)
-        if self.index is not None:
-            posting = self.index.find(self.value)
-            rows = () if posting is None else tuple(self._iter_resolved_postings(posting))
-            self._iterator = iter(rows)
-        elif _source_fields(self.source) == self.fields:
-            if not hasattr(self.source, "find"):
-                raise ValueError("organização primária no campo selecionado não oferece find()")
-            found = self.source.find(self.value)
-            rows = () if found is None else (found[1],)
-            self._iterator = iter(rows)
-        else:
-            self.source.reset()
-            self._iterator = self._scan()
-        self.phases = {}
-        self._opened = True
-        self._finished = False
+        """Posiciona o caminho de acesso."""
+        self._rows = self._select()
 
     def next(self) -> tuple | None:
         """Devolve a próxima linha selecionada."""
-        if not self._opened or self._iterator is None:
-            raise RuntimeError("seleção por igualdade fechada")
-        if self._finished:
-            return None
-        try:
-            return next(self._iterator)
-        except StopIteration:
-            self._finish()
-            return None
+        return next(self._rows, None)
 
     def close(self) -> None:
-        """Fecha o cursor da seleção sem fechar a relação ou o índice."""
-        if not self._opened:
-            raise RuntimeError("seleção por igualdade fechada")
-        self._finish()
-        if hasattr(self._iterator, "close"):
-            self._iterator.close()
-        self._iterator = None
-        self._opened = False
+        """Encerra o cursor, sem fechar a relação nem o índice."""
+        self._rows.close()
 
-    def _scan(self):
-        while item := self.source.scan():
-            row = item[1]
-            if self._row_key(row) == self._target:
+    def _select(self) -> Generator[tuple]:
+        raise NotImplementedError
+
+    def _key(self, value: object) -> tuple:
+        values = value if isinstance(value, tuple) else (value,)
+        if len(values) != len(self.fields):
+            raise ValueError(f"chave com {len(values)} valores para {len(self.fields)} campos")
+        for i, item in zip(self._positions, values, strict=True):
+            check_value(self.source.schema.fields[i], item)
+        return values
+
+
+class EqualitySelection(_Selection):
+    """Igualdade em campo UNIQUE pelo índice, pela organização primária ou por scan."""
+
+    def __init__(self, source, fields: tuple[str, ...], value: object, index=None) -> None:
+        super().__init__(source, fields, index)
+        schema = source.schema
+        if fields != schema.key and not (len(fields) == 1 and fields[0] in schema.unique):
+            raise ValueError("a seleção por igualdade é em campo UNIQUE")
+        self.value = self._key(value)
+        self._primary = isinstance(source, BPlusFile | HashFile) and source.key_schema.key == fields
+
+    def _select(self) -> Generator[tuple]:
+        if self.index is not None:
+            for reference in self.index.find_all(self.value):
+                yield self.source.read(reference)
+        elif self._primary:
+            # no hash, find_all percorre a cadeia de overflow inteira
+            for _, row in self.source.find_all(self.value):
                 yield row
-                return
-
-    def _iter_resolved_postings(self, posting):
-        for item in _unpack_postings(posting):
-            for row in _resolve_posting_rows(self.source, item):
-                if self._row_key(row) == self._target:
+        else:
+            for row in rows(self.source):
+                if project(row, self._positions) == self.value:
                     yield row
-                    return
-
-    def _row_key(self, row: tuple) -> tuple:
-        return tuple(row[index] for index in self._positions)
-
-    def _finish(self) -> None:
-        if not self._finished and self._before is not None:
-            self.phases["select"] = counter_snapshot(self.pool) - self._before
-            self._finished = True
+                    return  # campo UNIQUE: o scan para no registro encontrado
 
 
-class RangeSelection:
-    """Seleção por faixa com B+ quando disponível e scan nos demais casos."""
+class RangeSelection(_Selection):
+    """Faixa por desigualdade; só a B+ entrega a faixa em ordem, e os demais casos são scan."""
 
     def __init__(
         self,
@@ -106,167 +82,42 @@ class RangeSelection:
         high_inclusive: bool = True,
         index=None,
     ) -> None:
-        self.source = source
-        self.pool = source.pool
-        self.schema = source.schema
-        self.fields = fields
-        self.low = low
-        self.high = high
-        self.low_inclusive = low_inclusive
-        self.high_inclusive = high_inclusive
-        self.index = index
-        self._positions, self._key_fields = _key_metadata(self.schema, fields)
-        self._low = _normalize_key(self._key_fields, low) if low is not None else None
-        self._high = _normalize_key(self._key_fields, high) if high is not None else None
+        if index is not None and not isinstance(index, BPlusIndex):
+            raise ValueError("a faixa por índice secundário exige uma B+ tree")
+        super().__init__(source, fields, index)
+        self._low = None if low is None else self._key(low)
+        self._high = None if high is None else self._key(high)
         if self._low is not None and self._high is not None and self._low > self._high:
             raise ValueError("limite inferior maior que o superior")
-        _validate_index(source, fields, index)
-        self.phases: dict[str, CounterSnapshot] = {}
-        self._iterator = None
-        self._before: CounterSnapshot | None = None
-        self._opened = False
-        self._finished = False
+        self.low_inclusive = low_inclusive
+        self.high_inclusive = high_inclusive
+        # o hash primário não guarda ordem: a faixa sobre ele é um scan
+        self._primary = isinstance(source, BPlusFile) and source.key_schema.key == fields
 
-    def open(self) -> None:
-        """Posiciona a faixa no B+ ou inicia um scan sequencial."""
-        if self._opened:
-            raise RuntimeError("seleção por faixa já está aberta")
-        self._before = counter_snapshot(self.pool)
-        if self.index is not None and hasattr(self.index, "iter_range"):
-            self._iterator = self._from_index(self.index.iter_range(self.low, self.high))
-        elif _source_fields(self.source) == self.fields and hasattr(self.source, "iter_range"):
-            self._iterator = self._from_primary(self.source.iter_range(self.low, self.high))
+    def _select(self) -> Generator[tuple]:
+        bounds = (self._low, self._high)
+        if self.index is not None:
+            for key, reference in self.index.find_ordered(*bounds, **self._inclusive()):
+                if self._contains(key if isinstance(key, tuple) else (key,)):
+                    yield self.source.read(reference)
+        elif self._primary:
+            for _, row in self.source.find_ordered(*bounds, **self._inclusive()):
+                if self._contains(project(row, self._positions)):
+                    yield row
         else:
-            self.source.reset()
-            self._iterator = self._scan()
-        self.phases = {}
-        self._opened = True
-        self._finished = False
-
-    def next(self) -> tuple | None:
-        """Devolve a próxima linha dentro da faixa."""
-        if not self._opened or self._iterator is None:
-            raise RuntimeError("seleção por faixa fechada")
-        if self._finished:
-            return None
-        try:
-            return next(self._iterator)
-        except StopIteration:
-            self._finish()
-            return None
-
-    def close(self) -> None:
-        """Fecha o cursor da seleção sem fechar a relação ou o índice."""
-        if not self._opened:
-            raise RuntimeError("seleção por faixa fechada")
-        self._finish()
-        if hasattr(self._iterator, "close"):
-            self._iterator.close()
-        self._iterator = None
-        self._opened = False
-
-    def _scan(self):
-        while item := self.source.scan():
-            row = item[1]
-            if self._contains(self._row_key(row)):
-                yield row
-
-    def _from_primary(self, items):
-        for _, row in items:
-            if self._contains(self._row_key(row)):
-                yield row
-
-    def _from_index(self, items):
-        for key, posting in items:
-            normalized = key if isinstance(key, tuple) else (key,)
-            if self._contains(normalized):
-                for item in _unpack_postings(posting):
-                    for row in _resolve_posting_rows(self.source, item):
-                        if self._row_key(row) == normalized:
-                            yield row
-
-    def _row_key(self, row: tuple) -> tuple:
-        return tuple(row[index] for index in self._positions)
+            for row in rows(self.source):
+                if self._contains(project(row, self._positions)):
+                    yield row
 
     def _contains(self, key: tuple) -> bool:
-        if any(value is None for value in key):
+        # NULL não satisfaz desigualdade; a B+ guarda os NULL antes dos demais valores
+        if has_null(key):
             return False
-        if self._low is not None:
-            if key < self._low or (key == self._low and not self.low_inclusive):
-                return False
-        if self._high is not None:
-            if key > self._high or (key == self._high and not self.high_inclusive):
-                return False
-        return True
+        above_low = self._low is None or key > self._low or key == self._low and self.low_inclusive
+        below_high = (
+            self._high is None or key < self._high or key == self._high and self.high_inclusive
+        )
+        return above_low and below_high
 
-    def _finish(self) -> None:
-        if not self._finished and self._before is not None:
-            self.phases["select"] = counter_snapshot(self.pool) - self._before
-            self._finished = True
-
-
-def _key_metadata(
-    schema: Schema, fields: tuple[str, ...]
-) -> tuple[tuple[int, ...], tuple[Field, ...]]:
-    if not fields:
-        raise ValueError("seleção exige ao menos um campo")
-    by_name = {field.name: (index, field) for index, field in enumerate(schema.fields)}
-    try:
-        pairs = [by_name[name] for name in fields]
-    except KeyError as error:
-        raise ValueError(f"campo de seleção inexistente: {error.args[0]}") from None
-    return tuple(index for index, _ in pairs), tuple(field for _, field in pairs)
-
-
-def _normalize_key(fields: tuple[Field, ...], value: object) -> tuple:
-    values = value if isinstance(value, tuple) else (value,)
-    if len(values) != len(fields):
-        raise ValueError(f"chave com {len(values)} valores para {len(fields)} campos")
-    for field, item in zip(fields, values, strict=True):
-        check_value(field, item)
-    return tuple(values)
-
-
-def _is_unique(schema: Schema, fields: tuple[str, ...]) -> bool:
-    return fields == schema.key or (len(fields) == 1 and fields[0] in schema.unique)
-
-
-def _validate_index(source, fields: tuple[str, ...], index) -> None:
-    if index is None:
-        return
-    if index.pool is not source.pool:
-        raise ValueError("seleção exige relação e índice no mesmo buffer pool")
-    if _source_fields(index) != fields:
-        raise ValueError("campos do índice não correspondem à seleção")
-
-
-def _source_fields(obj) -> tuple[str, ...] | None:
-    return getattr(obj, "fields", None) or getattr(obj, "organization_fields", None)
-
-
-def _unpack_postings(posting) -> tuple:
-    if isinstance(posting, list):
-        return tuple(posting)
-    if isinstance(posting, tuple) and posting and isinstance(posting[0], RecordId):
-        return posting
-    return (posting,)
-
-
-def _resolve_posting_rows(source, posting) -> tuple[tuple, ...]:
-    if isinstance(posting, RecordId):
-        return (source.read(posting),)
-    if hasattr(source, "find_all"):
-        matches = source.find_all(posting)
-        if not matches:
-            raise KeyError(posting)
-        return tuple(row for _, row in matches)
-    if not hasattr(source, "find"):
-        raise ValueError("ponteiro lógico exige organização primária pesquisável")
-    found = source.find(posting)
-    if found is None:
-        raise KeyError(posting)
-    rows = [found[1]]
-    if hasattr(source, "find_next"):
-        while nxt := source.find_next():
-            rows.append(nxt[1])
-    return tuple(rows)
+    def _inclusive(self) -> dict[str, bool]:
+        return {"include_lower": self.low_inclusive, "include_upper": self.high_inclusive}
