@@ -120,7 +120,7 @@ def test_bplus_index_lists_every_reference_in_insertion_order(tmp_path):
     index.close()
 
     index.open()
-    assert list(index.find_ordered(7, 7)) == [(7, pointer) for pointer in pointers]
+    assert list(index.find_ordered(7, 7)) == [((7,), pointer) for pointer in pointers]
     index.delete(7, pointers[12])
     assert list(index.find_all(7)) == pointers[:12] + pointers[13:]
     index.close()
@@ -238,7 +238,7 @@ def test_bplus_index_resolves_hash_pointers_after_overflow_and_slot_reuse(tmp_pa
         (i, 1) for i in range(4, 26, 3)
     ]
     assert list(index.find_ordered(0, 2, include_lower=False, include_upper=False)) == [
-        (1, pointer) for pointer in index.find_all(1)
+        ((1,), pointer) for pointer in index.find_all(1)
     ]
     index.close()
     table.close()

@@ -98,7 +98,7 @@ class RangeSelection(_Selection):
         bounds = (self._low, self._high)
         if self.index is not None:
             for key, reference in self.index.find_ordered(*bounds, **self._inclusive()):
-                if self._contains(key if isinstance(key, tuple) else (key,)):
+                if self._contains(key):
                     yield self.source.read(reference)
         elif self._primary:
             for _, row in self.source.find_ordered(*bounds, **self._inclusive()):

@@ -183,9 +183,8 @@ class BPlusIndex(_Index[BPlusFile]):
         for _, row in self._file.find_ordered(
             lower, upper, include_lower=include_lower, include_upper=include_upper
         ):
-            key = row[0] if len(row) == 2 else row[:-1]
             for reference in self._references(row[-1]):
-                yield key, reference
+                yield row[:-1], reference
 
     def delete(self, key: object, reference: Reference) -> None:
         """Remove a referência e libera a entrada quando sua lista se esvazia."""
