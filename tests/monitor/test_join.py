@@ -1,12 +1,11 @@
 import sqlite3
 from collections import Counter
 from pathlib import Path
-from tempfile import TemporaryDirectory
 
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
-from small_pool import make_pool
+from small_pool import make_pool, temporary_pool
 
 from bench import costs
 from bench.runner import counter_snapshot
@@ -92,8 +91,7 @@ def test_join_matches_sqlite(name, ids, fks, work):
     masters = [(i, "m" * (i % 25)) for i in sorted(ids)]
     details = [(seq, fk, "d" * (seq % 25)) for seq, fk in enumerate(fks)]
     make_join, to_query = JOINS[name]
-    with TemporaryDirectory() as directory:
-        pool = make_pool(directory, work=work)
+    with temporary_pool(work=work) as pool:
         master, detail = load(pool, masters, details)
         result = run(make_join(master, detail), to_query or (lambda row: row))
         assert result == sqlite_join(masters, details)

@@ -1,10 +1,9 @@
 import sqlite3
-from tempfile import TemporaryDirectory
 
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
-from small_pool import make_pool
+from small_pool import make_pool, temporary_pool
 
 from bench import costs
 from bench.runner import counter_snapshot
@@ -55,8 +54,7 @@ def test_sort_matches_sqlite_order(crs, work, blocks_per_page):
     db.executemany("INSERT INTO student VALUES (?, ?, ?)", rows)
     # no SQLite, como na ordenação externa, NULL vem antes dos demais valores
     expected = db.execute("SELECT * FROM student ORDER BY cr, id").fetchall()
-    with TemporaryDirectory() as directory:
-        pool = make_pool(directory, work=work, blocks_per_page=blocks_per_page)
+    with temporary_pool(work=work, blocks_per_page=blocks_per_page) as pool:
         assert sorted_rows(load(pool, rows)) == expected
 
 
