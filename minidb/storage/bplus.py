@@ -77,7 +77,7 @@ class BPlusFile(OrganizedFile):
             raise
 
     def _read_node(self, number: int) -> _Node:
-        with self.pool.page(self._block(number)) as page:
+        with self.pool.page(self._block(number), area=self._scan_area) as page:
             leaf, link = _HEADER.unpack_from(page)
             if leaf not in (0, 1) or (not leaf and not link):
                 raise ValueError("cabeçalho de nó inválido")

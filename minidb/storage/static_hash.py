@@ -20,6 +20,7 @@ from minidb.storage.record import decode_record, encode_record
 from minidb.storage.schema import Schema
 
 _LINK = Struct("<I")
+_FIRST_BUCKET = 2  # o bloco 1 é o diretório
 
 
 class HashFile(OrganizedFile):
@@ -73,12 +74,12 @@ class HashFile(OrganizedFile):
         return number
 
     def _head(self, key: tuple) -> int:
-        return 2 + crc32(self._encode_key(key)) % self.buckets
+        return _FIRST_BUCKET + crc32(self._encode_key(key)) % self.buckets
 
     def _chain(self, head: int) -> Iterator[tuple[int, int, list[tuple[int, bytes]], int]]:
         number = head
         while number:
-            with self.pool.page(self._block(number)) as page:
+            with self.pool.page(self._block(number), area=self._scan_area) as page:
                 following = _LINK.unpack_from(page)[0]
                 with page[_LINK.size :] as payload:
                     rows = records(payload)
@@ -154,6 +155,12 @@ class HashFile(OrganizedFile):
             if self._key(item[1]) == key:
                 yield item
 
+    def bucket(self, index: int) -> Iterator[Item]:
+        """Percorre os registros de um bucket e de toda a sua cadeia de overflow."""
+        if not 0 <= index < self.buckets:
+            raise ValueError(f"bucket inexistente: {index}")
+        return self._rows(_FIRST_BUCKET + index)
+
     def _entries(self) -> Iterator[Item]:
-        for head in range(2, self.buckets + 2):
-            yield from self._rows(head)
+        for index in range(self.buckets):
+            yield from self.bucket(index)

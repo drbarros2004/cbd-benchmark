@@ -1,5 +1,8 @@
 """Heap file com mapa de espaço livre e varredura registro a registro."""
 
+from collections.abc import Callable, Iterator
+from contextlib import ExitStack, contextmanager
+
 from minidb.buffer import Area, BufferPool
 from minidb.files import BlockId
 from minidb.storage.page import (
@@ -57,21 +60,9 @@ class HeapFile:
 
     def insert(self, row: tuple) -> RecordId:
         """Insere no primeiro bloco com espaço ou acrescenta um bloco."""
-        encoded = encode_record(self.schema, row)
-        return self._write(encoded, self._block_with_space(len(encoded)))
-
-    def append(self, row: tuple) -> RecordId:
-        """Insere no último bloco de dados, ou acrescenta um bloco novo no fim."""
         file_id = self._require_open()
-        encoded = encode_record(self.schema, row)
-        last = self.pool.num_blocks(file_id) - 1
-        block_no = last if last >= 1 and self._free_space.get(last, 0) >= len(encoded) else None
-        return self._write(encoded, block_no)
-
-    def _write(self, encoded: bytes, block_no: int | None) -> RecordId:
-        file_id = self._require_open()
-        if len(encoded) > max_record_size(self.pool.block_size):
-            raise ValueError("registro não cabe em um bloco")
+        encoded = self._encode(row)
+        block_no = self._block_with_space(len(encoded))
         new_block = block_no is None
         block = self.pool.allocate(file_id) if new_block else BlockId(file_id, block_no)
         with self.pool.page(block, write=True) as page:
@@ -80,6 +71,47 @@ class HeapFile:
             slot_no = insert_record(page, encoded)
             self._free_space[block.block_no] = free_space(page)
         return RecordId(block.block_no, slot_no)
+
+    def append(self, row: tuple) -> RecordId:
+        """Insere no último bloco de dados, ou acrescenta um bloco novo no fim."""
+        file_id = self._require_open()
+        encoded = self._encode(row)
+        last = self.pool.num_blocks(file_id) - 1
+        if last < 1 or self._free_space.get(last, 0) < len(encoded):
+            with self.appender() as add:
+                return add(row)
+        with self.pool.page(BlockId(file_id, last), write=True) as page:
+            slot_no = insert_record(page, encoded)
+            self._free_space[last] = free_space(page)
+        return RecordId(last, slot_no)
+
+    @contextmanager
+    def appender(self) -> Iterator[Callable[[tuple], RecordId]]:
+        """Acrescenta em blocos novos no fim; o último bloco fica pinado até sair do with."""
+        file_id = self._require_open()
+        block = page = None
+
+        def add(row: tuple) -> RecordId:
+            nonlocal block, page
+            encoded = self._encode(row)
+            if page is None or free_space(page) < len(encoded):
+                # o bloco cheio é solto antes da alocação, e é ele que a política expulsa
+                release()
+                block = self.pool.allocate(file_id)
+                page = tail.enter_context(self.pool.page(block, write=True))
+                initialize_page(page)
+            return RecordId(block.block_no, insert_record(page, encoded))
+
+        def release() -> None:
+            nonlocal page
+            if page is not None:
+                self._free_space[block.block_no] = free_space(page)
+                page = None
+                tail.close()
+
+        with ExitStack() as tail:
+            yield add
+            release()
 
     def read(self, record_id: RecordId) -> tuple:
         """Lê um registro pelo par bloco e slot."""
@@ -143,7 +175,7 @@ class HeapFile:
         return self._pending_index < len(self._pending)
 
     def scan(self, area: Area | None = None) -> tuple[RecordId, tuple] | None:
-        """Devolve o próximo registro do scan, ou None ao chegar ao fim."""
+        """Devolve o próximo registro do scan, com as páginas lidas em area, se dada."""
         file_id = self._require_open()
         while True:
             if self._pending_index < len(self._pending):
@@ -151,20 +183,14 @@ class HeapFile:
                 self._pending_index += 1
                 return record_id, decode_record(self.schema, encoded)
 
-            num_blocks = self.pool.num_blocks(file_id)
-            if self._next_block >= num_blocks:
+            if self._next_block >= self.pool.num_blocks(file_id):
                 return None
 
-            k = getattr(self.pool, "blocks_per_page", 1)
-            end_block = min(self._next_block + k - (self._next_block - 1) % k, num_blocks)
-            pending: list[tuple[RecordId, bytes]] = []
-            while self._next_block < end_block:
-                block_no = self._next_block
-                self._next_block += 1
-                with self.pool.page(BlockId(file_id, block_no), area=area) as page:
-                    copied = records(page)
-                pending.extend((RecordId(block_no, slot_no), data) for slot_no, data in copied)
-            self._pending = pending
+            block_no = self._next_block
+            self._next_block += 1
+            with self.pool.page(BlockId(file_id, block_no), area=area) as page:
+                copied = records(page)
+            self._pending = [(RecordId(block_no, slot_no), data) for slot_no, data in copied]
             self._pending_index = 0
 
     def _require_open(self) -> int:
@@ -175,6 +201,12 @@ class HeapFile:
     def _require_closed(self) -> None:
         if self._file_id is not None:
             raise RuntimeError("heap já está aberto")
+
+    def _encode(self, row: tuple) -> bytes:
+        encoded = encode_record(self.schema, row)
+        if len(encoded) > max_record_size(self.pool.block_size):
+            raise ValueError("registro não cabe em um bloco")
+        return encoded
 
     def _block_with_space(self, size: int) -> int | None:
         for block_no, available in self._free_space.items():

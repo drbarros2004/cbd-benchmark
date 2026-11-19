@@ -86,6 +86,8 @@ class OrganizedFile:
         """Reinicia os cursores de busca e varredura."""
         self._search: Iterator[Item] = iter(())
         self._scan: Iterator[Item] | None = None
+        # área das páginas lidas pela varredura, só durante uma chamada de scan
+        self._scan_area: Area | None = None
 
     def find(self, key: object) -> Item | None:
         """Devolve o primeiro registro correspondente à chave."""
@@ -100,8 +102,12 @@ class OrganizedFile:
         """Devolve todos os registros correspondentes à chave."""
         return list(self._matching(self._normalize_key(key)))
 
-    def scan(self) -> Item | None:
-        """Devolve o próximo registro da varredura."""
+    def scan(self, area: Area | None = None) -> Item | None:
+        """Devolve o próximo registro da varredura, com as páginas lidas em area, se dada."""
         if self._scan is None:
             self._scan = self._entries()
-        return next(self._scan, None)
+        self._scan_area = area
+        try:
+            return next(self._scan, None)
+        finally:
+            self._scan_area = None
