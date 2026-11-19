@@ -72,19 +72,6 @@ class HeapFile:
             self._free_space[block.block_no] = free_space(page)
         return RecordId(block.block_no, slot_no)
 
-    def append(self, row: tuple) -> RecordId:
-        """Insere no último bloco de dados, ou acrescenta um bloco novo no fim."""
-        file_id = self._require_open()
-        encoded = self._encode(row)
-        last = self.pool.num_blocks(file_id) - 1
-        if last < 1 or self._free_space.get(last, 0) < len(encoded):
-            with self.appender() as add:
-                return add(row)
-        with self.pool.page(BlockId(file_id, last), write=True) as page:
-            slot_no = insert_record(page, encoded)
-            self._free_space[last] = free_space(page)
-        return RecordId(last, slot_no)
-
     @contextmanager
     def appender(self) -> Iterator[Callable[[tuple], RecordId]]:
         """Acrescenta em blocos novos no fim; o último bloco fica pinado até sair do with."""
@@ -168,11 +155,6 @@ class HeapFile:
         self._pending: list[tuple[RecordId, bytes]] = []
         self._pending_index = 0
         self._find_key: tuple | None = None
-
-    @property
-    def has_pending_in_block(self) -> bool:
-        """Indica se ainda há registros copiados da página corrente no cursor."""
-        return self._pending_index < len(self._pending)
 
     def scan(self, area: Area | None = None) -> tuple[RecordId, tuple] | None:
         """Devolve o próximo registro do scan, com as páginas lidas em area, se dada."""

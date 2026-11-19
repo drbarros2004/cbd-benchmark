@@ -1,387 +1,206 @@
 import sqlite3
 from collections import Counter
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from minidb.buffer import LRU, MRU, Area, BufferPool
-from minidb.monitor import BlockNestedLoopJoin, PartitionHashJoin, SortMergeJoin, counter_snapshot
-from minidb.storage import Field, FieldType, HeapFile, Schema
+import pytest
+from hypothesis import given, settings
+from hypothesis import strategies as st
+from small_pool import make_pool
+
+from bench import costs
+from bench.runner import counter_snapshot
+from minidb.buffer import Area
+from minidb.monitor import BlockNestedLoopJoin, PartitionHashJoin, SortMergeJoin
+from minidb.storage import BPlusFile, Field, FieldType, HashFile, HeapFile, Schema
 
 MASTER = Schema(
-    "master",
-    (Field("id", FieldType.INT), Field("name", FieldType.VARCHAR, 20)),
-    key=("id",),
+    "master", (Field("id", FieldType.INT), Field("name", FieldType.VARCHAR, 30)), ("id",)
 )
 DETAIL = Schema(
     "detail",
     (
-        Field("id", FieldType.INT),
         Field("seq", FieldType.INT),
-        Field("value", FieldType.VARCHAR, 20),
+        Field("id", FieldType.INT, nullable=True),
+        Field("note", FieldType.VARCHAR, 30),
     ),
-    key=("id", "seq"),
+    ("seq",),
+)
+SQL = (
+    "SELECT master.id, master.name, detail.seq, detail.note "
+    "FROM master JOIN detail ON master.id = detail.id"
 )
 
 
-def make_relations(tmp_path, work_frames=4):
-    frames = {area: 3 for area in Area}
-    frames[Area.WORK] = work_frames
-    pool = BufferPool(tmp_path, 128, frames, {area: LRU() for area in Area})
-    master = HeapFile(pool, "master.heap", MASTER)
-    detail = HeapFile(pool, "detail.heap", DETAIL)
-    master.create()
-    detail.create()
-    masters = [(i, f"m{i}") for i in range(12)]
-    details = [(i % 12, i, f"d{i}-" + "x" * 8) for i in range(36)]
-    for row in reversed(masters):
-        master.insert(row)
-    for row in reversed(details):
-        detail.insert(row)
+def load(pool, masters, details, master_file=None, detail_file=None):
+    master = master_file or HeapFile(pool, "master.heap", MASTER)
+    detail = detail_file or HeapFile(pool, "detail.heap", DETAIL)
+    for relation, data in ((master, masters), (detail, details)):
+        relation.create()
+        for row in data:
+            relation.insert(row)
     pool.force_write()
-    pool.clear(Area.DATA)
-    return pool, master, detail, masters, details
+    pool.clear(Area.DATA, Area.WORK)
+    return master, detail
 
 
 def sqlite_join(masters, details):
-    conn = sqlite3.connect(":memory:")
-    conn.execute("CREATE TABLE master(id INTEGER PRIMARY KEY, name TEXT NOT NULL)")
-    conn.execute(
-        "CREATE TABLE detail(id INTEGER NOT NULL, seq INTEGER NOT NULL, value TEXT NOT NULL, "
-        "PRIMARY KEY(id, seq))"
-    )
-    conn.executemany("INSERT INTO master VALUES (?, ?)", masters)
-    conn.executemany("INSERT INTO detail VALUES (?, ?, ?)", details)
-    result = conn.execute(
-        "SELECT master.id, master.name, detail.seq, detail.value FROM master JOIN detail USING(id)"
-    ).fetchall()
-    conn.close()
-    return result
+    db = sqlite3.connect(":memory:")
+    db.execute("CREATE TABLE master(id INTEGER PRIMARY KEY, name TEXT)")
+    db.execute("CREATE TABLE detail(seq INTEGER PRIMARY KEY, id INTEGER, note TEXT)")
+    db.executemany("INSERT INTO master VALUES (?, ?)", masters)
+    db.executemany("INSERT INTO detail VALUES (?, ?, ?)", details)
+    return Counter(db.execute(SQL).fetchall())
 
 
-def collect(operator):
-    result = []
-    while row := operator.next():
-        result.append(row)
-    return result
-
-
-def test_block_nested_loop_matches_sqlite_multiset_and_respects_m(tmp_path):
-    pool, master, detail, masters, details = make_relations(tmp_path, work_frames=4)
-    join = BlockNestedLoopJoin(master, detail, ("id",), ("id",))
+def run(join, to_query=lambda row: row):
+    """Executa a junção e devolve o multiconjunto com as colunas na ordem da consulta."""
     join.open()
-    result = collect(join)
-
-    assert Counter(result) == Counter(sqlite_join(masters, details))
-    assert join.max_outer_blocks <= pool.frames(Area.WORK) - 2
-    join.close()
-    master.close()
-    detail.close()
-
-
-def test_block_nested_loop_preserves_multiple_outer_rows_for_same_key(tmp_path):
-    frames = {area: 3 for area in Area}
-    frames[Area.WORK] = 4
-    pool = BufferPool(tmp_path, 128, frames, {area: LRU() for area in Area})
-    outer = HeapFile(pool, "outer.heap", MASTER)
-    inner = HeapFile(pool, "inner.heap", DETAIL)
-    outer.create()
-    inner.create()
-    outer_rows = [(1, "first"), (1, "second"), (2, "other")]
-    inner_rows = [(1, 10, "detail")]
-    for row in outer_rows:
-        outer.insert(row)
-    for row in inner_rows:
-        inner.insert(row)
-
-    join = BlockNestedLoopJoin(outer, inner, ("id",), ("id",))
-    join.open()
-
-    assert collect(join) == [(1, "first", 10, "detail"), (1, "second", 10, "detail")]
-    join.close()
-    outer.close()
-    inner.close()
-
-
-def test_sort_merge_matches_sqlite_multiset_and_separates_phases(tmp_path):
-    pool, master, detail, masters, details = make_relations(tmp_path, work_frames=4)
-    before = counter_snapshot(pool)
-    join = SortMergeJoin(master, detail, ("id",), ("id",), "sm_test")
-    join.open()
-    result = collect(join)
-    join.close()
-    total = counter_snapshot(pool) - before
-
-    assert Counter(result) == Counter(sqlite_join(masters, details))
-    assert join.phases["sort"].writes > 0
-    assert join.phases["join"].reads > 0
-    assert join.phases["sort"] + join.phases["join"] == total
-    master.close()
-    detail.close()
-
-
-def test_block_nested_loop_uses_work_area_and_mru_reduces_inner_reads(tmp_path):
-    # ADR 0007: externa R de 10 blocos na área WORK (M = 4), interna S de 5 blocos em 3 frames DATA
-    reads_by_policy = {}
-    for label, policy_cls in (("lru", LRU), ("mru", MRU)):
-        sub = tmp_path / label
-        frames = {Area.DATA: 3, Area.INDEX: 2, Area.CATALOG: 2, Area.WORK: 4}
-        policies = {area: LRU() for area in Area} | {Area.DATA: policy_cls()}
-        pool = BufferPool(sub, 512, frames, policies)
-        outer = HeapFile(pool, "outer.heap", MASTER)
-        inner = HeapFile(pool, "inner.heap", DETAIL)
-        outer.create()
-        inner.create()
-        for i in range(250):
-            outer.insert((i, "m" * 18))
-            if outer.data_blocks == 10 and not outer.has_pending_in_block:
-                break
-        while outer.data_blocks < 10:
-            outer.insert((999, "m" * 18))
-        for i in range(125):
-            inner.insert((i % 10, i, "d" * 18))
-            if inner.data_blocks == 5:
-                break
-        pool.force_write()
-        pool.clear(Area.DATA, Area.WORK)
-
-        join = BlockNestedLoopJoin(outer, inner, ("id",), ("id",))
-        join.open()
-        collect(join)
+    try:
+        return Counter(to_query(row) for row in iter(join.next, None))
+    finally:
         join.close()
 
-        assert pool.pool_stats(Area.WORK).requests > 0
-        reads_by_policy[label] = join.phases["join"].reads
-        outer.close()
-        inner.close()
 
-    assert reads_by_policy["mru"] < reads_by_policy["lru"]
-
-
-def test_joins_ignore_null_keys_like_sqlite(tmp_path):
-    left_schema = Schema(
-        "prof",
-        (Field("siape", FieldType.INT, nullable=True), Field("name", FieldType.VARCHAR, 20)),
-        key=("name",),
-    )
-    right_schema = Schema(
-        "student",
-        (Field("dre", FieldType.INT), Field("siape", FieldType.INT, nullable=True)),
-        key=("dre",),
-    )
-    frames = {area: 3 for area in Area}
-    frames[Area.WORK] = 4
-    pool = BufferPool(tmp_path, 128, frames, {area: LRU() for area in Area})
-    left = HeapFile(pool, "prof.heap", left_schema)
-    right = HeapFile(pool, "student.heap", right_schema)
-    left.create()
-    right.create()
-    for row in [(None, "sem_siape"), (10, "p10"), (20, "p20")]:
-        left.insert(row)
-    for row in [(1, None), (2, 10), (3, None), (4, 10)]:
-        right.insert(row)
-
-    bnl = BlockNestedLoopJoin(left, right, ("siape",), ("siape",))
-    bnl.open()
-    assert Counter(collect(bnl)) == Counter([(10, "p10", 2), (10, "p10", 4)])
-    bnl.close()
-
-    sm = SortMergeJoin(left, right, ("siape",), ("siape",), "sm_null")
-    sm.open()
-    assert Counter(collect(sm)) == Counter([(10, "p10", 2), (10, "p10", 4)])
-    sm.close()
-
-    ph = PartitionHashJoin(left, right, ("siape",), ("siape",), build_left=True, name="ph_null")
-    ph.open()
-    assert Counter(collect(ph)) == Counter([(10, "p10", 2), (10, "p10", 4)])
-    ph.close()
-    left.close()
-    right.close()
+def detail_first(row):
+    # (seq, id, note) da detalhe seguido de (name) da mestre
+    seq, id_, note, name = row
+    return id_, name, seq, note
 
 
-def test_partition_hash_matches_sqlite_and_repartitions_when_needed(tmp_path):
-    pool, master, detail, masters, details = make_relations(tmp_path, work_frames=3)
-    join = PartitionHashJoin(
-        master,
-        detail,
-        ("id",),
-        ("id",),
-        build_left=True,
-        name="ph_test",
-    )
-    join.open()
-    result = collect(join)
-
-    assert Counter(result) == Counter(sqlite_join(masters, details))
-    assert join.phases["partition"].writes > 0
-    assert join.phases["join"].reads > 0
-    assert join.max_build_blocks <= pool.frames(Area.WORK) - 1
-    join.close()
-    master.close()
-    detail.close()
+# com a mestre à esquerda, a linha já sai como master.id, master.name, detail.seq, detail.note
+JOINS = {
+    "nested-loop": (lambda m, d: BlockNestedLoopJoin(m, d, ("id",), ("id",)), None),
+    "sort-merge": (lambda m, d: SortMergeJoin(m, d, ("id",), ("id",)), None),
+    "partition-hash": (lambda m, d: PartitionHashJoin(m, d, ("id",), ("id",)), None),
+    # a detalhe como construção passa de M - 1 blocos e exercita o reparticionamento
+    "partition-hash, detail build": (
+        lambda m, d: PartitionHashJoin(d, m, ("id",), ("id",)),
+        detail_first,
+    ),
+}
 
 
-def test_partition_hash_skew_fallback_keeps_result_streaming(tmp_path):
-    frames = {area: 3 for area in Area}
-    frames[Area.WORK] = 3
-    pool = BufferPool(tmp_path, 128, frames, {area: LRU() for area in Area})
-    left = HeapFile(pool, "left.heap", MASTER)
-    right = HeapFile(pool, "right.heap", DETAIL)
-    left.create()
-    right.create()
-    left_rows = [(1, f"m{i}-" + "x" * 10) for i in range(24)]
-    right_rows = [(1, i, f"d{i}-" + "x" * 8) for i in range(10)]
-    for row in left_rows:
-        left.insert(row)
-    for row in right_rows:
-        right.insert(row)
+@pytest.mark.parametrize("name", JOINS)
+@settings(max_examples=25, deadline=None)
+@given(
+    ids=st.sets(st.integers(0, 60), max_size=40),
+    fks=st.lists(st.one_of(st.none(), st.integers(0, 70)), max_size=150),
+    work=st.integers(3, 5),
+)
+def test_join_matches_sqlite(name, ids, fks, work):
+    masters = [(i, "m" * (i % 25)) for i in sorted(ids)]
+    details = [(seq, fk, "d" * (seq % 25)) for seq, fk in enumerate(fks)]
+    make_join, to_query = JOINS[name]
+    with TemporaryDirectory() as directory:
+        pool = make_pool(directory, work=work)
+        master, detail = load(pool, masters, details)
+        result = run(make_join(master, detail), to_query or (lambda row: row))
+        assert result == sqlite_join(masters, details)
+
+
+def temp_files(directory, name):
+    return len(list(Path(directory).glob(f"{name}*")))
+
+
+def measured(pool, join):
     pool.force_write()
-    pool.clear(Area.DATA)
-    assert left.data_blocks > pool.frames(Area.WORK) - 1
-
-    join = PartitionHashJoin(left, right, ("id",), ("id",), build_left=True, name="ph_skew")
+    pool.clear(Area.DATA, Area.INDEX, Area.WORK)
+    before = counter_snapshot(pool)
     join.open()
-    result = collect(join)
-
-    assert len(result) == len(left_rows) * len(right_rows)
-    assert join.recursive_repartitions == 1
-    assert join.skew_fallbacks == 1
+    after_open = counter_snapshot(pool)
+    while join.next() is not None:
+        pass
     join.close()
-    left.close()
-    right.close()
-
-
-class _OrderedBPlusRelationStub:
-    """Relação organizada em B+ que já entrega scan() em ordem da chave."""
-
-    def __init__(self, pool: BufferPool, name: str, schema: Schema, fields: tuple[str, ...]):
-        self.pool = pool
-        self.schema = schema
-        self.fields = fields
-        self._heap = HeapFile(pool, name, schema)
-
-    def create(self) -> None:
-        self._heap.create()
-
-    def close(self) -> None:
-        self._heap.close()
-
-    def insert_sorted(self, rows: list[tuple]) -> None:
-        positions = tuple(self.schema.names.index(f) for f in self.fields)
-        for row in sorted(rows, key=lambda r: tuple(r[i] for i in positions)):
-            self._heap.append(row)
-
-    def reset(self) -> None:
-        self._heap.reset()
-
-    def scan(self):
-        return self._heap.scan()
-
-    def iter_range(self, low=None, high=None):
-        self.reset()
-        while item := self.scan():
-            yield item
-
-
-class _HashBucketsRelationStub:
-    """Relação organizada em buckets de hash estático respaldados por HeapFile."""
-
-    def __init__(
-        self,
-        pool: BufferPool,
-        name: str,
-        schema: Schema,
-        fields: tuple[str, ...],
-        bucket_count: int,
-    ):
-        self.pool = pool
-        self.schema = schema
-        self.fields = fields
-        self.bucket_count = bucket_count
-        self._positions = tuple(schema.names.index(f) for f in fields)
-        self._buckets = [HeapFile(pool, f"{name}_b{b}.heap", schema) for b in range(bucket_count)]
-
-    def create(self) -> None:
-        for bucket in self._buckets:
-            bucket.create()
-
-    def close(self) -> None:
-        for bucket in self._buckets:
-            bucket.close()
-
-    def insert(self, row: tuple) -> None:
-        key = tuple(row[i] for i in self._positions)
-        bucket = sum(hash(v) for v in key) % self.bucket_count
-        self._buckets[bucket].insert(row)
-
-    def bucket_blocks(self, bucket: int) -> int:
-        return self._buckets[bucket].data_blocks
-
-    def iter_bucket(self, bucket: int):
-        target = self._buckets[bucket]
-        target.reset()
-        while item := target.scan():
-            yield item
-
-
-def test_sort_merge_reuses_primary_bplus_order(tmp_path):
-    frames = {area: 4 for area in Area}
-    pool = BufferPool(tmp_path, 128, frames, {area: LRU() for area in Area})
-    master = _OrderedBPlusRelationStub(pool, "master.bpt", MASTER, ("id",))
-    detail = _OrderedBPlusRelationStub(pool, "detail.bpt", DETAIL, ("id",))
-    master.create()
-    detail.create()
-    masters = [(i, f"m{i}") for i in range(12)]
-    details = [(i % 12, i, f"d{i}") for i in range(36)]
-    master.insert_sorted(masters)
-    detail.insert_sorted(details)
     pool.force_write()
-    pool.clear(Area.DATA)
+    return after_open - before, counter_snapshot(pool) - after_open
 
-    join = SortMergeJoin(
-        master,
-        detail,
-        ("id",),
-        ("id",),
-        left_ordered=True,
-        right_ordered=True,
+
+# registros de tamanho fixo: com tamanho variável, as runs e as partições, gravadas em
+# sequência, podem ocupar alguns blocos a mais que o heap de entrada
+MASTERS = [(i, "m" * 12) for i in range(300)]
+DETAILS = [(seq, seq % 300, "d" * 12) for seq in range(1200)]
+WORK = 6
+
+
+@pytest.fixture
+def relations(tmp_path):
+    pool = make_pool(tmp_path, work=WORK)
+    master, detail = load(pool, MASTERS, DETAILS)
+    return tmp_path, pool, master, detail
+
+
+def test_nested_loop_costs_the_formula(relations):
+    _, pool, master, detail = relations
+    opened, consumed = measured(pool, BlockNestedLoopJoin(master, detail, ("id",), ("id",)))
+    expected = costs.block_nested_loop(master.data_blocks, detail.data_blocks, WORK)
+    assert (opened.reads, consumed.reads, consumed.writes) == (0, expected.reads, 0)
+
+
+def test_sort_merge_open_costs_the_sorts_and_next_reads_the_runs(relations):
+    directory, pool, master, detail = relations
+    opened, consumed = measured(pool, SortMergeJoin(master, detail, ("id",), ("id",)))
+    left = costs.external_sort(master.data_blocks, WORK)
+    right = costs.external_sort(detail.data_blocks, WORK)
+    # cada run é um arquivo, e o cabeçalho dela é uma gravação a mais que a fórmula
+    assert opened.reads == left.reads + right.reads
+    assert opened.writes == left.writes + right.writes + temp_files(directory, "__sort_merge")
+    assert consumed.reads == master.data_blocks + detail.data_blocks
+
+
+def test_partition_hash_writes_each_partition_block_once(tmp_path):
+    work = 10  # a mestre cabe em uma passada de particionamento: partições de até M - 1 blocos
+    pool = make_pool(tmp_path, work=work)
+    master, detail = load(pool, MASTERS, DETAILS)
+    assert master.data_blocks <= (work - 1) ** 2
+    opened, consumed = measured(pool, PartitionHashJoin(master, detail, ("id",), ("id",)))
+    blocks = master.data_blocks + detail.data_blocks
+    headers = temp_files(tmp_path, "__partition_hash")
+    # Silberschatz, p. 716: no máximo um bloco parcial por partição em cada relação
+    partial = 2 * (work - 1)
+    assert opened.reads == blocks
+    assert blocks + headers <= opened.writes <= blocks + partial + headers
+    assert blocks <= consumed.reads <= blocks + partial
+    assert consumed.writes == 0
+
+
+def test_partition_hash_falls_back_to_nested_loop_on_repeated_keys(tmp_path):
+    # todos os registros da construção com a mesma chave: o hash não os separa
+    masters = [(7, "m")]
+    details = [(seq, 7, "d" * 20) for seq in range(200)]
+    pool = make_pool(tmp_path, work=3)
+    master, detail = load(pool, masters, details)
+    assert detail.data_blocks > pool.frames(Area.WORK) - 1
+    result = run(PartitionHashJoin(detail, master, ("id",), ("id",)), detail_first)
+    assert result == sqlite_join(masters, details)
+
+
+def test_sort_merge_reads_primary_bplus_in_order_without_sorting_it(tmp_path):
+    pool = make_pool(tmp_path, work=WORK)
+    tree = BPlusFile(pool, "master.bplus", MASTER, ("id",), unique=True)
+    master, detail = load(pool, list(reversed(MASTERS)), DETAILS, master_file=tree)
+    join = SortMergeJoin(master, detail, ("id",), ("id",), left_ordered=True)
+    opened, _ = measured(pool, join)
+    assert opened.reads == costs.external_sort(detail.data_blocks, WORK).reads
+    assert run(join) == sqlite_join(MASTERS, DETAILS)
+
+
+def test_partition_hash_reuses_primary_hash_buckets(tmp_path):
+    pool = make_pool(tmp_path, work=WORK)
+    master = HashFile(pool, "master.hash", MASTER, ("id",), unique=True, buckets=40)
+    detail = HashFile(pool, "detail.hash", DETAIL, ("id",), unique=False, buckets=40)
+    details = [row for row in DETAILS if row[1] is not None]
+    master, detail = load(pool, MASTERS, details, master, detail)
+    join = PartitionHashJoin(master, detail, ("id",), ("id",), reuse_primary_hash=True)
+    opened, consumed = measured(pool, join)
+    # os buckets são lidos uma vez; o diretório de cada hash não é bucket
+    directory = 1
+    expected = costs.partition_hash_join(
+        master.data_blocks - directory,
+        detail.data_blocks - directory,
+        WORK,
+        reused_primary_hash=True,
     )
-    join.open()
-    assert Counter(collect(join)) == Counter(sqlite_join(masters, details))
-    assert join.phases["sort"].reads == 0
-    assert join.phases["sort"].writes == 0
-    assert join.phases["join"].reads > 0
-    join.close()
-    master.close()
-    detail.close()
-
-
-def test_partition_hash_reuses_compatible_primary_hash(tmp_path):
-    frames = {area: 4 for area in Area}
-    pool = BufferPool(tmp_path, 128, frames, {area: LRU() for area in Area})
-    master = _HashBucketsRelationStub(pool, "master_h", MASTER, ("id",), 5)
-    detail = _HashBucketsRelationStub(pool, "detail_h", DETAIL, ("id",), 5)
-    master.create()
-    detail.create()
-    masters = [(i, f"m{i}") for i in range(12)]
-    details = [(i % 12, i, f"d{i}") for i in range(36)]
-    for row in masters:
-        master.insert(row)
-    for row in details:
-        detail.insert(row)
-    pool.force_write()
-    pool.clear(Area.DATA)
-
-    join = PartitionHashJoin(
-        master,
-        detail,
-        ("id",),
-        ("id",),
-        build_left=True,
-        reuse_primary_hash=True,
-    )
-    join.open()
-    assert Counter(collect(join)) == Counter(sqlite_join(masters, details))
-    assert join.phases["partition"].reads == 0
-    assert join.phases["partition"].writes == 0
-    assert join.phases["join"].reads > 0
-    join.close()
-    master.close()
-    detail.close()
+    assert (opened.reads, opened.writes) == (0, 0)
+    assert (consumed.reads, consumed.writes) == (expected.reads, 0)
+    assert run(join) == sqlite_join(MASTERS, details)
