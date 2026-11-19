@@ -67,12 +67,10 @@ class Catalog:
 
     def create(self) -> None:
         """Cria um catálogo vazio."""
-        self._require_closed()
         self._file_id = self.pool.create_file(self.name, Area.CATALOG)
 
     def open(self) -> None:
         """Abre um catálogo existente."""
-        self._require_closed()
         self._file_id = self.pool.open_file(self.name, Area.CATALOG)
 
     def close(self) -> None:
@@ -140,10 +138,6 @@ class Catalog:
         if self._file_id is None:
             raise RuntimeError("catálogo fechado")
         return self._file_id
-
-    def _require_closed(self) -> None:
-        if self._file_id is not None:
-            raise RuntimeError("catálogo já está aberto")
 
 
 def _validate_entry(entry: CatalogEntry) -> None:
