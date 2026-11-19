@@ -50,6 +50,11 @@ class _Index[File: (BPlusFile, HashFile)]:
         """Devolve o número de blocos usados pelo índice."""
         return self._file.data_blocks
 
+    @property
+    def fields(self) -> tuple[str, ...]:
+        """Campos indexados."""
+        return self._file.key_schema.key
+
 
 class HashIndex(_Index[HashFile]):
     """Índice UNIQUE para ponteiros físicos de um heap."""

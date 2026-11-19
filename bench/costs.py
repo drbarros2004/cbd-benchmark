@@ -53,12 +53,12 @@ def secondary_bplus_range(height: int, leaf_blocks: int, result_rows: int) -> Es
 
 
 def primary_hash_selection(bucket_blocks: int) -> EstimatedCost:
-    """Igualdade em hash primário e overflow (Silberschatz 7ª ed., seção 14.5, p. 658)."""
+    """Igualdade em hash primário e overflow (Silberschatz 7ª ed., seção 14.5, p. 658-660)."""
     return EstimatedCost(_positive(bucket_blocks, "bucket_blocks"))
 
 
 def secondary_hash_unique(bucket_blocks: int) -> EstimatedCost:
-    """Hash secundário UNIQUE (Silberschatz 7ª ed., seções 14.5 e 15.3.1, p. 658, 696)."""
+    """Hash secundário UNIQUE (Silberschatz 7ª ed., seções 14.5 e 15.3.1, p. 658-660, 696)."""
     return EstimatedCost(_positive(bucket_blocks, "bucket_blocks") + 1)
 
 
