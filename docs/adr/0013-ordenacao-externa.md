@@ -1,15 +1,21 @@
 # Ordenação externa na área de trabalho
 
-A ordenação externa recebe uma fonte do armazenamento e usa a área `WORK` do mesmo buffer pool (Silberschatz, seção 15.4, p. 701–703). Uma run inicial contém no máximo os registros de `M` blocos da entrada, onde `M` é o número de frames da área de trabalho. Os registros desses blocos são lidos pelo cursor da fonte, ordenados em memória (posicionando `NULL` antes dos valores escalares) e gravados com `append` no último bloco de um `HeapFile` temporário da área `WORK`, preservando a ordem física mesmo com registros de tamanho variável.
+A ordenação externa (`ExternalSort`) segue o sort-merge externo do Silberschatz (seção 15.4, p. 701–703), com *M* igual aos frames da área `WORK`. A geração de runs lê a entrada pela área de trabalho em grupos de *M* páginas, ordena cada grupo em memória e o grava como uma run, um `HeapFile` temporário da área `WORK`. A intercalação junta até *M* − 1 runs por vez: o livro reserva um bloco para cada run de entrada e um para a saída. As passadas se repetem até restar uma run.
 
-As passadas de intercalação combinam no máximo `M - 1` runs por vez. Cada cursor de run mantém a cópia de no máximo um bloco fora do pool, como definido para os cursores de armazenamento, e a run de saída ocupa o frame restante. Quando há mais de `M - 1` runs, novas passadas são materializadas até restar uma run final.
+A chave de ordenação põe `NULL` antes dos demais valores, como a B+ tree e o `ORDER BY` do SQLite, e assim não compara `None` com valores.
 
-Ao fim da geração das runs e de cada passada, as páginas dirty são gravadas com `force_write()` e a área `WORK` é esvaziada. Assim a passada seguinte lê as runs do disco simulado e as transferências batem com a fórmula, sem páginas herdadas da fase anterior. A run final também fica fora do pool antes do consumo pelo operador seguinte.
+Cada run é gravada com o `appender` do heap, que acrescenta registros sempre no fim e mantém o último bloco pinado até ele encher. A ordem física da run é a ordem da gravação, e cada bloco é gravado uma vez. O `insert` do heap não serve aqui: ele preenche o primeiro bloco com espaço, e um registro menor iria parar num bloco anterior, fora de ordem.
 
-O operador registra snapshots separados para geração de runs (`run_generation`) e intercalação (`merge`). A leitura da run final pelo consumidor fica fora dessas duas fases, porque pertence ao operador que recebe a relação ordenada.
+Ao fim da geração e de cada passada, as páginas dirty são gravadas e a área de trabalho é esvaziada. Assim a passada seguinte lê as runs do disco, como a fórmula supõe.
+
+A run final também é gravada, e o `next()` a lê de volta. A fórmula principal do livro omite essa gravação, mas o exemplo do sort-merge join na p. 711 a inclui: ordenar *takes* custa 400 transferências a mais para gravar o resultado, e a junção relê os 500 blocos das duas relações ordenadas. É a variante `external_sort(materialize_output=True)` das fórmulas da bancada.
+
+## Diferenças entre medido e fórmula
+
+- **Cabeçalhos das runs.** Cada run é um arquivo, e o cabeçalho dele é gravado uma vez. A medida tem uma gravação a mais por run. Exemplo com *M* = 16 e uma tabela de 494 blocos: 31 runs iniciais, 3 na primeira passada e 1 na segunda, ou seja, 35 gravações além das da fórmula.
+- **Registros de tamanho variável.** As runs são gravadas em sequência, e o fim de um bloco onde o próximo registro não cabe fica vazio. O heap de entrada, montado pelo `insert`, reaproveita esses espaços. Por isso uma run pode ter alguns blocos a mais que a parte da entrada que ela ordena. Com uma tabela de 144 blocos e *M* = 6, a run final teve 145 blocos e a ordenação leu 453 blocos em vez de 432. Com registros de tamanho fixo, a medida bate com a fórmula.
 
 ## Opções consideradas
 
-- **Gravar runs com `insert()` comum do heap**: reutilizaria lacunas de blocos anteriores quando uma linha menor sucedesse uma linha maior que alocou bloco novo, quebrando a ordem física da run.
-- **Manter páginas na área `WORK` entre a geração de runs e a intercalação**: economizaria leituras na última run gerada, mas afastaria a contagem medida da fórmula clássica `2·b_r` por passada.
-- **Entregar o último merge direto no `next()` sem materializar a run final**: evitaria uma passagem quando há múltiplas runs, mas impediria que o sort-merge join rebobinasse grupos de valores repetidos na relação interna.
+- **Não gravar a run final e entregar a última intercalação direto no `next()`:** economiza *b_r* gravações e *b_r* leituras, mas afasta o sort-merge join do exemplo do livro usado como referência.
+- **Manter as páginas na área de trabalho entre as passadas:** economizaria as leituras das últimas páginas gravadas, e a medida ficaria abaixo da fórmula por um valor que depende da política de substituição.

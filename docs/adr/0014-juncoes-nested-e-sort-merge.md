@@ -1,30 +1,60 @@
-# Nested-loop em blocos e sort-merge
+# Junções do Mini Monitor
 
-O nested-loop em blocos (`BlockNestedLoopJoin`) recebe explicitamente a relação externa e a interna (Silberschatz, seção 15.5.2, p. 707). Ele copia no máximo `M - 2` blocos da externa por grupo, indexa as chaves do grupo atual em memória para evitar comparações redundantes em CPU, reinicia o cursor da interna para cada grupo e produz o resultado uma linha por vez. As cópias de bloco dos cursores contam como frames conceituais da área de trabalho, conforme a decisão dos cursores de armazenamento. Um frame fica para o bloco corrente da interna e outro para a linha de saída, sem materializar o resultado.
+As três junções do enunciado são iteradores `open/next/close` que devolvem uma linha por vez, sem gravar o resultado. Os campos de mesmo nome nos dois lados aparecem uma vez só, como no NATURAL JOIN, e uma chave com `NULL` não casa com nada, como no SQLite. *M* é o número de frames da área `WORK`.
 
-Para a junção mestre-detalhe, a menor relação deve ser escolhida como externa quando isso reduz o número de passadas sobre a interna. A bancada continua escolhendo explicitamente os lados para cada configuração, porque tamanhos e organizações variam entre experimentos.
+## Nested-loop em blocos
 
-O sort-merge obrigatório (`SortMergeJoin`) recebe a tabela mestre, cuja chave de junção é UNIQUE, no lado esquerdo (Silberschatz, seção 15.5.4, p. 710–713). As duas entradas passam pela ordenação externa e a fase de intercalação mantém apenas a linha corrente de cada lado. Quando encontra uma chave da mestre, ela é combinada em streaming com todas as linhas consecutivas da detalhe que têm a mesma chave. Chaves com `NULL` são ignoradas em ambas as junções, preservando a semântica de igualdade do SQLite. O equijoin opcional muitos-para-muitos fica fora deste recorte porque exige preservar um grupo repetido de um dos lados, possivelmente em disco.
+`BlockNestedLoopJoin` lê a relação externa pela área de trabalho em grupos de *M* − 2 blocos e, para cada grupo, percorre a interna inteira, lida de passagem pela área dela (Silberschatz, seção 15.5.2, p. 707). Os dois frames restantes são o da interna e o da saída. O custo é *b_r* + ⌈*b_r* / (*M* − 2)⌉ · *b_s*.
 
-Os contadores do sort-merge são separados em `sort`, que cobre as duas ordenações, e `join`, que cobre a leitura das runs finais e a intercalação. O resultado não é gravado.
+Os registros do grupo são copiados num dicionário pela chave de junção, para não comparar cada linha da interna com o grupo inteiro. O dicionário nunca passa de *M* − 2 blocos de registros, e esses blocos ocupam os frames da área de trabalho, onde foram lidos. O enunciado só aponta como defeito a junção com listas ou dicionários maiores que a área reservada.
+
+A externa deve ser a relação menor, porque cada grupo dela custa uma leitura inteira da interna. O enunciado pede atenção a essa escolha, e a bancada a faz ao montar cada configuração.
+
+## Sort-merge
+
+`SortMergeJoin` ordena as duas entradas com a ordenação externa no `open()` e as intercala no `next()`, como o iterador de merge-join do livro (seção 15.7.2, p. 727). A primeira linha de cada entrada só é lida no primeiro `next()`, e assim o `open()` custa exatamente as duas ordenações. A relação esquerda é a mestre, com a chave de junção UNIQUE. A intercalação guarda só a linha corrente de cada lado e combina a linha da mestre com todas as da detalhe que têm a mesma chave. Uma chave repetida na esquerda levanta erro. O equijoin opcional em campo NOT UNIQUE exigiria guardar um grupo repetido de um lado (seção 15.5.4.1, p. 709) e fica fora.
+
+O custo é a ordenação de cada entrada com a run final gravada mais a leitura das duas runs finais, *b_r* + *b_s* (seção 15.5.4.2, p. 710–711).
+
+## Partition-hash
+
+`PartitionHashJoin` recebe a relação de construção e a de sondagem (seção 15.5.5, p. 712–717). A construção deve ser a menor (p. 714), e a bancada escolhe os lados. O `open()` particiona as duas em *M* − 1 partições: um frame lê a entrada, e cada partição tem um buffer de saída. O fim de cada partição fica pinado na área de trabalho enquanto recebe registros e é gravado uma vez, quando enche, como no Elmasri (seção 18.4.4, p. 674). O `next()` carrega cada partição da construção numa tabela hash em memória e sonda a partição correspondente, bloco a bloco.
+
+A função de partição é o BLAKE2b da chave, com o nível do particionamento como sal: cada nível usa outra função, como o livro pede (p. 714). Se uma partição da construção passa de *M* − 1 blocos, o par é particionado de novo no nível seguinte. Se tudo cai numa só partição, as chaves repetidas impedem o hash de separar o par, e ele é juntado por nested-loop em blocos, como o livro sugere para o overflow que o reparticionamento não resolve (seção 15.5.5.3, p. 715).
+
+Sem reparticionamento, o custo é 3(*b_r* + *b_s*) + 4*n_h*, em que o termo 4*n_h* vem dos blocos parcialmente cheios das partições (p. 716).
+
+## O que cada algoritmo aproveita em cada configuração
+
+| Configuração | Nested-loop | Sort-merge | Partition-hash |
+|---|---|---|---|
+| a. sem acesso nos dois lados | nada | ordena os dois | particiona os dois |
+| b. organização primária em um lado | nada | não ordena o lado em B+ | particiona os dois |
+| c. organização primária nos dois | nada | não ordena os lados em B+ | com hash nos dois, usa os buckets como partições |
+| d. primária em um lado, índice secundário no outro | como b | como b | como b |
+| e. índice secundário nos dois | como a | como a | como a |
+
+A entrada ordenada do sort-merge é a B+ primária nos campos da junção, lida pelas folhas encadeadas (`left_ordered` e `right_ordered`). Nenhum dos três algoritmos usa índice secundário, por isso d mede o mesmo que b, e e mede o mesmo que a. O único uso de índice secundário entre eles seria o merge-join híbrido (seção 15.5.4.3, p. 712), que junta a relação ordenada com as folhas de uma B+ secundária e é opcional.
+
+O reuso dos hashes primários (`reuse_primary_hash`) exige a mesma função nos dois lados: os mesmos campos de junção, os mesmos tipos de chave e o mesmo número de buckets. Na configuração c do hash, a bancada cria os dois arquivos com o mesmo número de buckets. Cada bucket é uma partição pronta, e o custo cai para *b_r* + *b_s*. Um bucket da construção maior que *M* − 1 blocos é detectado ao montar a tabela e reparticionado.
+
+## Medido e fórmula
+
+Com *M* = 16, `Turma` (23 blocos) ⋈ `Inscrição` (494 blocos):
+
+| Algoritmo | Fórmula (leituras / gravações) | Medido |
+|---|---|---|
+| Nested-loop, MRU na área de dados | 1011 / 0 | 995 / 0 |
+| Sort-merge | 2045 / 1528 | 2045 / 1566 |
+| Partition-hash | 1034 / 517 | 1047 / 560 |
+
+- **Nested-loop:** a MRU guarda parte da interna entre as passadas, e a medida fica abaixo da fórmula. Com LRU, as duas coincidem.
+- **Sort-merge:** o `open()` lê exatamente as 1528 leituras das ordenações. As 38 gravações a mais são os cabeçalhos das 38 runs.
+- **Partition-hash:** as 13 leituras a mais são blocos parcialmente cheios das partições, o termo 4*n_h* do livro. As 43 gravações a mais são esses 13 blocos mais os cabeçalhos das 30 partições.
 
 ## Opções consideradas
 
-- **Comparar linearmente cada linha interna com todas as linhas dos `M - 2` blocos externos**: preserva o mesmo padrão de E/S, mas multiplica o tempo de CPU no caso `Aluno ⋈ Inscrição` (20 mil × 200 mil). O mapa em memória por grupo externo mantém a mesma contagem de blocos e elimina comparações que não podem casar.
-- **Rebobinar a relação direita em disco para junções muitos-para-muitos**: aumentaria a complexidade do operador para um caso opcional fora da matriz principal (mestre-detalhe e equijoin UNIQUE têm chave única no lado esquerdo).
-
-## Partition-hash join
-
-O hash join (`PartitionHashJoin`) usa `M - 1` partições por nível (Silberschatz, seção 15.5.5, p. 714–717). As duas relações são particionadas em `HeapFile` temporários da área `WORK`, usando BLAKE2b determinístico sobre a codificação binária da chave (`encode_record`) combinada com o nível de reparticionamento. A relação de construção (`build_left`) é escolhida explicitamente pela bancada, e linhas com `NULL` na chave de junção são descartadas já no particionamento.
-
-Na fase de junção, uma partição da relação de construção com até `M - 1` blocos é carregada em uma tabela hash em memória e a partição correspondente da outra relação é sondada bloco a bloco. Se a partição de construção não couber em `M - 1` blocos, o par de partições correspondente é reparticionado recursivamente com outro nível do hash. Se o maior bucket não diminuir após o reparticionamento, caracterizando skew sem progresso, aquele par cai para `BlockNestedLoopJoin`, mantendo o limite de memória `M` e garantindo término.
-
-Os contadores ficam separados em `partition` para o primeiro particionamento e `join` para reparticionamentos recursivos, construção, sondagem e eventual fallback por skew.
-
-## Reuso da organização primária
-
-Quando a bancada informa explicitamente que uma entrada do sort-merge já está organizada em B+ pelo campo da junção (`left_ordered` ou `right_ordered`), o operador percorre as folhas encadeadas com `scan()` e não cria runs para esse lado. A fase `sort` mede apenas os lados que realmente precisaram de ordenação.
-
-Quando os dois lados do partition-hash já são hashes primários sobre os campos da junção e usam o mesmo número de buckets (`reuse_primary_hash=True`), a bancada pode pedir o reuso dessas partições. O operador junta buckets correspondentes diretamente via `iter_bucket()`. Se um bucket da relação de construção exceder `M - 1` blocos, somente esse par é materializado em `WORK` e segue para o reparticionamento recursivo já usado no caminho geral.
-
-
+- **Comparar cada linha da interna com todas as linhas do grupo externo:** a mesma contagem de blocos, mas com 20 mil × 200 mil comparações em `Aluno` ⋈ `Inscrição`.
+- **Partições com um buffer em memória fora do pool, gravado em rajadas no fim do arquivo:** as rajadas não coincidem com os blocos. Cada rajada completa o fim parcial da partição e aloca outro bloco, e a LRU expulsa o fim incompleto de outra partição, que é relido e regravado. Medido: 1537 leituras e 1050 gravações contra 1034 e 517 da fórmula.
+- **Partições sem buffer e sem pin:** 1190 leituras e 703 gravações, pelo mesmo motivo.
+- **Erro em vez de nested-loop quando o hash não separa as chaves:** a matriz não gera esse caso, mas o livro o resolve, e o nested-loop garante o término.
