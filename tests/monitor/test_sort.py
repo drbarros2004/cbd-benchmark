@@ -6,7 +6,6 @@ from hypothesis import strategies as st
 from small_pool import make_pool, temporary_pool
 
 from bench import costs
-from bench.runner import counter_snapshot
 from minidb.buffer import Area
 from minidb.monitor import ExternalSort
 from minidb.storage import Field, FieldType, HeapFile, Schema
@@ -64,10 +63,10 @@ def test_sort_costs_the_formula_with_the_final_run_written(tmp_path, rows):
     pool = make_pool(tmp_path, work=work)
     # tamanho fixo: com registros variáveis, as runs podem ter alguns blocos a mais que a entrada
     heap = load(pool, [(i, (i * 7) % 100 / 10, "x" * 12) for i in range(rows)])
-    before = counter_snapshot(pool)
+    before = pool.io_stats()
     sort = ExternalSort(heap, ("cr", "id"))
     sort.open()
-    opened = counter_snapshot(pool) - before
+    opened = pool.io_stats() - before
     sort.close()
     expected = costs.external_sort(heap.data_blocks, work)
     # cada run é um arquivo, e o cabeçalho dela é uma gravação a mais que a fórmula

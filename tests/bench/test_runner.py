@@ -96,11 +96,11 @@ def test_measure_heap_scan_retains_catalog_and_separates_phases(tmp_path):
 
     after_catalog = pool.pool_stats(Area.CATALOG)
     assert result.result_rows == len(rows)
-    assert result.counters.reads == heap.data_blocks
-    assert result.counters.misses == heap.data_blocks
-    assert result.counters.reads == result.spec.estimated.reads
-    assert result.phases["open"].reads == 0
-    assert result.phases["next"].reads == heap.data_blocks
+    assert result.io.reads == heap.data_blocks
+    assert result.buffer.misses == heap.data_blocks
+    assert result.io.reads == result.spec.estimated.reads
+    assert result.phases["open"][0].reads == 0
+    assert result.phases["next"][0].reads == heap.data_blocks
     assert result.areas[Area.DATA].misses == heap.data_blocks
     assert result.areas[Area.CATALOG].misses == 0
     assert after_catalog.misses == before_catalog.misses

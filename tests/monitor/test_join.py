@@ -8,7 +8,6 @@ from hypothesis import strategies as st
 from small_pool import make_pool, temporary_pool
 
 from bench import costs
-from bench.runner import counter_snapshot
 from minidb.buffer import Area
 from minidb.monitor import BlockNestedLoopJoin, PartitionHashJoin, SortMergeJoin
 from minidb.storage import BPlusFile, Field, FieldType, HashFile, HeapFile, Schema
@@ -104,14 +103,14 @@ def temp_files(directory, name):
 def measured(pool, join):
     pool.force_write()
     pool.clear(Area.DATA, Area.INDEX, Area.WORK)
-    before = counter_snapshot(pool)
+    before = pool.io_stats()
     join.open()
-    after_open = counter_snapshot(pool)
+    after_open = pool.io_stats()
     while join.next() is not None:
         pass
     join.close()
     pool.force_write()
-    return after_open - before, counter_snapshot(pool) - after_open
+    return after_open - before, pool.io_stats() - after_open
 
 
 # registros de tamanho fixo: com tamanho variável, as runs e as partições, gravadas em
