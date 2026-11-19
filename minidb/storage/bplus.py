@@ -121,26 +121,20 @@ class BPlusFile(OrganizedFile):
     def _used(self, node: _Node) -> int:
         return sum(len(row) + 4 for row in node.rows) if node.leaf else len(node.rows)
 
-    def _leaf_groups(self, rows: list[bytes]) -> list[list[bytes]]:
+    def _leaf_groups(self, rows: list[bytes]) -> tuple[list[bytes], list[bytes]]:
+        # o corte mais perto do meio entre os que deixam as duas folhas dentro da capacidade
         offsets = list(accumulate((len(row) + 4 for row in rows), initial=0))
         total = offsets[-1]
         capacity = self._leaf_capacity
-        candidates = [
-            i
-            for i in range(1, len(rows))
-            if offsets[i] <= capacity and total - offsets[i] <= capacity
-        ]
-        if candidates:
-            middle = min(candidates, key=lambda i: abs(total - 2 * offsets[i]))
-            return [rows[:middle], rows[middle:]]
-        # Um registro grande entre dois grupos pode exigir três folhas.
-        groups = []
-        start = 0
-        while start < len(rows):
-            end = bisect_right(offsets, offsets[start] + capacity) - 1
-            groups.append(rows[start:end])
-            start = end
-        return groups
+        middle = min(
+            (
+                i
+                for i in range(1, len(rows))
+                if offsets[i] <= capacity and total - offsets[i] <= capacity
+            ),
+            key=lambda i: abs(total - 2 * offsets[i]),
+        )
+        return rows[:middle], rows[middle:]
 
     def _descend(
         self, key: tuple | None, *, right: bool = False
@@ -175,8 +169,9 @@ class BPlusFile(OrganizedFile):
     def insert(self, row: tuple) -> RecordId:
         """Insere o registro e propaga as divisões até a raiz."""
         encoded = encode_record(self.schema, row)
-        if len(encoded) + 4 > self._leaf_capacity:
-            raise ValueError("registro não cabe em uma folha")
+        # com registros de até meia folha, toda folha cheia se divide em duas
+        if len(encoded) + 4 > self._leaf_capacity // 2:
+            raise ValueError("registro não cabe em meia folha")
         key = self._sort_key(decode_record(self.schema, encoded))
         self._encode_reference(key)
         number, node, path = self._descend(key, right=True)
@@ -192,28 +187,23 @@ class BPlusFile(OrganizedFile):
             self.reset()
             return inserted
 
-        groups = self._leaf_groups(node.rows)
-        numbers = [self._allocate() if number == _ROOT else number]
-        numbers.extend(self._allocate() for _ in groups[1:])
-        separators = []
-        offset = 0
-        for i, (leaf_number, rows) in enumerate(zip(numbers, groups, strict=True)):
-            following = numbers[i + 1] if i + 1 < len(numbers) else node.link
-            self._write_node(leaf_number, _Node(True, following, rows))
-            if offset <= slot < offset + len(rows):
-                inserted = RecordId(leaf_number, slot - offset)
-            offset += len(rows)
-            if i:
-                separator = self._encode_reference(
-                    self._sort_key(decode_record(self.schema, rows[0]))
-                )
-                separators.append(_CHILD.pack(leaf_number) + separator)
+        # a raiz fica no bloco 1: a folha que ela era vai para um bloco novo
+        left_number = self._allocate() if number == _ROOT else number
+        right_number = self._allocate()
+        separator, right = self._split(node, right_number)
+        self._write_node(left_number, node)
+        self._write_node(right_number, right)
+        left_size = len(node.rows)
+        if slot < left_size:
+            inserted = RecordId(left_number, slot)
+        else:
+            inserted = RecordId(right_number, slot - left_size)
         if not path:
-            self._write_node(_ROOT, _Node(False, numbers[0], separators))
+            self._write_node(_ROOT, _Node(False, left_number, [separator]))
             self.reset()
             return inserted
         number, node, child_index = path.pop()
-        node.rows[child_index:child_index] = separators
+        node.rows.insert(child_index, separator)
         while self._used(node) > self._internal_capacity:
             right_number = self._allocate()
             separator, right = self._split(node, right_number)

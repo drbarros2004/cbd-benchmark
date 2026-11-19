@@ -260,24 +260,6 @@ def test_bplus_short_records_use_available_leaf_bytes(tmp_path):
     tree.close()
 
 
-def test_bplus_large_middle_record_splits_into_three_leaves(tmp_path):
-    schema = Schema(
-        "variable", (Field("id", FieldType.INT), Field("text", FieldType.VARCHAR, 150)), ("id",)
-    )
-    pool = make_pool(tmp_path, block_size=192)
-    tree = BPlusFile(pool, "tree", schema, ("id",), unique=True)
-    tree.create()
-    rows = [(1, "x" * 80), (3, "x" * 70), (2, "x" * 140)]
-    for row in rows:
-        assert tree.read(tree.insert(row)) == row
-    check_tree(tree)
-    assert [row for _, row in tree.find_ordered()] == sorted(rows)
-    tree.delete(tree.find(2)[0])
-    check_tree(tree)
-    assert [row for _, row in tree.find_ordered()] == [rows[0], rows[1]]
-    tree.close()
-
-
 def test_bplus_rejects_oversized_row_without_changing_tree(tmp_path):
     schema = Schema(
         "variable", (Field("id", FieldType.INT), Field("text", FieldType.VARCHAR, 200)), ("id",)
@@ -287,17 +269,18 @@ def test_bplus_rejects_oversized_row_without_changing_tree(tmp_path):
     tree.create()
     tree.insert((1, "small"))
     with pytest.raises(ValueError, match="não cabe"):
-        tree.insert((2, "x" * 200))
+        tree.insert((2, "x" * 60))  # maior que meia folha, menor que a folha inteira
     assert [row for _, row in tree.find_ordered()] == [(1, "small")]
     assert tree.data_blocks == 1
     tree.close()
 
 
-@given(st.lists(st.integers(0, 150), min_size=35, max_size=55))
+@given(st.lists(st.integers(0, 78), min_size=35, max_size=55))
 @settings(max_examples=30, deadline=None)
 def test_bplus_variable_leaf_splits_and_merges_preserve_rows(lengths):
+    # 78 bytes de texto: o maior registro ocupa meia folha de um bloco de 192 bytes
     schema = Schema(
-        "variable", (Field("id", FieldType.INT), Field("text", FieldType.VARCHAR, 150)), ("id",)
+        "variable", (Field("id", FieldType.INT), Field("text", FieldType.VARCHAR, 78)), ("id",)
     )
     with TemporaryDirectory() as directory:
         pool = make_pool(Path(directory), block_size=192)
