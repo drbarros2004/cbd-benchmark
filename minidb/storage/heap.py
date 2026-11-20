@@ -33,14 +33,12 @@ class HeapFile:
 
     def create(self) -> None:
         """Cria o arquivo heap vazio."""
-        self._require_closed()
         self._file_id = self.pool.create_file(self.name, self.area)
         self._free_space = {}
         self.reset()
 
     def open(self) -> None:
         """Abre um heap existente."""
-        self._require_closed()
         self._file_id = self.pool.open_file(self.name, self.area)
         self._rebuild_free_space()
         self.reset()
@@ -103,8 +101,6 @@ class HeapFile:
     def read(self, record_id: RecordId) -> tuple:
         """Lê um registro pelo par bloco e slot."""
         file_id = self._require_open()
-        if record_id.block_no < 1:
-            raise ValueError("ponteiro de registro não aponta para bloco de dados")
         with self.pool.page(BlockId(file_id, record_id.block_no)) as page:
             encoded = read_record(page, record_id.slot_no)
         if encoded is None:
@@ -141,8 +137,6 @@ class HeapFile:
     def delete(self, record_id: RecordId) -> None:
         """Remove um registro, compacta sua página e atualiza o mapa de espaço livre."""
         file_id = self._require_open()
-        if record_id.block_no < 1:
-            raise ValueError("ponteiro de registro não aponta para bloco de dados")
         block = BlockId(file_id, record_id.block_no)
         # um pin só: um segundo pedido contaria um acerto a mais em toda remoção medida
         with self.pool.page(block, write=True) as page:
@@ -179,10 +173,6 @@ class HeapFile:
         if self._file_id is None:
             raise RuntimeError("heap fechado")
         return self._file_id
-
-    def _require_closed(self) -> None:
-        if self._file_id is not None:
-            raise RuntimeError("heap já está aberto")
 
     def _encode(self, row: tuple) -> bytes:
         encoded = encode_record(self.schema, row)

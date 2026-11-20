@@ -5,7 +5,6 @@ import pytest
 from small_pool import make_pool
 
 from bench import costs
-from bench.runner import counter_snapshot
 from minidb.buffer import Area
 from minidb.monitor import EqualitySelection, RangeSelection
 from minidb.storage import (
@@ -97,9 +96,9 @@ def test_equality_matches_sqlite(tmp_path, organization, use_index):
 
 def reads(pool, selection):
     pool.clear(Area.DATA, Area.INDEX, Area.WORK)
-    before = counter_snapshot(pool)
+    before = pool.io_stats()
     run(selection)
-    return (counter_snapshot(pool) - before).reads
+    return (pool.io_stats() - before).reads
 
 
 def test_equality_costs(tmp_path):

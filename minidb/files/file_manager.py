@@ -27,6 +27,11 @@ class IOStats:
         """Total de seeks, de leitura e de gravação."""
         return self.read_seeks + self.write_seeks
 
+    @property
+    def transfers(self) -> int:
+        """Total de blocos lidos e gravados."""
+        return self.reads + self.writes
+
     def __sub__(self, other: "IOStats") -> "IOStats":
         return IOStats(
             self.reads - other.reads,

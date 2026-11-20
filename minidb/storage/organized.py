@@ -41,8 +41,6 @@ class OrganizedFile:
         self.reset()
 
     def _start(self, *, create: bool) -> None:
-        if self._file_id is not None:
-            raise RuntimeError("arquivo já aberto")
         opener = self.pool.create_file if create else self.pool.open_file
         self._file_id = opener(self.name, self.area)
         self.reset()

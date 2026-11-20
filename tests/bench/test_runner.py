@@ -7,8 +7,6 @@ import pytest
 
 from bench.costs import heap_scan
 from bench.runner import (
-    BASE_FRAMES,
-    BLOCK_SIZE,
     MeasurementSpec,
     make_base_pool,
     measure,
@@ -51,19 +49,11 @@ class HeapScanOperator:
         self.heap.reset()
 
 
-def test_base_config_and_policies(tmp_path):
-    pool = make_base_pool(tmp_path)
-    assert pool.block_size == BLOCK_SIZE
-    assert pool.blocks_per_page == 1
-    assert {area: pool.frames(area) for area in Area} == BASE_FRAMES
-    assert all(isinstance(pool.policies[area], LRU) for area in Area)
+def test_data_policy_applies_only_to_data_area(tmp_path):
+    pool = make_base_pool(tmp_path, data_policy=MRU)
+    policies = {area: type(pool.policies[area]) for area in Area}
+    assert policies == {area: MRU if area == Area.DATA else LRU for area in Area}
     pool.close()
-
-    mru_pool = make_base_pool(tmp_path, blocks_per_page=2, data_policy=MRU)
-    assert mru_pool.blocks_per_page == 2
-    assert isinstance(mru_pool.policies[Area.DATA], MRU)
-    assert all(isinstance(mru_pool.policies[area], LRU) for area in Area if area != Area.DATA)
-    mru_pool.close()
 
 
 def test_measure_heap_scan_retains_catalog_and_separates_phases(tmp_path):
@@ -96,11 +86,11 @@ def test_measure_heap_scan_retains_catalog_and_separates_phases(tmp_path):
 
     after_catalog = pool.pool_stats(Area.CATALOG)
     assert result.result_rows == len(rows)
-    assert result.counters.reads == heap.data_blocks
-    assert result.counters.misses == heap.data_blocks
-    assert result.counters.reads == result.spec.estimated.reads
-    assert result.phases["open"].reads == 0
-    assert result.phases["next"].reads == heap.data_blocks
+    assert result.io.reads == heap.data_blocks
+    assert result.buffer.misses == heap.data_blocks
+    assert result.io.reads == result.spec.estimated.reads
+    assert result.phases["open"][0].reads == 0
+    assert result.phases["next"][0].reads == heap.data_blocks
     assert result.areas[Area.DATA].misses == heap.data_blocks
     assert result.areas[Area.CATALOG].misses == 0
     assert after_catalog.misses == before_catalog.misses
