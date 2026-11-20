@@ -18,13 +18,13 @@ Cada camada usa apenas a interface da camada imediatamente abaixo:
 | Camada | Pasta | Papel |
 |---|---|---|
 | 1. Bancada | `bench/` | gera a base, monta configurações, roda operações, grava CSV em `results/` |
-| 2. Mini Monitor | `minidb/monitor/` | uma primitiva por algoritmo (`join_block_nested_loop`, `join_sort_merge`, `join_partition_hash`, seleções), iterador open/next/close |
+| 2. Mini Monitor | `minidb/monitor/` | uma primitiva por algoritmo (`BlockNestedLoopJoin`, `SortMergeJoin`, `PartitionHashJoin`, seleções), iterador open/next/close |
 | 3. Armazenamento | `minidb/storage/` | formato de registro, organizações primárias (heap, B+ tree, hash estático), índices secundários, catálogo |
 | 4. Arquivos + Buffer | `minidb/files/`, `minidb/buffer/` | disco simulado em blocos; pool de páginas e contadores |
 
 A exceção é a montagem: a bancada instancia cada configuração, então cria as tabelas, os índices e o catálogo e carrega a base direto pelo armazenamento (`minidb/storage/`), sem medir. As operações medidas ela executa só pelo Monitor.
 
-Demais pastas: `tests/` (espelha `minidb/` e `bench/`), `base/` (a base de teste em CSV, versionada; quem muda o gerador ou o esquema roda `uv run python -m bench.export` e commita os CSVs junto), `results/` (CSVs versionados), `ia-log/`, `relatorios/` (fontes LaTeX), `docs/adr/` e `docs/notas/`.
+Demais pastas: `tests/` (espelha `minidb/` e `bench/`), `base/` (a base de teste em CSV, versionada; quem muda o gerador ou o esquema roda `uv run python -m bench.export` e commita os CSVs junto), `results/` (CSVs versionados), `ia-log/`, `relatorios/` (fontes LaTeX) e `docs/adr/`.
 
 **Regra central:** todo acesso a bloco passa pelo `BufferPool`. Apenas `minidb/files/` abre arquivos de dados, e só o `BufferPool` chama o `FileManager`. O catálogo também é um arquivo do disco simulado, lido pelo pool. É isso que torna as contagens comparáveis entre configurações.
 

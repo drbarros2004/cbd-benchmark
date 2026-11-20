@@ -11,6 +11,8 @@ _PAIR = struct.Struct("<HH")
 _COUNT = struct.Struct("<H")
 _EPOCH = date(1970, 1, 1)
 _MAX_OFFSET = 0xFFFF
+# bytes dos tipos numéricos; CHAR e VARCHAR usam o size do campo
+_WIDTH = {FieldType.INT: _INT.size, FieldType.DATE: _INT.size, FieldType.REAL: _REAL.size}
 
 
 def max_encoded_size(schema: Schema) -> int:
@@ -18,11 +20,7 @@ def max_encoded_size(schema: Schema) -> int:
     _, size = _layout(schema)
     for field in schema.fields:
         if field.max_items:
-            width = {
-                FieldType.REAL: _REAL.size,
-                FieldType.INT: _INT.size,
-                FieldType.DATE: _INT.size,
-            }.get(field.type, field.size)
+            width = _WIDTH.get(field.type, field.size)
             size += _COUNT.size + field.max_items * (_COUNT.size + width)
         elif field.type == FieldType.VARCHAR:
             size += field.size
@@ -98,46 +96,20 @@ def _is_variable(field: Field) -> bool:
 
 
 def _fixed_width(field: Field) -> int:
-    if _is_variable(field):
-        return _PAIR.size
-    match field.type:
-        case FieldType.INT | FieldType.DATE:
-            return _INT.size
-        case FieldType.REAL:
-            return _REAL.size
-        case FieldType.CHAR:
-            return field.size
-        case _:
-            raise ValueError(f"tipo de campo sem layout fixo: {field.type}")
+    return _PAIR.size if _is_variable(field) else _WIDTH.get(field.type, field.size)
 
 
 def _encode_fixed(field: Field, value: object) -> bytes:
-    match field.type:
-        case FieldType.INT:
-            return _INT.pack(value)
-        case FieldType.REAL:
-            return _REAL.pack(value)
-        case FieldType.DATE:
-            return _INT.pack((value - _EPOCH).days)
-        case FieldType.CHAR:
-            encoded = value.encode()
-            return encoded + bytes(field.size - len(encoded))
-        case _:
-            raise ValueError(f"tipo de campo sem codificação fixa: {field.type}")
+    encoded = _encode_item(field, value)
+    if field.type == FieldType.CHAR:  # CHAR ocupa size bytes, completado com zeros
+        return encoded + bytes(field.size - len(encoded))
+    return encoded
 
 
 def _decode_fixed(field: Field, data: memoryview) -> object:
-    match field.type:
-        case FieldType.INT:
-            return _INT.unpack(data)[0]
-        case FieldType.REAL:
-            return _REAL.unpack(data)[0]
-        case FieldType.DATE:
-            return _EPOCH + timedelta(days=_INT.unpack(data)[0])
-        case FieldType.CHAR:
-            return bytes(data).rstrip(b"\0").decode()
-        case _:
-            raise ValueError(f"tipo de campo sem decodificação fixa: {field.type}")
+    if field.type == FieldType.CHAR:
+        return bytes(data).rstrip(b"\0").decode()
+    return _decode_item(field, data)
 
 
 def _encode_variable(field: Field, value: object) -> bytes:
@@ -178,6 +150,7 @@ def _decode_variable(field: Field, data: memoryview) -> object:
 
 
 def _encode_item(field: Field, value: object) -> bytes:
+    """Codifica um valor escalar sem preenchimento: campo fixo ou item de lista."""
     match field.type:
         case FieldType.INT:
             return _INT.pack(value)
@@ -185,27 +158,20 @@ def _encode_item(field: Field, value: object) -> bytes:
             return _REAL.pack(value)
         case FieldType.DATE:
             return _INT.pack((value - _EPOCH).days)
-        case FieldType.CHAR | FieldType.VARCHAR:
+        case _:  # CHAR e VARCHAR
             return value.encode()
-        case _:
-            raise ValueError(f"tipo de item desconhecido: {field.type}")
 
 
 def _decode_item(field: Field, data: memoryview) -> object:
+    """Decodifica um valor escalar sem preenchimento: campo fixo ou item de lista."""
+    if field.type in _WIDTH and len(data) != _WIDTH[field.type]:
+        raise ValueError(f"{field.name}: {field.type} com tamanho inválido")
     match field.type:
         case FieldType.INT:
-            if len(data) != _INT.size:
-                raise ValueError(f"{field.name}: inteiro com tamanho inválido")
             return _INT.unpack(data)[0]
         case FieldType.REAL:
-            if len(data) != _REAL.size:
-                raise ValueError(f"{field.name}: real com tamanho inválido")
             return _REAL.unpack(data)[0]
         case FieldType.DATE:
-            if len(data) != _INT.size:
-                raise ValueError(f"{field.name}: data com tamanho inválido")
             return _EPOCH + timedelta(days=_INT.unpack(data)[0])
-        case FieldType.CHAR | FieldType.VARCHAR:
+        case _:  # CHAR e VARCHAR
             return bytes(data).decode()
-        case _:
-            raise ValueError(f"tipo de item desconhecido: {field.type}")

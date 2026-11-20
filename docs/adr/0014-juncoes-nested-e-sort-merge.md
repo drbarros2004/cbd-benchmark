@@ -40,21 +40,21 @@ O reuso dos hashes primários (`reuse_primary_hash`) exige a mesma função nos 
 
 ## Medido e fórmula
 
-Com *M* = 16, `Turma` (23 blocos) ⋈ `Inscrição` (494 blocos):
+Com *M* = 16 e a base da seed 1 em `scale` = 1, carregada nos heaps por `insert`, `Turma` (64 blocos) ⋈ `Inscrição` (1415 blocos):
 
 | Algoritmo | Fórmula (leituras / gravações) | Medido |
 |---|---|---|
-| Nested-loop, MRU na área de dados | 1011 / 0 | 995 / 0 |
-| Sort-merge | 2045 / 1528 | 2045 / 1566 |
-| Partition-hash | 1034 / 517 | 1047 / 560 |
+| Nested-loop, MRU na área de dados | 7139 / 0 | 7075 / 0 |
+| Sort-merge | 5852 / 4373 | 5854 / 4476 |
+| Partition-hash | 2958 / 1479 | 2976 / 1527 |
 
-- **Nested-loop:** a MRU guarda parte da interna entre as passadas, e a medida fica abaixo da fórmula. Com LRU, as duas coincidem.
-- **Sort-merge:** o `open()` lê exatamente as 1528 leituras das ordenações. As 38 gravações a mais são os cabeçalhos das 38 runs.
-- **Partition-hash:** as 13 leituras a mais são blocos parcialmente cheios das partições, o termo 4*n_h* do livro. As 43 gravações a mais são esses 13 blocos mais os cabeçalhos das 30 partições.
+- **Nested-loop:** a externa vai em grupos de *M* − 2 = 14 blocos, ⌈64 / 14⌉ = 5 grupos, e cada grupo lê a interna inteira. A área de dados também tem 16 frames, e com MRU os 16 blocos da interna que ficam nela são acertos em cada uma das 4 passadas depois da primeira: 16 × 4 = 64 leituras abaixo da fórmula. Com LRU, as duas coincidem.
+- **Sort-merge:** o `next()` lê exatamente as duas runs finais, 64 + 1415 blocos. As ordenações gravam 101 runs: `Turma` tem 4 runs iniciais e 1 final, e `Inscrição` tem 89 iniciais, 6 da primeira passada e 1 final. Os cabeçalhos delas são 101 das 103 gravações a mais. As outras 2, e as 2 leituras a mais, vêm das runs de `Turma`, que tem registros de tamanho variável. O `insert` do heap encaixa um registro pequeno na sobra de um bloco anterior, e a run, gravada em ordem, nunca volta a um bloco anterior; por isso uma run pode ter um bloco a mais que a parte da entrada que ela ordena.
+- **Partition-hash:** o `open()` lê exatamente as duas relações. Cada uma das 30 partições, *M* − 1 = 15 por relação, termina num bloco parcialmente cheio, e as partições somam 18 blocos a mais que as relações. Esses 18 blocos são as 18 leituras a mais do `next()`, e com os cabeçalhos das 30 partições dão as 48 gravações a mais. O termo 4*n_h* do livro (p. 716) é o limite desse excesso: até um bloco parcial por partição em cada relação, gravado e lido, 60 transferências aqui; a medida tem 36.
 
 ## Opções consideradas
 
 - **Comparar cada linha da interna com todas as linhas do grupo externo:** a mesma contagem de blocos, mas com 20 mil × 200 mil comparações em `Aluno` ⋈ `Inscrição`.
-- **Partições com um buffer em memória fora do pool, gravado em rajadas no fim do arquivo:** as rajadas não coincidem com os blocos. Cada rajada completa o fim parcial da partição e aloca outro bloco, e a LRU expulsa o fim incompleto de outra partição, que é relido e regravado. Medido: 1537 leituras e 1050 gravações contra 1034 e 517 da fórmula.
-- **Partições sem buffer e sem pin:** 1190 leituras e 703 gravações, pelo mesmo motivo.
+- **Partições com um buffer em memória fora do pool, gravado em rajadas no fim do arquivo:** as rajadas não coincidem com os blocos. Cada rajada completa o fim parcial da partição e aloca outro bloco, e a LRU expulsa o fim incompleto de outra partição, que é relido e regravado. Medido numa base anterior, com `Turma` de 23 blocos e `Inscrição` de 494: 1537 leituras e 1050 gravações contra 1034 e 517 da fórmula.
+- **Partições sem buffer e sem pin:** na mesma base anterior, 1190 leituras e 703 gravações, pelo mesmo motivo.
 - **Erro em vez de nested-loop quando o hash não separa as chaves:** a matriz não gera esse caso, mas o livro o resolve, e o nested-loop garante o término.
