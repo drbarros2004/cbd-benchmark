@@ -27,7 +27,7 @@ As duas. Cada arquivo tem uma área padrão, a do seu tipo de página (dados, í
 
 Assim o tamanho da área de trabalho é o *M* das fórmulas de custo, que o Silberschatz define como a memória disponível para o operador (seções 15.2 e 15.4.1, p. 694 e 701): uma tabela de 1000 blocos com *M* = 10 gera sempre ⌈*b_r* / *M*⌉ = 100 runs (seção 15.4.2, p. 702), o nested-loop em blocos segura *M* − 2 blocos da relação externa por vez (seção 15.5.2, p. 707), e uma tabela pequena é a que cabe na área de trabalho. *M* conta frames; as cópias dos cabeçalhos dos arquivos abertos, de 16 bytes cada, ficam fora dele.
 
-A relação interna passar pela área de dados faz a medida poder ficar abaixo da fórmula, que ignora as páginas que já estão no buffer (seção 15.2, p. 694). Exemplo com a externa R de 10 blocos, a interna S de 5, *M* = 4 e 3 frames na área de dados: a fórmula dá 10 + ⌈10 / 2⌉ · 5 = 35 leituras; com LRU na área de dados a medida também é 35, e com MRU é 25, porque a MRU guarda parte de S entre as passadas. É essa diferença que leva à MRU na área de dados no nested-loop.
+A relação interna passar pela área de dados faz a medida poder ficar abaixo da fórmula, que ignora as páginas que já estão no buffer (seção 15.2, p. 694). Exemplo com a externa R de 10 blocos, a interna S de 5, *M* = 4 e 3 frames na área de dados: a fórmula dá 10 + ⌈10 / 2⌉ · 5 = 35 leituras; com LRU na área de dados a medida também é 35, e com MRU é 25, porque a MRU guarda parte de S entre as passadas. É essa diferença que a medição extra com MRU mostra no nested-loop.
 
 **Opções consideradas**
 
@@ -47,35 +47,25 @@ Fixas: cada área tem seu número de frames, e uma página só expulsa outra da 
 
 ## 4. Políticas de substituição
 
-A política é escolhida para cada operação, a mais adequada ao padrão de acesso dela. Usamos duas: a LRU (*least recently used*, que expulsa a página usada há mais tempo) e a MRU (*most recently used*, que expulsa a página usada por último), porque cada uma ganha em uma carga diferente da bancada. A junção por nested-loop relê a relação interna inteira, sempre na mesma ordem: a página usada há mais tempo é justamente a próxima a ser pedida, e a MRU é a política ótima para esse caso (Silberschatz, seção 13.5.2, p. 608). Com 3 blocos na relação interna, 2 frames e 3 passadas (A B C A B C A B C), a LRU tem 9 faltas e a MRU, 6. A busca por índice faz o oposto: toda busca começa pela raiz da B+ tree, que a LRU mantém no pool e a MRU tende a expulsar logo depois de cada uso.
+A bancada implementa duas políticas e mede tudo com uma, como registra a [errata da proposta](../../PROPOSTA_ERRATAS.md). As duas são a LRU (*least recently used*, que expulsa a página usada há mais tempo) e a MRU (*most recently used*, que expulsa a página usada por último), porque cada uma ganha em uma carga diferente da bancada. A junção por nested-loop relê a relação interna inteira, sempre na mesma ordem: a página usada há mais tempo é justamente a próxima a ser pedida, e a MRU é a política ótima para esse caso (Silberschatz, seção 13.5.2, p. 608). Com 3 blocos na relação interna, 2 frames e 3 passadas (A B C A B C A B C), a LRU tem 9 faltas e a MRU, 6. A busca por índice faz o oposto: toda busca começa pela raiz da B+ tree, que a LRU mantém no pool e a MRU tende a expulsar logo depois de cada uso.
 
-Daí a escolha:
+A escolhida é a LRU, em todas as áreas e em todas as medições. A MRU só ganha no nested-loop, e pouco, porque a interna é muito maior que os 16 frames da área de dados; e perde feio na faixa por índice secundário sobre a B+ tree primária, em que cada referência é a chave primária e desce a árvore. A MRU expulsa justamente o nó interno que acabou de ser usado, e a descida seguinte o relê. Medido com a seed 1 (`results/politica.csv`):
 
-| Área | Nested-loop em blocos | Demais primitivas |
+| Operação | LRU | MRU |
 |---|---|---|
-| Dados | MRU | LRU |
-| Índice, catálogo e trabalho | LRU | LRU |
+| Nested-loop, Aluno ⋈ Inscrição, cenário a | 92.882 leituras | 91.907 |
+| Faixa de 50% em CR pelo índice sobre a B+ tree por DRE | 12.839 | 30.135 |
 
-Nas demais primitivas, a política da área de dados quase não muda as contagens: scans leem cada bloco uma vez, e a ordenação e o hash join leem as entradas uma vez. A exceção é a seleção via índice secundário, em que ponteiros de registro diferentes levam ao mesmo bloco de dados: num heap de 1000 blocos, uma faixa de 50% com 10.000 registros pede cada bloco cerca de 10 vezes, e quantos desses pedidos acertam depende da política e da ordem dos ponteiros no índice. O índice secundário entrega as referências em ordem de chave e, dentro de uma chave repetida, na ordem de inserção. Como a carga embaralha o heap, os pedidos de um mesmo bloco de dados ficam espalhados pela faixa, e quantos acertam depende de quanto tempo o bloco fica no pool entre um pedido e o seguinte. A área de dados fica com a LRU, como nas demais primitivas.
+A MRU poupa 1% no primeiro caso e custa 2,3 vezes mais no segundo. Essas duas medições são as únicas com MRU; o resto da matriz roda com LRU.
 
-Cada área tem a sua política porque cada área tem um padrão de acesso diferente. Exemplo com 2 frames por área, o nested-loop acima e, a cada passada, uma busca no índice (R L1, R L2, R L3, com R a raiz):
-
-| Configuração | Faltas em dados | Faltas no índice | Total |
-|---|---|---|---|
-| Tudo LRU | 9 | 4 | 13 |
-| Tudo MRU | 6 | 5 | 11 |
-| Dados em MRU, demais áreas em LRU | 6 | 4 | 10 |
-
-Só a terceira linha acerta as duas áreas, e é ela a escolha para o nested-loop. Na bancada, o nested-loop não usa índice, então ela empata com "tudo MRU"; a tabela é a justificativa da política por área, não um experimento. A coluna do índice supõe que a busca solta cada nó antes de pedir o seguinte, com um nó pinado por vez na descida; se a raiz ficasse pinada até a folha ser lida, ela viraria a usada por último ao ser solta, e a MRU também teria 4 faltas no índice.
-
-A matriz é medida só com a política escolhida. Para justificar a escolha contra a preterida, um experimento pequeno mede o nested-loop com LRU e com MRU na área de dados, nas três combinações de tamanho.
+Nas demais primitivas, a política da área de dados quase não muda as contagens: scans leem cada bloco uma vez, e a ordenação e o hash join leem as entradas pela área de trabalho, esvaziada a cada passada.
 
 Uma página conta como usada no unpin, quando é solta: uma página pinada durante várias outras requisições estava em uso até ser solta. Um bloco novo entra no pool sem pin e conta como usado na alocação. É como o Silberschatz descreve a MRU (seção 13.5.2, p. 609), e como a página que fica muito tempo pinada vai para a área de trabalho, na área de dados a escolha quase não muda as contagens. A política recebe só dois avisos: o uso de um frame e o pedido de escolher, entre os frames sem pin da área, qual expulsar. Quem sabe o que está pinado é só o pool.
 
 **Opções consideradas**
 
 - **Comparar as políticas na matriz inteira**, com as três configurações da tabela: triplicaria as medições para mostrar diferenças que só aparecem no nested-loop.
-- **LRU em tudo**: mais simples, mas perderia o único caso em que a escolha muda a contagem, o que o Silberschatz destaca.
+- **MRU na área de dados só no nested-loop, LRU no resto**: a política mais adequada a cada operação, mas a errata pede uma política só nas medições, e o ganho da MRU no nested-loop é de 1%.
 - **Clock no lugar da LRU**: o Clock é uma aproximação da LRU (Elmasri, seção 16.3.2, p. 559), então as contagens das duas sairiam próximas.
 - **FIFO**: expulsa a página carregada há mais tempo, mesmo que muito usada, como a raiz de um índice; no nested-loop se comporta como a LRU.
 - **Uma política para o pool inteiro**: obrigaria a escolher entre as duas primeiras linhas da tabela. O código seria quase o mesmo, porque cada área já precisa da sua própria ordem de uso.

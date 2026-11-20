@@ -83,3 +83,9 @@ def test_sort_merge_join_skips_sort_when_input_is_ordered():
 def test_invalid_cost_arguments_raise_value_error(fn, args):
     with pytest.raises(ValueError):
         fn(*args)
+
+
+def test_secondary_range_over_bplus_primary_descends_per_reference():
+    # índice de altura 2, 3 blocos de folha, 10 linhas; a B+ primária tem altura 3
+    assert secondary_bplus_range(2, 3, 10) == EstimatedCost(2 - 1 + 3 + 10)
+    assert secondary_bplus_range(2, 3, 10, reference_cost=3) == EstimatedCost(2 - 1 + 3 + 30)

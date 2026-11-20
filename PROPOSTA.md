@@ -7,7 +7,7 @@
 | Disciplina | Construção de Banco de Dados - 2026.2 |
 | Professor | Milton R. Ramirez |
 | Trabalho | Avaliação 2 – Indexação e Processamento de Consultas |
-| Prazo de entrega | **22 de novembro de 2026** |
+| Prazo de entrega | **29 de novembro de 2026** |
 
 O trabalho consiste em construir, com auxílio de IA, uma **bancada de teste** para avaliação do desempenho do processamento de operações relacionais. A bancada deve fornecer as medidas que permitam fazer uma análise comparativa entre algumas das possibilidades de configurações do Gerente de Armazenamento para o processamento de cargas de trabalho típicas de sistemas de banco de dados relacionais. As medidas a serem obtidas com a banca de teste se referem, principalmente, ao número de blocos transferidos entre memória secundária e o *buffer pool*.
 

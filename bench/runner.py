@@ -6,8 +6,10 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from time import perf_counter
 from typing import Protocol
+from zlib import crc32
 
 from bench.costs import EstimatedCost
+from bench.reference import to_sql
 from minidb.buffer import LRU, Area, BufferPool, PoolStats, ReplacementPolicy
 from minidb.files import IOStats
 
@@ -62,6 +64,7 @@ class OccupancyRecord:
     total_blocks: int
     free_blocks: int
     used_blocks: int
+    overflow_blocks: int = 0
 
 
 def measure_occupancy(
@@ -70,17 +73,21 @@ def measure_occupancy(
     kind: str,
     stage: str,
     file_id: int,
+    buckets: int = 0,
 ) -> OccupancyRecord:
-    """Coleta a ocupação de blocos de um arquivo pelo cabeçalho do pool."""
+    """Coleta a ocupação de blocos de um arquivo; com buckets, separa o overflow do hash."""
     total = pool.num_blocks(file_id)
     free = pool.free_blocks(file_id)
+    used = total - 1 - free  # sem o cabeçalho e sem os blocos livres
     return OccupancyRecord(
         structure=structure,
         kind=kind,
         stage=stage,
         total_blocks=total,
         free_blocks=free,
-        used_blocks=total - 1 - free,  # sem o cabeçalho e sem os blocos livres
+        used_blocks=used,
+        # o hash usa um bloco de metadados e um bloco inicial por bucket
+        overflow_blocks=used - 1 - buckets if buckets else 0,
     )
 
 
@@ -125,6 +132,7 @@ class MeasurementResult:
     blocks_per_page: int
     area_frames: dict[Area, int]
     area_policies: dict[Area, str]
+    checksum: int = 0
 
     def row(self) -> dict[str, object]:
         """Achata métricas totais, custo estimado, áreas e fases para uma linha de CSV."""
@@ -138,6 +146,7 @@ class MeasurementResult:
             "block_size": self.block_size,
             "blocks_per_page": self.blocks_per_page,
             "result_rows": self.result_rows,
+            "checksum": self.checksum,
             "elapsed_seconds": self.elapsed_seconds,
             "reads": self.io.reads,
             "writes": self.io.writes,
@@ -176,6 +185,11 @@ def _pool_columns(stats: PoolStats, prefix: str = "") -> dict[str, object]:
     return {prefix + name: value for name, value in columns.items()}
 
 
+def row_checksum(row: tuple) -> int:
+    """CRC32 da linha com os valores como o SQLite os guarda."""
+    return crc32(repr(tuple(to_sql(value) for value in row)).encode())
+
+
 def measure(pool: BufferPool, operator: Operator, spec: MeasurementSpec) -> MeasurementResult:
     """Executa uma primitiva com dados/índices/trabalho frios e catálogo preservado."""
     pool.force_write()
@@ -183,12 +197,14 @@ def measure(pool: BufferPool, operator: Operator, spec: MeasurementSpec) -> Meas
     io_start, buffer_start = pool.io_stats(), pool.pool_stats()
     areas_start = {area: pool.pool_stats(area) for area in Area}
     started = perf_counter()
-    rows = 0
+    rows = checksum = 0
     try:
         operator.open()
         io_open, buffer_open = pool.io_stats(), pool.pool_stats()
-        while operator.next() is not None:
+        # a soma dos CRC32 confere o resultado sem guardá-lo e sem depender da ordem
+        while (row := operator.next()) is not None:
             rows += 1
+            checksum += row_checksum(row)
     finally:
         operator.close()
     pool.force_write()
@@ -209,6 +225,7 @@ def measure(pool: BufferPool, operator: Operator, spec: MeasurementSpec) -> Meas
         blocks_per_page=pool.blocks_per_page,
         area_frames={area: pool.frames(area) for area in Area},
         area_policies={area: type(pool.policies[area]).__name__ for area in Area},
+        checksum=checksum,
     )
 
 

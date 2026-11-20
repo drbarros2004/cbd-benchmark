@@ -126,7 +126,7 @@ SQLite carregado com os mesmos dados da bancada, usado para conferir se o result
 _Evitar_: oráculo, gabarito
 
 **Repetição**:
-Nova execução de uma mesma medição sobre dados gerados com outra seed. Com a seed fixa, a contagem de blocos é determinística.
+Nova execução de uma mesma medição. Com a seed fixa, a contagem de blocos é determinística, e cada medição roda uma vez só, como registra a [errata da proposta](PROPOSTA_ERRATAS.md).
 _Evitar_: rodada
 
 **Área de trabalho**:

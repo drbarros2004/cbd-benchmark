@@ -55,6 +55,11 @@ class _Index[File: (BPlusFile, HashFile)]:
         """Campos indexados."""
         return self._file.key_schema.key
 
+    @property
+    def file_id(self) -> int:
+        """Identificador do arquivo do índice no pool."""
+        return self._file.file_id
+
 
 class HashIndex(_Index[HashFile]):
     """Índice UNIQUE para ponteiros físicos de um heap."""
@@ -106,6 +111,11 @@ class BPlusIndex(_Index[BPlusFile]):
         super().__init__(BPlusFile(pool, name, entries, fields, unique=True, area=Area.INDEX))
         self.pool = pool
         self._reference_schema = None if primary is None else primary.reference_schema
+
+    @property
+    def height(self) -> int:
+        """Níveis da árvore do índice, da raiz até uma folha."""
+        return self._file.height
 
     def _encode(self, reference: Reference) -> bytes:
         if self._reference_schema is None:

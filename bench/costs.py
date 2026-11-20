@@ -44,12 +44,17 @@ def secondary_bplus_unique(height: int) -> EstimatedCost:
     return EstimatedCost(_positive(height, "height") + 1)
 
 
-def secondary_bplus_range(height: int, leaf_blocks: int, result_rows: int) -> EstimatedCost:
-    """Faixa em B+ secundária, height níveis (Silberschatz 7ª ed., seção 15.3.1, p. 697-698)."""
+def secondary_bplus_range(
+    height: int, leaf_blocks: int, result_rows: int, reference_cost: int = 1
+) -> EstimatedCost:
+    """Faixa em B+ secundária (Silberschatz 7ª ed., seção 15.3.1, p. 697-698).
+
+    Sobre B+ primária, a referência é a chave e custa a descida (seção 14.4.2, p. 652-653).
+    """
     height = _positive(height, "height")
     leaf_blocks = _positive(leaf_blocks, "leaf_blocks")
     rows = _nonnegative(result_rows, "result_rows")
-    return EstimatedCost(height - 1 + leaf_blocks + rows)
+    return EstimatedCost(height - 1 + leaf_blocks + rows * _positive(reference_cost, "cost"))
 
 
 def primary_hash_selection(bucket_blocks: int) -> EstimatedCost:

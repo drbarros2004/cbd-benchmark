@@ -52,6 +52,11 @@ class HeapFile:
         self.reset()
 
     @property
+    def file_id(self) -> int:
+        """Identificador do arquivo no pool."""
+        return self._require_open()
+
+    @property
     def data_blocks(self) -> int:
         """Número de blocos de dados, sem o bloco de cabeçalho do arquivo."""
         return self.pool.num_blocks(self._require_open()) - 1

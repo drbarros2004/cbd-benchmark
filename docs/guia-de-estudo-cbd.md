@@ -226,7 +226,7 @@ Ao comparar versões, use mesma configuração, seed, dados, cenário e critéri
 - **Relatório técnico:** decisões físicas justificadas, descrição da base e dos campos, tabelas e gráficos de medido × estimado, análise de todos os testes e recomendações por carga.
 - **Relatório de IA e post-mortem:** prompts, código bruto, revisão crítica, justificativas das refatorações e evidência comparativa de estresse.
 - **Slides e apresentação oral:** pergunta, desenho experimental, métrica, resultados, recomendações e um caso de revisão que o grupo saiba explicar.
-- **Postagem:** relatórios em PDF com folha de rosto contendo nomes completos e DREs. Um integrante envia os produtos no AVA@UFRJ e os demais enviam a folha de rosto em PDF. O prazo deve ser confirmado no AVA, pois a atividade compartilhada cita 29/11/2026 às 23h59 e o PDF do enunciado cita 22/11/2026.
+- **Postagem:** relatórios em PDF com folha de rosto contendo nomes completos e DREs. Um integrante envia os produtos no AVA@UFRJ e os demais enviam a folha de rosto em PDF. O prazo é 29/11/2026 às 23h59.
 
 ### Exercício final de revisão
 
