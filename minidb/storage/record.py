@@ -11,6 +11,7 @@ _PAIR = struct.Struct("<HH")
 _COUNT = struct.Struct("<H")
 _EPOCH = date(1970, 1, 1)
 _MAX_OFFSET = 0xFFFF
+# bytes dos tipos numéricos; CHAR e VARCHAR usam o size do campo
 _WIDTH = {FieldType.INT: _INT.size, FieldType.DATE: _INT.size, FieldType.REAL: _REAL.size}
 
 
@@ -149,6 +150,7 @@ def _decode_variable(field: Field, data: memoryview) -> object:
 
 
 def _encode_item(field: Field, value: object) -> bytes:
+    """Codifica um valor escalar sem preenchimento: campo fixo ou item de lista."""
     match field.type:
         case FieldType.INT:
             return _INT.pack(value)
@@ -156,11 +158,12 @@ def _encode_item(field: Field, value: object) -> bytes:
             return _REAL.pack(value)
         case FieldType.DATE:
             return _INT.pack((value - _EPOCH).days)
-        case _:
+        case _:  # CHAR e VARCHAR
             return value.encode()
 
 
 def _decode_item(field: Field, data: memoryview) -> object:
+    """Decodifica um valor escalar sem preenchimento: campo fixo ou item de lista."""
     if field.type in _WIDTH and len(data) != _WIDTH[field.type]:
         raise ValueError(f"{field.name}: {field.type} com tamanho inválido")
     match field.type:
@@ -170,5 +173,5 @@ def _decode_item(field: Field, data: memoryview) -> object:
             return _REAL.unpack(data)[0]
         case FieldType.DATE:
             return _EPOCH + timedelta(days=_INT.unpack(data)[0])
-        case _:
+        case _:  # CHAR e VARCHAR
             return bytes(data).decode()
