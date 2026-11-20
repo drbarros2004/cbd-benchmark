@@ -136,7 +136,6 @@ def test_measure_and_write_occupancy(tmp_path):
 
     record = measure_occupancy(pool, "aluno", "heap", "after_maintenance", file_id)
     assert record.total_blocks == 4
-    assert record.data_blocks == 3
     assert record.free_blocks == 1
     assert record.used_blocks == 2
 
@@ -152,7 +151,6 @@ def test_measure_and_write_occupancy(tmp_path):
             "kind": "heap",
             "stage": "after_maintenance",
             "total_blocks": "4",
-            "data_blocks": "3",
             "free_blocks": "1",
             "used_blocks": "2",
         }

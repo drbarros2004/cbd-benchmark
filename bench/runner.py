@@ -60,7 +60,6 @@ class OccupancyRecord:
     kind: str
     stage: str
     total_blocks: int
-    data_blocks: int
     free_blocks: int
     used_blocks: int
 
@@ -74,17 +73,14 @@ def measure_occupancy(
 ) -> OccupancyRecord:
     """Coleta a ocupação de blocos de um arquivo pelo cabeçalho do pool."""
     total = pool.num_blocks(file_id)
-    data = max(0, total - 1)
     free = pool.free_blocks(file_id)
-    used = max(0, data - free)
     return OccupancyRecord(
         structure=structure,
         kind=kind,
         stage=stage,
         total_blocks=total,
-        data_blocks=data,
         free_blocks=free,
-        used_blocks=used,
+        used_blocks=total - 1 - free,  # sem o cabeçalho e sem os blocos livres
     )
 
 
