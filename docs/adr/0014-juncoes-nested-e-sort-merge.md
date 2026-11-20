@@ -40,17 +40,17 @@ O reuso dos hashes primários (`reuse_primary_hash`) exige a mesma função nos 
 
 ## Medido e fórmula
 
-Com *M* = 16, `Turma` (23 blocos) ⋈ `Inscrição` (494 blocos):
+Com *M* = 16 e a base da seed 1 em `scale` = 1, carregada nos heaps por `insert`, `Turma` (64 blocos) ⋈ `Inscrição` (1415 blocos):
 
 | Algoritmo | Fórmula (leituras / gravações) | Medido |
 |---|---|---|
-| Nested-loop, MRU na área de dados | 1011 / 0 | 995 / 0 |
-| Sort-merge | 2045 / 1528 | 2045 / 1566 |
-| Partition-hash | 1034 / 517 | 1047 / 560 |
+| Nested-loop, MRU na área de dados | 7139 / 0 | 7075 / 0 |
+| Sort-merge | 5852 / 4373 | 5854 / 4476 |
+| Partition-hash | 2958 / 1479 | 2976 / 1527 |
 
-- **Nested-loop:** a MRU guarda parte da interna entre as passadas, e a medida fica abaixo da fórmula. Com LRU, as duas coincidem.
-- **Sort-merge:** o `open()` lê exatamente as 1528 leituras das ordenações. As 38 gravações a mais são os cabeçalhos das 38 runs.
-- **Partition-hash:** as 13 leituras a mais são blocos parcialmente cheios das partições, o termo 4*n_h* do livro. As 43 gravações a mais são esses 13 blocos mais os cabeçalhos das 30 partições.
+- **Nested-loop:** são 5 grupos da externa, e a MRU guarda 16 blocos da interna entre uma passada e a seguinte: 16 × 4 = 64 leituras abaixo da fórmula. Com LRU, as duas coincidem.
+- **Sort-merge:** o `next()` lê exatamente as duas runs finais, 64 + 1415 blocos. As ordenações gravam 101 runs, e os cabeçalhos delas são 101 das 103 gravações a mais. As outras 2, e as 2 leituras a mais, vêm das runs de `Turma`: os registros dela têm tamanho variável, e uma run pode ter um bloco a mais que a parte da entrada que ela ordena.
+- **Partition-hash:** o `open()` lê exatamente as duas relações. As 18 leituras a mais são blocos parcialmente cheios das partições, o termo 4*n_h* do livro. As 48 gravações a mais são esses 18 blocos mais os cabeçalhos das 30 partições.
 
 ## Opções consideradas
 
