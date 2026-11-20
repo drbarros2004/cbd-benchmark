@@ -54,7 +54,7 @@ A escolhida é a LRU, em todas as áreas e em todas as medições. A MRU só gan
 | Operação | LRU | MRU |
 |---|---|---|
 | Nested-loop, Aluno ⋈ Inscrição, cenário a | 92.882 leituras | 91.907 |
-| Faixa de 50% em CR pelo índice sobre a B+ tree por DRE | 12.839 | 30.135 |
+| Faixa de 50% em CR pelo índice sobre a B+ tree por DRE | 12.896 | 30.283 |
 
 A MRU poupa 1% no primeiro caso e custa 2,3 vezes mais no segundo. Essas duas medições são as únicas com MRU; o resto da matriz roda com LRU.
 

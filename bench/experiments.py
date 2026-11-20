@@ -59,6 +59,8 @@ SLACK = 1.2  # folga de 20% nos buckets contra overflow
 COURSE_BUCKETS = 20  # só 10 cursos: com 12 buckets o CRC32 junta três, com 20 separa todos
 SLOT_BYTES = 4  # par (posição, tamanho) de cada registro na slotted page
 EQUALITY_KEYS = 10
+# faixas em CR: > 9 devolve cerca de 1% e < 5 cerca de 50%, pela calibração do gerador
+CR_LOW, CR_HIGH = 9.0, 5.0
 MAINTENANCE = 0.2
 
 # (tamanho, mestre, detalhe, campo da junção): a mestre tem a PK, a detalhe a FK
@@ -326,7 +328,6 @@ def run_joins(bench: Bench) -> list[MeasurementResult]:
 def run_selections(bench: Bench) -> list[MeasurementResult]:
     """Igualdade em dre e faixa em cr, nos cenários a–c, sobre aluno."""
     rows = bench.tables["aluno"]
-    names = TABLES["aluno"].names
     heap = bench.heap("aluno")
     dre_buckets = _buckets(len(rows), len(rows) / heap.data_blocks)
     tree_dre = bench.bplus("aluno", "dre", unique=True)
@@ -366,8 +367,6 @@ def run_selections(bench: Bench) -> list[MeasurementResult]:
             bench.check(result, "SELECT * FROM aluno WHERE dre = ?", (key,))
             results.append(result)
 
-    at = names.index("cr")
-    crs = sorted(row[at] for row in rows if row[at] is not None)
     tree_cr = bench.bplus("aluno", "cr", unique=False)
     hash_cr = bench.hash("aluno", "cr", unique=False, buckets=dre_buckets)
     ranges = [
@@ -378,10 +377,9 @@ def run_selections(bench: Bench) -> list[MeasurementResult]:
         ("c-B+", tree_dre, bench.index("aluno.bplus.dre", "cr")),
         ("c-hash", hash_dre, bench.index("aluno.hash.dre", "cr")),
     ]
-    # 1%: cr no último centésimo; 50%: cr até a mediana
     for label, low, high, sql in (
-        ("1%", crs[int(len(crs) * 0.99)], None, "SELECT * FROM aluno WHERE cr >= ?"),
-        ("50%", None, crs[len(crs) // 2], "SELECT * FROM aluno WHERE cr <= ?"),
+        ("1%", CR_LOW, None, "SELECT * FROM aluno WHERE cr > ?"),
+        ("50%", None, CR_HIGH, "SELECT * FROM aluno WHERE cr < ?"),
     ):
         bound = low if high is None else high
         expected = bench.reference.execute(sql.replace("*", "COUNT(*)"), (bound,)).fetchone()[0]
@@ -389,7 +387,9 @@ def run_selections(bench: Bench) -> list[MeasurementResult]:
             estimated = range_cost(bench, data, index, low, high, expected)
             result = measure(
                 bench.pool,
-                RangeSelection(data, ("cr",), low, high, index=index),
+                RangeSelection(
+                    data, ("cr",), low, high, low_inclusive=False, high_inclusive=False, index=index
+                ),
                 spec(
                     "selecao",
                     "faixa",
@@ -415,7 +415,8 @@ def range_cost(bench: Bench, data, index, low, high, rows: int) -> EstimatedCost
         descent = data.height if primary_of(data) else 1
         return costs.secondary_bplus_range(index.height, index_blocks, rows, descent)
     if isinstance(data, BPlusFile) and data.key_schema.key == ("cr",):
-        leaves = {record_id.block_no for record_id, _ in data.find_ordered(low, high)}
+        found = data.find_ordered(low, high, include_lower=False, include_upper=False)
+        leaves = {record_id.block_no for record_id, _ in found}
         return costs.bplus_primary_range(data.height, max(1, len(leaves)))
     return costs.heap_scan(bench.blocks(name_of(bench, data)))
 
@@ -450,11 +451,11 @@ def run_policy(bench: Bench, joins, selections) -> list[MeasurementResult]:
         )
         mru_range = measure(
             bench.pool,
-            RangeSelection(tree, ("cr",), None, high, index=index),
+            RangeSelection(tree, ("cr",), None, high, high_inclusive=False, index=index),
             replace(ranged.spec, experiment="politica"),
         )
     bench.check(mru_nested, join_sql("aluno", "inscricao", "dre"))
-    bench.check(mru_range, "SELECT * FROM aluno WHERE cr <= ?", (high,))
+    bench.check(mru_range, "SELECT * FROM aluno WHERE cr < ?", (high,))
     return [*results, mru_nested, mru_range]
 
 
