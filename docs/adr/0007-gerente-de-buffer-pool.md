@@ -56,7 +56,7 @@ Daí a escolha:
 | Dados | MRU | LRU |
 | Índice, catálogo e trabalho | LRU | LRU |
 
-Nas demais primitivas, a política da área de dados quase não muda as contagens: scans leem cada bloco uma vez, e a ordenação e o hash join leem as entradas uma vez. A exceção é a seleção via índice secundário, em que ponteiros de registro diferentes levam ao mesmo bloco de dados: num heap de 1000 blocos, uma faixa de 50% com 10.000 registros pede cada bloco cerca de 10 vezes, e quantos desses pedidos acertam depende da política e da ordem dos ponteiros no índice. O índice secundário entrega as referências na ordem de inserção, e a LRU fica como padrão nessa seleção, porque protege as páginas reusadas, como a raiz do índice.
+Nas demais primitivas, a política da área de dados quase não muda as contagens: scans leem cada bloco uma vez, e a ordenação e o hash join leem as entradas uma vez. A exceção é a seleção via índice secundário, em que ponteiros de registro diferentes levam ao mesmo bloco de dados: num heap de 1000 blocos, uma faixa de 50% com 10.000 registros pede cada bloco cerca de 10 vezes, e quantos desses pedidos acertam depende da política e da ordem dos ponteiros no índice. O índice secundário entrega as referências em ordem de chave e, dentro de uma chave repetida, na ordem de inserção. Como a carga embaralha o heap, os pedidos de um mesmo bloco de dados ficam espalhados pela faixa, e quantos acertam depende de quanto tempo o bloco fica no pool entre um pedido e o seguinte. A área de dados fica com a LRU, como nas demais primitivas.
 
 Cada área tem a sua política porque cada área tem um padrão de acesso diferente. Exemplo com 2 frames por área, o nested-loop acima e, a cada passada, uma busca no índice (R L1, R L2, R L3, com R a raiz):
 
