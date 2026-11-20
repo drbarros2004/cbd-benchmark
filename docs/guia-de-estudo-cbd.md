@@ -88,7 +88,7 @@ LRU expulsa a página usada há mais tempo. MRU expulsa a usada mais recentement
 - **Janela de medição:** carregue dados e índices, prepare o estado declarado do pool, zere ou fotografe contadores, consuma a resposta e feche os recursos. Inclua as gravações forçadas conforme o ADR e faça a validação SQLite fora dos contadores.
 - **Exercício:** com 2 frames, simule A, B, C, A, B, C, A, B, C. Sem pins residuais, LRU gera 9 faltas e MRU, 6. Refaça a conta com uma página pinada.
 
-**No PR:** confira exceções e fechamento antecipado, páginas dirty, expulsão por área, cold start de dados/índice/trabalho e a regra de retenção de catálogo. Compare um trace pequeno com uma tabela calculada à mão.
+**No PR:** confira exceções, páginas dirty, expulsão por área, cold start de dados/índice/trabalho e a regra de retenção de catálogo. Compare um trace pequeno com uma tabela calculada à mão.
 
 **Leia:** ADR 0007. Elmasri & Navathe, cap. 16, §16.3. Silberschatz et al., cap. 12, §12.6, e cap. 13, §13.5. Issues #27, #31, #44 e #50.
 
@@ -102,7 +102,7 @@ A **organização primária** determina onde o registro vive. Um **índice secun
 
 Os nós internos guardam separadores e filhos. As folhas ficam encadeadas e em ordem, o que permite descer até o começo de uma faixa e avançar sem voltar à raiz. O fan-out é limitado pela capacidade do bloco. Uma inserção pode dividir uma página e propagar a divisão até a raiz. Na remoção, a estrutura preserva seus limites de ocupação por redistribuição ou fusão, com tratamento próprio para a raiz.
 
-No caso NOT UNIQUE, comece a faixa cedo o suficiente para visitar duplicatas que cruzam folhas. Quando usada como índice secundário NOT UNIQUE, o projeto guarda uma entrada por valor e uma lista encadeada de referências. Se a organização primária move registros quando reequilibra a B+, o ADR 0011 usa referências lógicas para manter a localização correta.
+No caso NOT UNIQUE, comece a faixa cedo o suficiente para visitar duplicatas que cruzam folhas. Quando usada como índice secundário NOT UNIQUE, o projeto guarda uma entrada por valor e uma lista encadeada de referências. Se a organização primária move registros quando reequilibra a B+, o ADR 0012 usa referências lógicas para manter a localização correta.
 
 ### Hash estático
 
@@ -114,7 +114,7 @@ Uma função determina o bucket inicial a partir da chave. Com número fixo de b
 - **B+ e hash primários:** acesso pelas próprias estruturas nos predicados aplicáveis e B+ secundária em campo NOT UNIQUE, conforme a interpretação documentada pelo grupo.
 - **No PR:** force divisão até a raiz, redistribuição/fusão, duplicatas entre folhas e remoção no fim de uma cadeia de overflow. Confira que índices devolvem todos os registros e continuam apontando para eles após alterações.
 
-**Leia:** ADR 0011. Elmasri & Navathe, cap. 16, §16.8, e cap. 17, §§17.1 e 17.3. Silberschatz et al., cap. 14, §§14.2–14.5. Issue #29.
+**Leia:** ADR 0012. Elmasri & Navathe, cap. 16, §16.8, e cap. 17, §§17.1 e 17.3. Silberschatz et al., cap. 14, §§14.2–14.5. Issue #29.
 
 ---
 
@@ -159,7 +159,7 @@ O sort-merge percorre duas entradas em ordem. Avança a menor chave e, para grup
 
 Particione os dois lados com a mesma função. Para cada par, construa uma estrutura de busca com o lado que cabe em memória e percorra o outro para procurar correspondências. No caso ideal de duas fases e sem gravar o resultado, o custo é **3 × (b(R) + b(S))**: ler e escrever as partições e depois relê-las. Skew pode exigir nova partição ou um caminho alternativo que assegure progresso. O reaproveitamento de buckets primários depende de compatibilidade de chave, função e número de buckets.
 
-**No PR:** recalcule a conta de frames, teste duplicatas e temporários, valide o fechamento antecipado e confira leituras e gravações por fase.
+**No PR:** recalcule a conta de frames, teste duplicatas e temporários e confira leituras e gravações por fase.
 
 **Leia:** Elmasri & Navathe, cap. 18, §§18.2 e 18.4, e cap. 19, §19.5. Silberschatz et al., cap. 15, §§15.4–15.5.
 
@@ -197,7 +197,7 @@ Compare dentro de grupos equivalentes. Separe, por exemplo, igualdade pontual, f
 
 ### Modelo de instrução para um agente
 
-> Trabalhe na issue #44. Leia o enunciado §5.1, AGENTS.md, o contrato da #30 e Silberschatz §15.5.2. Implemente somente o block nested-loop de acordo com a API corrente. Demonstre duas orientações, duplicatas, lote parcial, fechamento antecipado e igualdade com SQLite como multiconjunto. Mostre uma contagem teórica e o trace medido, com M e política declarados. Indique arquivos alterados, testes executados e decisões que ainda dependem do grupo.
+> Trabalhe na issue #44. Leia o enunciado §5.1, AGENTS.md, o contrato da #30 e Silberschatz §15.5.2. Implemente somente o block nested-loop de acordo com a API corrente. Demonstre duas orientações, duplicatas, lote parcial e igualdade com SQLite como multiconjunto. Mostre uma contagem teórica e o trace medido, com M e política declarados. Indique arquivos alterados, testes executados e decisões que ainda dependem do grupo.
 
 Atribua a cada agente uma issue, um escopo de arquivos e uma saída verificável. Para mudanças concorrentes, use branches ou worktrees distintas. Se duas tarefas alterarem o mesmo contrato, escolha uma frente para publicar o contrato e faça as demais dependerem dela. Verifique os critérios da issue e as leituras antes de delegar.
 
@@ -218,7 +218,7 @@ Atribua a cada agente uma issue, um escopo de arquivos e uma saída verificável
 
 Guarde o prompt literal com ferramenta e modelo em ia-log/. Preserve o código inicialmente devolvido em commit com o trailer **Origem: ai-raw** e o caminho do prompt. Registre cada correção em commit **Origem: review**, com a revisão corrigida no trailer **Corrige**. Relacione o invariante ao defeito observado e o defeito a um teste. O fluxo completo está em AGENTS.md.
 
-Ao comparar versões, use mesma configuração, seed, dados, cenário e critério. Mostre primeiro se as versões produzem resposta correta. Depois compare leituras, gravações, memória ou tempo conforme o defeito. Se o bruto falhar, documente a falha e as condições em que apareceu. Testes de estresse devem atingir as condições de interesse, como partições grandes, chaves muito frequentes, múltiplas passadas, overflow e operações com fechamento antecipado.
+Ao comparar versões, use mesma configuração, seed, dados, cenário e critério. Mostre primeiro se as versões produzem resposta correta. Depois compare leituras, gravações, memória ou tempo conforme o defeito. Se o bruto falhar, documente a falha e as condições em que apareceu. Testes de estresse devem atingir as condições de interesse, como partições grandes, chaves muito frequentes, múltiplas passadas e overflow.
 
 ### O que cada material precisa provar
 
