@@ -6,7 +6,7 @@ Ordem de trabalho e entregáveis. Tarefas granulares ficam nas **issues**; este 
 
 ## Entregáveis
 
-- [ ] **Repositório:** código, script de geração da base, script da bancada, CSVs em `results/`
+- [x] **Repositório:** código, script de geração da base, script da bancada, CSVs em `results/`
 - [ ] **Relatório técnico (PDF)**
   - [ ] (a) decisões de projeto, cada uma justificada contra as opções preteridas: blocos, blocagem, base, campos, chaves, estruturas e cabeçalhos, campos de ordenação, funções de hash, ordem das árvores, configurações do buffer pool
   - [ ] (b) tabelas e gráficos: medido × estimado
