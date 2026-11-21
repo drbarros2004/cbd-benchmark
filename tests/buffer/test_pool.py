@@ -214,3 +214,23 @@ def test_block_nested_loop_example(tmp_path, policy, reads):
         with pool.page(BlockId(r, b), area=Area.WORK), pool.page(BlockId(r, b + 1), area=Area.WORK):
             touch(pool, s, *range(1, 6))
     assert pool.io_stats().reads == reads
+
+
+def test_set_policy_empties_the_area_and_evicts_by_the_new_policy(tmp_path):
+    pool = make_pool(tmp_path, data=2)
+    f = file_on_disk(pool, "t", 3)
+    touch(pool, f, 1, 2)
+    pool.set_policy(Area.DATA, MRU())
+    # a área volta vazia: os dois blocos são faltas de novo, e a MRU expulsa o 2, o último usado
+    touch(pool, f, 1, 2, 3, 1)
+    assert pool.pool_stats(Area.DATA).misses == 2 + 3
+    assert type(pool.policies[Area.DATA]) is MRU
+
+
+def test_set_policy_refuses_a_dirty_area(tmp_path):
+    pool = make_pool(tmp_path)
+    f = file_on_disk(pool, "t", 1)
+    with pool.page(BlockId(f, 1), write=True):
+        pass
+    with pytest.raises(RuntimeError, match="dirty"):
+        pool.set_policy(Area.DATA, MRU())

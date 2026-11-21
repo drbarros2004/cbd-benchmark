@@ -201,14 +201,12 @@ def name_of(bench: Bench, data) -> str:
 
 @contextmanager
 def data_policy(bench: Bench, policy: type[ReplacementPolicy]) -> Iterator[None]:
-    """Troca a política da área de dados; cada medição começa com a área vazia."""
-    bench.pool.policies[Area.DATA] = policy()
+    """Troca a política da área de dados durante o bloco e devolve a LRU no fim."""
+    bench.pool.set_policy(Area.DATA, policy())
     try:
         yield
     finally:
-        bench.pool.force_write()
-        bench.pool.clear(Area.DATA)
-        bench.pool.policies[Area.DATA] = LRU()
+        bench.pool.set_policy(Area.DATA, LRU())
 
 
 def spec(experiment, operation, algorithm, scenario, estimated, **parameters) -> MeasurementSpec:

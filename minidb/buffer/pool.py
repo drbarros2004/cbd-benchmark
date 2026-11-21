@@ -214,6 +214,11 @@ class BufferPool:
             raise RuntimeError(f"página pinada ou dirty em {areas}")
         self._drop(frames)
 
+    def set_policy(self, area: Area, policy: ReplacementPolicy) -> None:
+        """Troca a política da área, que é esvaziada: a política nova não conhece os frames dela."""
+        self.clear(area)
+        self.policies = {**self.policies, area: policy}
+
     def frames(self, area: Area) -> int:
         """Número de frames da área; o da área de trabalho é o M das fórmulas de custo."""
         return sum(f.area == area for f in self._frames)
