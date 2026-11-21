@@ -164,6 +164,8 @@ class HeapFile:
                 self._pending_index += 1
                 return record_id, decode_record(self.schema, encoded)
 
+            # a cópia do bloco lido sai da memória: um scan terminado não guarda bloco nenhum
+            self._pending, self._pending_index = [], 0
             if self._next_block >= self.pool.num_blocks(file_id):
                 return None
 
