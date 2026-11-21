@@ -45,16 +45,15 @@ def secondary_bplus_unique(height: int) -> EstimatedCost:
 
 
 def secondary_bplus_range(
-    height: int, leaf_blocks: int, result_rows: int, reference_cost: int = 1
+    height: int, index_blocks: int, result_rows: int, reference_cost: int = 1
 ) -> EstimatedCost:
-    """Faixa em B+ secundária (Silberschatz 7ª ed., seção 15.3.1, p. 697-698).
-
-    Sobre B+ primária, a referência é a chave e custa a descida (seção 14.4.2, p. 652-653).
-    """
+    """Faixa em B+ secundária: h - 1 + b + n referências (Elmasri, seção 19.4, p. 715)."""
     height = _positive(height, "height")
-    leaf_blocks = _positive(leaf_blocks, "leaf_blocks")
+    # b conta as folhas e as listas de ponteiros da faixa, uma por valor (Elmasri, p. 715)
+    index_blocks = _positive(index_blocks, "index_blocks")
     rows = _nonnegative(result_rows, "result_rows")
-    return EstimatedCost(height - 1 + leaf_blocks + rows * _positive(reference_cost, "cost"))
+    # sobre B+ primária, a referência é a chave e desce a árvore (Silberschatz, 14.4.2, p. 653)
+    return EstimatedCost(height - 1 + index_blocks + rows * _positive(reference_cost, "cost"))
 
 
 def primary_hash_selection(bucket_blocks: int) -> EstimatedCost:
@@ -101,6 +100,7 @@ def sort_merge_join(
     *,
     left_ordered: bool = False,
     right_ordered: bool = False,
+    right_index: EstimatedCost | None = None,
 ) -> EstimatedCost:
     """Sort-merge join com runs materializadas (Silberschatz 7ª ed., seção 15.5.4.2, p. 710)."""
     left = _nonnegative(left_blocks, "left_blocks")
@@ -108,6 +108,10 @@ def sort_merge_join(
     frames = _min_work_frames(work_frames)
     left_sort = EstimatedCost(0) if left_ordered else external_sort(left, frames)
     right_sort = EstimatedCost(0) if right_ordered else external_sort(right, frames)
+    if right_index is not None:
+        # a direita em ordem pelo índice secundário: a faixa inteira dele, sem ordenar e sem
+        # ler a run, com um acesso por registro (Silberschatz, seção 15.5.4.3, p. 712)
+        right_sort, right = EstimatedCost(0), right_index.reads
     return EstimatedCost(
         left_sort.reads + right_sort.reads + left + right,
         left_sort.writes + right_sort.writes,
@@ -121,22 +125,26 @@ def partition_hash_join(
     *,
     reused_primary_hash: bool = False,
 ) -> EstimatedCost:
-    """Partition-hash join (Silberschatz 7ª ed., seções 15.5.5.2 e 15.5.5.4, p. 714, 716)."""
+    """Partition-hash join (Silberschatz 7ª ed., seções 15.5.5.2 e 15.5.5.4, p. 714, 716-717)."""
     build = _nonnegative(build_blocks, "build_blocks")
     probe = _nonnegative(probe_blocks, "probe_blocks")
     total = build + probe
     frames = _min_work_frames(work_frames)
-    if reused_primary_hash:
+    fanout = frames - 1
+    # sem partições quando os buckets já são as partições ou a construção cabe na memória,
+    # com um frame para ler a sondagem: n_h = 0 e b_r + b_s (p. 717)
+    if reused_primary_hash or build <= fanout:
         return EstimatedCost(total)
 
     passes = 1
-    if build > 0:
-        fanout = frames - 1
-        partition_size = ceil(build / fanout)
-        while partition_size > fanout:
-            passes += 1
-            partition_size = ceil(partition_size / fanout)
-    return EstimatedCost((passes + 1) * total, passes * total)
+    partition_size = ceil(build / fanout)
+    while partition_size > fanout:
+        passes += 1
+        partition_size = ceil(partition_size / fanout)
+    # 4 n_h: cada uma das n_h = M - 1 partições de cada relação termina num bloco parcial,
+    # gravado e lido de novo (p. 716)
+    partial = 2 * fanout
+    return EstimatedCost((passes + 1) * total + partial, passes * total + partial)
 
 
 def _nonnegative(value: int, name: str) -> int:
