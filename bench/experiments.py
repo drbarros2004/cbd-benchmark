@@ -39,14 +39,11 @@ from minidb.storage import (
     Catalog,
     CatalogEntry,
     CatalogIndex,
-    Field,
-    FieldType,
     HashFile,
     HashIndex,
     HeapFile,
     IndexType,
     Organization,
-    Schema,
 )
 from minidb.storage.record import max_encoded_size
 
@@ -129,10 +126,7 @@ class Bench:
         data = self.files[source]
         schema = data.schema
         if isinstance(data, HeapFile) and schema.key == (field,):
-            # a entrada é a chave e o ponteiro (bloco, slot), mais o slot da página
-            pointer = (Field("$block", FieldType.INT), Field("$slot", FieldType.INT))
-            entry = Schema(name, (schema.fields[schema.names.index(field)], *pointer), (field,))
-            entry_bytes = max_encoded_size(entry) + SLOT_BYTES
+            entry_bytes = max_encoded_size(HashIndex.entry_schema(schema, (field,))) + SLOT_BYTES
             buckets = _buckets(len(self.tables[schema.name]), self.pool.block_size // entry_bytes)
             built = HashIndex(self.pool, name, schema, (field,), buckets=buckets)
             self.buckets[name] = buckets

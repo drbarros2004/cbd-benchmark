@@ -73,10 +73,15 @@ class HashIndex(_Index[HashFile]):
         *,
         buckets: int,
     ) -> None:
-        entries = _entry_schema(schema, fields, "$block", "$slot")
+        entries = self.entry_schema(schema, fields)
         super().__init__(
             HashFile(pool, name, entries, fields, unique=True, buckets=buckets, area=Area.INDEX)
         )
+
+    @staticmethod
+    def entry_schema(schema: Schema, fields: tuple[str, ...]) -> Schema:
+        """Esquema da entrada: os campos indexados e o ponteiro (bloco, slot) no heap."""
+        return _entry_schema(schema, fields, "$block", "$slot")
 
     def insert(self, key: object, reference: RecordId) -> None:
         """Associa uma chave única a um ponteiro físico."""
