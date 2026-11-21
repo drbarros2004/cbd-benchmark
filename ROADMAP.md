@@ -53,6 +53,7 @@ A **ordenação externa** entra como pré-requisito do sort-merge, não como ope
 
 - **Junção:** NATURAL JOIN mestre-detalhe por PK-FK × três algoritmos (nested-loop em blocos, sort-merge, partition-hash join) × cenários de acesso a–e × três combinações de tamanho (pequena ⋈ pequena, pequena ⋈ grande, grande ⋈ grande)
   - Os dois equijoins opcionais, em campo UNIQUE (Aluno ⋈ Detalhes_do_Aluno pelo CPF) e em campo NOT UNIQUE, ficam fora da matriz.
+  - A tabela média também fica fora. O enunciado exige as três combinações acima e só sugere tabelas médias entre os níveis dos fatores. Turma ⋈ Inscrição mostraria o hash join com uma passada de particionamento e a ordenação com uma passada de intercalação, mas pediria medir de novo a matriz inteira, mais de uma hora, sem mudar as combinações exigidas.
 - **Seleção:** igualdade em campo UNIQUE e faixa em campo NOT UNIQUE × cenários a–c × seletividades de 1% e 50%
   - A faixa em campo UNIQUE, opcional no enunciado, fica fora: repetiria o que a faixa em CR mostra sobre a B+ tree primária, e no heap o índice UNIQUE é hash, que não serve para faixa.
 
