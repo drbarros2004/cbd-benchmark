@@ -6,7 +6,7 @@ import random
 import shutil
 from collections.abc import Iterator
 from contextlib import contextmanager
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from math import ceil
 from pathlib import Path
 
@@ -216,32 +216,108 @@ def spec(experiment, operation, algorithm, scenario, estimated, **parameters) ->
     )
 
 
-def join_configs(bench: Bench, master: str, detail: str, field: str) -> list[tuple]:
-    """Os cenários a–e, com o índice B+ da detalhe em d e e; a primária fica na mestre em b e d."""
+# cenário -> (organização da mestre, organização da detalhe, o sort-merge lê a detalhe pelo índice)
+JOIN_SCENARIOS = {
+    "a": ("heap", "heap", False),
+    "b-B+": ("bplus", "heap", False),
+    "b-hash": ("hash", "heap", False),
+    "c-B+": ("bplus", "bplus", False),
+    "c-hash": ("hash", "hash", False),
+    "d-B+": ("bplus", "heap", True),
+    "d-hash": ("hash", "heap", True),
+    "e": ("heap", "heap", True),
+}
+
+
+def join_structures(bench: Bench, master: str, detail: str, field: str) -> tuple:
+    """As organizações da mestre e da detalhe pelo campo da junção e o índice B+ da detalhe."""
     if field == "cod_curso":
         buckets = COURSE_BUCKETS
     else:
         heap = bench.heap(master)
         buckets = _buckets(len(bench.tables[master]), len(bench.tables[master]) / heap.data_blocks)
-    master_heap, detail_heap = bench.heap(master), bench.heap(detail)
-    master_tree = bench.bplus(master, field, unique=True)
-    master_hash = bench.hash(master, field, unique=True, buckets=buckets)
+    masters = {"heap": bench.heap(master)}
+    details = {"heap": bench.heap(detail)}
+    masters["bplus"] = bench.bplus(master, field, unique=True)
+    masters["hash"] = bench.hash(master, field, unique=True, buckets=buckets)
     # nos pares de c-hash, a detalhe usa os buckets da mestre para reusar as partições
-    detail_tree = bench.bplus(detail, field, unique=False)
-    detail_hash = bench.hash(detail, field, unique=False, buckets=buckets)
-    detail_index = bench.index(f"{detail}.heap", field)  # d e e
+    details["bplus"] = bench.bplus(detail, field, unique=False)
+    details["hash"] = bench.hash(detail, field, unique=False, buckets=buckets)
+    index = bench.index(f"{detail}.heap", field)  # d e e
     # e: o índice da mestre é hash, porque o campo é UNIQUE, e não se lê em ordem
     bench.index(f"{master}.heap", field)
-    return [
-        ("a", master_heap, detail_heap, None),
-        ("b-B+", master_tree, detail_heap, None),
-        ("b-hash", master_hash, detail_heap, None),
-        ("c-B+", master_tree, detail_tree, None),
-        ("c-hash", master_hash, detail_hash, None),
-        ("d-B+", master_tree, detail_heap, detail_index),
-        ("d-hash", master_hash, detail_heap, detail_index),
-        ("e", master_heap, detail_heap, detail_index),
-    ]
+    return masters, details, index
+
+
+@dataclass(frozen=True)
+class JoinCase:
+    """Os dois lados de uma configuração de junção, com o que as fórmulas precisam deles."""
+
+    left: object  # a mestre, com o campo UNIQUE
+    right: object  # a detalhe
+    fields: tuple[str, ...]
+    blocks: tuple[int, int]  # blocos que um scan lê de cada lado
+    frames: int
+    reuse: bool  # c-hash: os buckets dos dois hashes primários já são as partições
+    index: BPlusIndex | None  # o índice pelo qual o sort-merge lê a detalhe
+    index_cost: EstimatedCost | None
+
+    def by_size(self) -> tuple:
+        """Os lados do menor para o maior: externa e interna, construção e sondagem."""
+        if self.blocks[0] <= self.blocks[1]:
+            return self.left, self.right
+        return self.right, self.left
+
+
+def join_case(bench: Bench, left, right, field: str, *, reuse: bool, index) -> JoinCase:
+    """Mede os blocos dos lados e o custo de ler a detalhe pelo índice, fora da medição."""
+    blocks = bench.blocks(name_of(bench, left)), bench.blocks(name_of(bench, right))
+    index_cost = None
+    if index is not None:
+        rows = len(bench.tables[right.schema.name])
+        index_cost = costs.secondary_bplus_range(index.height, index.range_blocks(), rows)
+    frames = bench.pool.frames(Area.WORK)
+    return JoinCase(left, right, (field,), blocks, frames, reuse, index, index_cost)
+
+
+def nested_loop(case: JoinCase) -> tuple:
+    """A externa é a menor, porque cada grupo dela custa uma leitura inteira da interna."""
+    small, large = case.by_size()
+    operator = BlockNestedLoopJoin(small, large, case.fields, case.fields)
+    return operator, costs.block_nested_loop(*sorted(case.blocks), case.frames), (small, large)
+
+
+def sort_merge(case: JoinCase) -> tuple:
+    """A mestre à esquerda; a B+ primária e o índice dispensam a ordenação do seu lado."""
+    ordered = {
+        "left_ordered": isinstance(case.left, BPlusFile),
+        "right_ordered": isinstance(case.right, BPlusFile),
+    }
+    operator = SortMergeJoin(
+        case.left, case.right, case.fields, case.fields, right_index=case.index, **ordered
+    )
+    cost = costs.sort_merge_join(*case.blocks, case.frames, right_index=case.index_cost, **ordered)
+    return operator, cost, (case.left, case.right)
+
+
+def partition_hash(case: JoinCase) -> tuple:
+    """A construção é a menor; em c-hash, os buckets dos hashes primários são as partições."""
+    small, large = case.by_size()
+    operator = PartitionHashJoin(
+        small, large, case.fields, case.fields, reuse_primary_hash=case.reuse
+    )
+    cost = costs.partition_hash_join(
+        *sorted(case.blocks), case.frames, reused_primary_hash=case.reuse
+    )
+    return operator, cost, (small, large)
+
+
+# algoritmo -> função que devolve o operador, o custo estimado e os lados na ordem do resultado
+JOIN_ALGORITHMS = {
+    "nested-loop": nested_loop,
+    "sort-merge": sort_merge,
+    "partition-hash": partition_hash,
+}
 
 
 def join_sql(left: str, right: str, field: str) -> str:
@@ -251,60 +327,22 @@ def join_sql(left: str, right: str, field: str) -> str:
 
 
 def run_joins(bench: Bench) -> list[MeasurementResult]:
-    """Nested-loop, sort-merge e partition-hash sobre os cinco cenários e os três tamanhos."""
+    """Cada algoritmo em cada cenário de JOIN_SCENARIOS, nos três tamanhos de JOINS."""
     results = []
-    frames = bench.pool.frames(Area.WORK)
     for size, master, detail, field in JOINS:
-        fields = (field,)
-        for scenario, left, right, index in join_configs(bench, master, detail, field):
-            names = name_of(bench, left), name_of(bench, right)
-            blocks = bench.blocks(names[0]), bench.blocks(names[1])
-            # a externa do nested-loop e a construção do hash join são a menor
-            small, large = (left, right) if blocks[0] <= blocks[1] else (right, left)
-            b_small, b_large = sorted(blocks)
-            reuse = scenario == "c-hash"
-            ordered = isinstance(left, BPlusFile), isinstance(right, BPlusFile)
-            # em d e e, o sort-merge lê a detalhe em ordem pelo índice, um acesso por registro
-            by_index, index_name = None, ""
-            if index is not None:
-                rows = len(bench.tables[detail])
-                by_index = costs.secondary_bplus_range(index.height, index.range_blocks(), rows)
-                index_name = name_of(bench, index)
-            runs = [
-                (
-                    "nested-loop",
-                    BlockNestedLoopJoin(small, large, fields, fields),
-                    costs.block_nested_loop(b_small, b_large, frames),
-                    (small, large),
-                ),
-                (
-                    "sort-merge",
-                    SortMergeJoin(
-                        left,
-                        right,
-                        fields,
-                        fields,
-                        left_ordered=ordered[0],
-                        right_ordered=ordered[1],
-                        right_index=index,
-                    ),
-                    costs.sort_merge_join(
-                        *blocks,
-                        frames,
-                        left_ordered=ordered[0],
-                        right_ordered=ordered[1],
-                        right_index=by_index,
-                    ),
-                    (left, right),
-                ),
-                (
-                    "partition-hash",
-                    PartitionHashJoin(small, large, fields, fields, reuse_primary_hash=reuse),
-                    costs.partition_hash_join(b_small, b_large, frames, reused_primary_hash=reuse),
-                    (small, large),
-                ),
-            ]
-            for algorithm, operator, estimated, (first, second) in runs:
+        masters, details, index = join_structures(bench, master, detail, field)
+        for scenario, (master_kind, detail_kind, by_index) in JOIN_SCENARIOS.items():
+            case = join_case(
+                bench,
+                masters[master_kind],
+                details[detail_kind],
+                field,
+                reuse=scenario == "c-hash",
+                index=index if by_index else None,
+            )
+            for algorithm, plan in JOIN_ALGORITHMS.items():
+                operator, estimated, (first, second) = plan(case)
+                uses_index = algorithm == "sort-merge" and case.index is not None
                 result = measure(
                     bench.pool,
                     operator,
@@ -319,7 +357,7 @@ def run_joins(bench: Bench) -> list[MeasurementResult]:
                         right=name_of(bench, second),
                         left_blocks=bench.blocks(name_of(bench, first)),
                         right_blocks=bench.blocks(name_of(bench, second)),
-                        right_index=index_name if algorithm == "sort-merge" else "",
+                        right_index=name_of(bench, case.index) if uses_index else "",
                     ),
                 )
                 bench.check(result, join_sql(first.schema.name, second.schema.name, field))
@@ -328,30 +366,45 @@ def run_joins(bench: Bench) -> list[MeasurementResult]:
     return results
 
 
+# cenário -> (estrutura de aluno, índice secundário dela ou None)
+EQUALITY_SCENARIOS = {
+    "a": ("aluno.heap", None),
+    "b-B+": ("aluno.bplus.dre", None),
+    "b-hash": ("aluno.hash.dre", None),
+    "c": ("aluno.heap", "aluno.heap.idx.dre"),
+}
+RANGE_SCENARIOS = {
+    "a": ("aluno.heap", None),
+    "b-B+": ("aluno.bplus.cr", None),
+    "b-hash": ("aluno.hash.cr", None),
+    "c-heap": ("aluno.heap", "aluno.heap.idx.cr"),
+    "c-B+": ("aluno.bplus.dre", "aluno.bplus.dre.idx.cr"),
+    "c-hash": ("aluno.hash.dre", "aluno.hash.dre.idx.cr"),
+}
+# seletividade -> (limite inferior, limite superior, a mesma consulta no SQLite), limites exclusivos
+RANGE_BOUNDS = {
+    "1%": (CR_ABOVE, None, "SELECT * FROM aluno WHERE cr > ?"),
+    "50%": (None, CR_BELOW, "SELECT * FROM aluno WHERE cr < ?"),
+}
+
+
 def run_selections(bench: Bench) -> list[MeasurementResult]:
     """Igualdade em dre e faixa em cr, nos cenários a–c, sobre aluno."""
     rows = bench.tables["aluno"]
     heap = bench.heap("aluno")
     dre_buckets = _buckets(len(rows), len(rows) / heap.data_blocks)
-    tree_dre = bench.bplus("aluno", "dre", unique=True)
-    hash_dre = bench.hash("aluno", "dre", unique=True, buckets=dre_buckets)
-    results = []
-
+    bench.bplus("aluno", "dre", unique=True)
+    bench.hash("aluno", "dre", unique=True, buckets=dre_buckets)
     # DREs no meio de cada décimo do heap: a média das posições físicas é b_r / 2
     heap.reset()
     order = [item[1][0] for item in iter(heap.scan, None)]
     step = len(order) / EQUALITY_KEYS
     keys = [order[int(step * i + step / 2)] for i in range(EQUALITY_KEYS)]
-    index_dre = bench.index("aluno.heap", "dre")
-    chain = ceil((index_dre.data_blocks - 1) / bench.buckets["aluno.heap.idx.dre"])
-    hash_chain = ceil(bench.blocks("aluno.hash.dre") / dre_buckets)
-    equality = [
-        ("a", heap, None, costs.linear_unique_selection(heap.data_blocks)),
-        ("b-B+", tree_dre, None, costs.bplus_primary_unique(tree_dre.height)),
-        ("b-hash", hash_dre, None, costs.primary_hash_selection(hash_chain)),
-        ("c", heap, index_dre, costs.secondary_hash_unique(chain)),
-    ]
-    for scenario, data, index, estimated in equality:
+    bench.index("aluno.heap", "dre")
+    results = []
+    estimates = {s: equality_cost(bench, *names) for s, names in EQUALITY_SCENARIOS.items()}
+    for scenario, (name, index_name) in EQUALITY_SCENARIOS.items():
+        data, index = bench.files[name], bench.files.get(index_name)
         for key in keys:
             result = measure(
                 bench.pool,
@@ -361,33 +414,24 @@ def run_selections(bench: Bench) -> list[MeasurementResult]:
                     "igualdade",
                     "dre",
                     scenario,
-                    estimated,
-                    structure=name_of(bench, data),
-                    index=name_of(bench, index) if index else "",
+                    estimates[scenario],
+                    structure=name,
+                    index=index_name or "",
                     key=key,
                 ),
             )
             bench.check(result, "SELECT * FROM aluno WHERE dre = ?", (key,))
             results.append(result)
 
-    tree_cr = bench.bplus("aluno", "cr", unique=False)
-    hash_cr = bench.hash("aluno", "cr", unique=False, buckets=dre_buckets)
-    ranges = [
-        ("a", heap, None),
-        ("b-B+", tree_cr, None),
-        ("b-hash", hash_cr, None),
-        ("c-heap", heap, bench.index("aluno.heap", "cr")),
-        ("c-B+", tree_dre, bench.index("aluno.bplus.dre", "cr")),
-        ("c-hash", hash_dre, bench.index("aluno.hash.dre", "cr")),
-    ]
-    for label, low, high, sql in (
-        ("1%", CR_ABOVE, None, "SELECT * FROM aluno WHERE cr > ?"),
-        ("50%", None, CR_BELOW, "SELECT * FROM aluno WHERE cr < ?"),
-    ):
+    bench.bplus("aluno", "cr", unique=False)
+    bench.hash("aluno", "cr", unique=False, buckets=dre_buckets)
+    for source in ("aluno.heap", "aluno.bplus.dre", "aluno.hash.dre"):
+        bench.index(source, "cr")
+    for label, (low, high, sql) in RANGE_BOUNDS.items():
         bound = low if high is None else high
         expected = bench.reference.execute(sql.replace("*", "COUNT(*)"), (bound,)).fetchone()[0]
-        for scenario, data, index in ranges:
-            estimated = range_cost(bench, data, index, low, high, expected)
+        for scenario, (name, index_name) in RANGE_SCENARIOS.items():
+            data, index = bench.files[name], bench.files.get(index_name)
             result = measure(
                 bench.pool,
                 RangeSelection(
@@ -398,9 +442,9 @@ def run_selections(bench: Bench) -> list[MeasurementResult]:
                     "faixa",
                     "cr",
                     scenario,
-                    estimated,
-                    structure=name_of(bench, data),
-                    index=name_of(bench, index) if index else "",
+                    range_cost(bench, data, index, low, high, expected),
+                    structure=name,
+                    index=index_name or "",
                     selectivity=label,
                     bound=bound,
                 ),
@@ -408,6 +452,21 @@ def run_selections(bench: Bench) -> list[MeasurementResult]:
             bench.check(result, sql, (bound,))
             results.append(result)
     return results
+
+
+def equality_cost(bench: Bench, name: str, index_name: str | None) -> EstimatedCost:
+    """Fórmula da igualdade UNIQUE pelo caminho de acesso que a seleção usa."""
+    data = bench.files[name]
+    if index_name is not None:
+        index = bench.files[index_name]
+        return costs.secondary_hash_unique(
+            ceil((index.data_blocks - 1) / bench.buckets[index_name])
+        )
+    if isinstance(data, HashFile):
+        return costs.primary_hash_selection(ceil(bench.blocks(name) / bench.buckets[name]))
+    if isinstance(data, BPlusFile):
+        return costs.bplus_primary_unique(data.height)
+    return costs.linear_unique_selection(data.data_blocks)
 
 
 def range_cost(bench: Bench, data, index, low, high, rows: int) -> EstimatedCost:
@@ -425,41 +484,36 @@ def range_cost(bench: Bench, data, index, low, high, rows: int) -> EstimatedCost
 
 
 def run_policy(bench: Bench, joins, selections) -> list[MeasurementResult]:
-    """As duas medições com MRU na área de dados, ao lado das mesmas com LRU da matriz."""
-    nested = next(
-        r
-        for r in joins
-        if r.spec.algorithm == "nested-loop"
-        and r.spec.scenario == "a"
-        and dict(r.spec.parameters)["size"] == "grande-grande"
-    )
-    ranged = next(
-        r
-        for r in selections
-        if r.spec.operation == "faixa"
-        and r.spec.scenario == "c-B+"
-        and dict(r.spec.parameters)["selectivity"] == "50%"
-    )
-    params = dict(ranged.spec.parameters)
-    high = params["bound"]
-    aluno, inscricao = bench.heap("aluno"), bench.heap("inscricao")
-    tree, index = bench.files["aluno.bplus.dre"], bench.files["aluno.bplus.dre.idx.cr"]
-    results = [replace(nested, spec=replace(nested.spec, experiment="politica"))]
-    results.append(replace(ranged, spec=replace(ranged.spec, experiment="politica")))
+    """O nested-loop grande e a faixa de 50% pelo índice sobre a B+, com LRU (da matriz) e MRU."""
+    nested = _pick(joins, size="grande-grande", scenario="a", algorithm="nested-loop")
+    ranged = _pick(selections, selectivity="50%", scenario="c-B+")
+    low, high, sql = RANGE_BOUNDS["50%"]
+    name, index_name = RANGE_SCENARIOS["c-B+"]
     with data_policy(bench, MRU):
-        mru_nested = measure(
-            bench.pool,
-            BlockNestedLoopJoin(aluno, inscricao, ("dre",), ("dre",)),
-            replace(nested.spec, experiment="politica"),
+        join = BlockNestedLoopJoin(bench.heap("aluno"), bench.heap("inscricao"), ("dre",), ("dre",))
+        mru_nested = measure(bench.pool, join, nested.spec)
+        selection = RangeSelection(
+            bench.files[name],
+            ("cr",),
+            low,
+            high,
+            high_inclusive=False,
+            index=bench.files[index_name],
         )
-        mru_range = measure(
-            bench.pool,
-            RangeSelection(tree, ("cr",), None, high, high_inclusive=False, index=index),
-            replace(ranged.spec, experiment="politica"),
-        )
+        mru_range = measure(bench.pool, selection, ranged.spec)
     bench.check(mru_nested, join_sql("aluno", "inscricao", "dre"))
-    bench.check(mru_range, "SELECT * FROM aluno WHERE cr < ?", (high,))
-    return [*results, mru_nested, mru_range]
+    bench.check(mru_range, sql, (high,))
+    measured = (nested, ranged, mru_nested, mru_range)
+    return [replace(r, spec=replace(r.spec, experiment="politica")) for r in measured]
+
+
+def _pick(results: list[MeasurementResult], **match) -> MeasurementResult:
+    """A medição cujo cenário, algoritmo e parâmetros batem com match."""
+    for result in results:
+        fields = {"scenario": result.spec.scenario, "algorithm": result.spec.algorithm}
+        if match.items() <= (fields | dict(result.spec.parameters)).items():
+            return result
+    raise LookupError(match)
 
 
 def occupancy(bench: Bench, names, stage: str) -> list:
