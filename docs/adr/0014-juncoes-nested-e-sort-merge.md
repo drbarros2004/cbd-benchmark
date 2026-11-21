@@ -42,7 +42,7 @@ O reuso dos hashes primários (`reuse_primary_hash`) exige a mesma função nos 
 
 ## Medido e fórmula
 
-Com *M* = 16 e a base da seed 1 em `scale` = 1, carregada nos heaps por `insert`, `Turma` (64 blocos) ⋈ `Inscrição` (1415 blocos):
+Um exemplo fora da matriz, medido com *M* = 16 e a base da seed 1 em `scale` = 1 carregada nos heaps por `insert`, enquanto a bancada carrega pelo `appender`: `Turma` (64 blocos) ⋈ `Inscrição` (1415 blocos).
 
 | Algoritmo | Fórmula (leituras / gravações) | Medido |
 |---|---|---|

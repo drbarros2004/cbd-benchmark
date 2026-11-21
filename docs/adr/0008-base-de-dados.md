@@ -24,7 +24,7 @@ As 10 inscrições por aluno equivalem a cerca de 2 semestres de 4 ou 5 discipli
 
 O fator `scale` multiplica Turma, Aluno, Detalhes_do_Aluno e Inscrição. Curso, Professor e Disciplina ficam fixos, para que as tabelas pequenas continuem pequenas. As categorias, as proporções entre turmas e alunos e as seletividades valem em `scale` = 1. Com `scale` pequeno nem toda disciplina tem turma em todo semestre, e os alunos têm menos inscrições; essa escala serve só ao teste de que a mesma seed gera os mesmos dados.
 
-Com o heap implementado, a base da seed 1 em `scale` = 1 ocupa 1 bloco em Curso, 9 em Disciplina, 64 em Turma, 896 em Aluno e 1.415 em Inscrição. Assim as categorias previstas acima se confirmam na organização física real: pequena, pequena, média, grande e grande.
+Com o heap implementado e a carga pelo `insert`, a base da seed 1 em `scale` = 1 ocupa 1 bloco em Curso, 9 em Disciplina, 64 em Turma, 896 em Aluno e 1.415 em Inscrição. Assim as categorias previstas acima se confirmam na organização física real: pequena, pequena, média, grande e grande. A bancada carrega os heaps em sequência pelo `appender`, que não volta a um bloco anterior para encaixar um registro pequeno, e Aluno passa a ocupar 907 blocos (`results/ocupacao.csv`); as categorias não mudam.
 
 **Opções consideradas**
 
