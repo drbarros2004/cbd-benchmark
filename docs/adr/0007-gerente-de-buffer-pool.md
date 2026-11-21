@@ -6,19 +6,19 @@ Decisões do buffer pool (`minidb/buffer/`), na ordem das nove perguntas que o e
 
 A configuração-base tem 42 frames de 1 bloco: 16 na área de dados, 8 na de índice, 2 na de catálogo e 16 na de trabalho, então *M* = 16 e *M*² = 256 blocos. As categorias de tamanho das tabelas se medem por *M*: a pequena cabe em 16 blocos, a média tem até cerca de 256 e a grande passa disso. O que importa para as fórmulas e para as categorias é a razão entre o tamanho da tabela e *M*, não o tamanho absoluto, e com *M* pequeno as contagens ficam na escala dos exemplos dos livros, conferíveis à mão. A área de dados menor que uma tabela média faz a relação interna do nested-loop não caber nela, e é nesse caso que LRU e MRU dão contagens diferentes. A área de índice guarda a raiz e os nós internos, que com 4 KB são poucos; a de catálogo, o catálogo inteiro, que ocupa um bloco, com folga para um segundo.
 
-Uma página de dados tem *k* blocos consecutivos do mesmo arquivo. O cabeçalho (bloco 0) não é página: fica com o arquivo aberto, fora dos frames, e as páginas de dados contam a partir do bloco 1: a página de dados *p* contém os blocos *1 + p·k* a *p·k + k*. Assim o formato do arquivo no disco não depende de *k*, e a mesma base serve para todos os níveis do experimento. Uma falta lê de uma vez os blocos da página que já foram alocados, e a expulsão de uma página dirty grava esses mesmos blocos; numa página no fim do arquivo, os blocos ainda não alocados ficam zerados no frame, sem leitura. Com *k* > 1, um bloco novo pode cair numa página que já tem blocos alocados e está fora do pool; montar a página exige ler esses blocos, e a leitura conta como requisição e falta, porque toda leitura física vem de uma falta. Com *k* = 2, alocar o bloco 4 com a página dos blocos 3 e 4 fora do pool custa 1 requisição, 1 falta e 1 leitura, a do bloco 3.
+Uma página de dados tem *k* blocos consecutivos do mesmo arquivo. O cabeçalho (bloco 0) não é página: fica com o arquivo aberto, fora dos frames, e as páginas de dados contam a partir do bloco 1: a página de dados *p* contém os blocos *1 + p·k* a *p·k + k*. Assim o formato do arquivo no disco não depende de *k*, e a mesma base serve para qualquer *k*. Uma falta lê de uma vez os blocos da página que já foram alocados, e a expulsão de uma página dirty grava esses mesmos blocos; numa página no fim do arquivo, os blocos ainda não alocados ficam zerados no frame, sem leitura. Com *k* > 1, um bloco novo pode cair numa página que já tem blocos alocados e está fora do pool; montar a página exige ler esses blocos, e a leitura conta como requisição e falta, porque toda leitura física vem de uma falta. Com *k* = 2, alocar o bloco 4 com a página dos blocos 3 e 4 fora do pool custa 1 requisição, 1 falta e 1 leitura, a do bloco 3.
 
 É o modelo do Silberschatz para a intercalação da ordenação externa, que lê *b_b* blocos de cada run por vez: cada passada continua lendo cada bloco uma vez só, e no fim de uma run se obtém menos que *b_b* blocos (seção 15.4.2, p. 702–703). Exemplo com *k* = 2 e um arquivo com o cabeçalho e 5 blocos de dados: um scan custa 3 faltas e 5 leituras físicas, como na fórmula *b_r* = 5. Como as páginas de dados começam no bloco 1, uma run gravada em arquivo próprio começa no início de uma página, como o livro supõe.
 
-O experimento de blocos por página usa *k* = 1, 2 e 4 com a memória constante em blocos: com *k* = 2, a área de trabalho tem 8 frames de 2 blocos, e a intercalação junta ⌊*M* / *b_b*⌋ − 1 runs por passada (seção 15.4.2, p. 702). Assim só o agrupamento varia, como o enunciado sugere ao pedir que cada experimento varie um fator por vez em torno da configuração-base.
+Todas as medições usam *k* = 1. O enunciado pede para decidir quantos blocos tem uma página, mas não lista o tamanho da página entre os fatores a variar, e com *k* = 1 cada falta é uma leitura de bloco, a unidade das fórmulas dos livros. O pool aceita *k* > 1, e o teste da ordenação externa a confere com páginas de 1 e de 2 blocos. Com *k* > 1, a intercalação juntaria ⌊*M* / *b_b*⌋ − 1 runs por passada (seção 15.4.2, p. 702). O efeito do agrupamento sobre os seeks aparece no exemplo da leitura antecipada, mais abaixo.
 
 **Opções consideradas**
 
 - ***M* = 64, com as áreas proporcionais**: as tabelas grandes passariam de 4096 blocos, cerca de 500 mil registros, sem mudar nenhuma conclusão.
 - **Pool do tamanho dos SGBDs reais, com milhares de frames**: exigiria bases de gigabytes, inviáveis em Python no prazo.
-- **Memória constante em frames ao variar *k***: com *k* = 2 a memória dobraria, e o efeito do agrupamento se misturaria com o de ter mais memória.
+- **Medir também com *k* = 2 e 4**: mostraria a queda de seeks que o exemplo da leitura antecipada já mostra, sem mudar o número de blocos transferidos, que é a medida que a bancada compara.
 - **Ler e gravar sempre os *k* blocos da página**: cobraria blocos que não existem, e o scan de 5 blocos de dados custaria 6 leituras.
-- **Reservar a primeira página inteira para o cabeçalho**: com *k* = 2 os dados começariam no bloco 2, a base teria de ser gerada de novo para cada nível do experimento, e os blocos reservados entrariam na ocupação de disco.
+- **Reservar a primeira página inteira para o cabeçalho**: com *k* = 2 os dados começariam no bloco 2, a base teria de ser gerada de novo para cada *k*, e os blocos reservados entrariam na ocupação de disco.
 - **Alocar de *k* em *k* blocos**: o bloco deixaria de ser a unidade de alocação (Silberschatz, seção 13.2, p. 588), e os blocos vazios entrariam na ocupação de disco.
 
 ## 2. Repartição por tipo de página ou por operação
@@ -38,7 +38,7 @@ A relação interna passar pela área de dados faz a medida poder ficar abaixo d
 
 ## 3. Áreas fixas, autoajustáveis ou compartilhadas
 
-Fixas: cada área tem seu número de frames, e uma página só expulsa outra da mesma área. É o que mantém *M* constante durante a operação e igual entre as medições, e permite comparar a medida com a fórmula. A pergunta que as áreas autoajustáveis respondem, se os dados ganham com mais memória, é respondida por um experimento que varia o tamanho das áreas fixas.
+Fixas: cada área tem seu número de frames, e uma página só expulsa outra da mesma área. É o que mantém *M* constante durante a operação e igual entre as medições, e permite comparar a medida com a fórmula. O efeito de mais memória sobre um algoritmo fica com as fórmulas: *M* entra em todas as de ordenação e junção, e a matriz o mostra pela razão entre o tamanho de cada tabela e a área de trabalho, que é o fator que o enunciado manda variar.
 
 **Opções consideradas**
 
@@ -119,7 +119,7 @@ As áreas fixas são a retenção preferencial: o Silberschatz recomenda não ex
 
 ## 9. Leitura antecipada
 
-Não há leitura antecipada (*prefetching*): cada falta lê só a página pedida. Numa bancada que conta blocos, o ganho principal da leitura antecipada, que é sobrepor a leitura do disco ao processamento, não aparece. O efeito que aparece nas contagens é a queda de seeks quando a leitura alterna entre arquivos, e o experimento de blocos por página já o mede. Exemplo: a intercalação de duas runs A e B de 4 blocos cada lê a1 b1 a2 b2 e assim por diante.
+Não há leitura antecipada (*prefetching*): cada falta lê só a página pedida. Numa bancada que conta blocos, o ganho principal da leitura antecipada, que é sobrepor a leitura do disco ao processamento, não aparece. O efeito que aparece nas contagens é a queda de seeks quando a leitura alterna entre arquivos, e uma página de vários blocos produz o mesmo efeito. Exemplo: a intercalação de duas runs A e B de 4 blocos cada lê a1 b1 a2 b2 e assim por diante.
 
 | | Leituras físicas | Seeks | Faltas | Acertos |
 |---|---|---|---|---|
@@ -131,7 +131,7 @@ O número de blocos lidos não muda; os seeks caem pela metade nos dois últimos
 
 **Opções consideradas**
 
-- **Leitura antecipada sequencial, com chave na configuração**: exigiria um aviso de scan na interface, um contador de blocos antecipados não usados e a regra mais fraca leituras = faltas + antecipados, para medir o mesmo que o experimento de blocos por página.
+- **Leitura antecipada sequencial, com chave na configuração**: exigiria um aviso de scan na interface, um contador de blocos antecipados não usados e a regra mais fraca leituras = faltas + antecipados, para o mesmo efeito que uma página de vários blocos já dá, como mostra a tabela acima.
 
 ## Métricas e começo de cada medição
 

@@ -26,6 +26,28 @@ O comando regrava os CSVs e cria `base/base.sqlite`, a mesma base no SQLite, que
 git log --oneline -- base/
 ```
 
+## Rodar a bancada
+
+Os resultados ficam em [`results/`](results/), versionados, e se refazem com três comandos, nesta ordem:
+
+```bash
+uv run python -m bench.experiments
+```
+
+```bash
+uv run python -m bench.stress
+```
+
+```bash
+uv run python -m bench.plots
+```
+
+- `bench.experiments` gera a base da seed 1, monta as configurações em `data/experimentos/` (fora do git), mede junções e seleções, confere cada resultado com o SQLite e grava `juncoes.csv`, `selecoes.csv`, `politica.csv` e `ocupacao.csv`. O nested-loop das tabelas grandes leva alguns minutos por medição.
+- `bench.stress` roda cada caso de estresse no código de antes e no de depois de uma correção, extraído do histórico do git, e grava `estresse.csv`.
+- `bench.plots` desenha as figuras de `results/figuras/` a partir dos CSVs que existirem.
+
+Com a seed fixa, as contagens de blocos são as mesmas a cada execução; só o tempo de relógio muda.
+
 ## Setup
 
 1. Clone o repositório.
@@ -49,37 +71,3 @@ git log --oneline -- base/
 - Código em inglês; comentários, commits e documentação em português.
 - Conventional Commits, com trailer `Origem: ai-raw` na saída bruta da IA, sem nenhuma edição, e `Origem: review` em cada correção, um commit por defeito.
 - Prompts usados ficam em `ia-log/`.
-
-## Skills de IA recomendadas
-
-Apenas sugestões, disponíveis no Claude Code e no Codex: ninguém precisa usá-las, e a ordem da tabela não é um fluxo de trabalho.
-
-| Skill | Quando usar |
-|---|---|
-| `ponytail` | sempre: força a menor solução que funciona e segura o volume de código |
-| `mattpocock-skills:grilling` | antes de começar um componente: a IA entrevista você até cada decisão ficar fechada |
-| `mattpocock-skills:domain-modeling` | registrar termos em `CONTEXT.md` e decisões em ADRs (alimentam as decisões de projeto do relatório técnico) |
-| `mattpocock-skills:codebase-design` | desenhar a interface entre camadas |
-| `mattpocock-skills:tdd` | testes contra o SQLite e contra as fórmulas de custo |
-| `mattpocock-skills:diagnosing-bugs` | contagem divergente da fórmula, invariante quebrado |
-| `mattpocock-skills:code-review` | revisar uma branch contra os padrões e a PROPOSTA antes do PR |
-
-O code review que conta para a nota é o **do grupo**. A IA pode ajudar a encontrar defeitos, mas quem escreve o commit de review precisa saber explicar cada um.
-
-## Referências
-
-Além dos dois livros:
-
-- **CMU 15-445/645 – Intro to Database Systems** (Fall 2025): [site do curso](https://15445.courses.cs.cmu.edu/fall2025/schedule.html) com slides e notas, e [aulas no YouTube](https://www.youtube.com/playlist?list=PLSE8ODhjZXjYMAgsGH-GtY5rJYZ6zjsd5). As aulas que cobrem este trabalho:
-
-  | Aula | Tema | Camada |
-  |---|---|---|
-  | 03, 05 | Database Storage I e II (páginas, slotted page, layout de registros) | arquivos, armazenamento |
-  | 04 | Memory Management (buffer pool, políticas de substituição) | buffer |
-  | 07 | Hash Tables (hash estático) | armazenamento |
-  | 08, 09 | Indexes & Filters (B+ tree) | armazenamento |
-  | 11 | Sorting & Aggregations (ordenação externa, usada pelo sort-merge) | monitor |
-  | 12 | Join Algorithms | monitor |
-  | 13 | Query Execution I (modelo de iterador) | monitor |
-
-- **BusTub** ([cmu-db/bustub](https://github.com/cmu-db/bustub)): o SGBD didático em C++ dos projetos do curso. O Project #1 (Buffer Pool Manager) é o mais próximo da camada 4 desta bancada.
