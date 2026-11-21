@@ -84,11 +84,11 @@ Comparamos configurações do gerente de armazenamento: organização primária,
 </div>
 <div>
 
-- Em laranja, as chaves estrangeiras das três junções medidas. Professor é referenciado por Curso, Aluno e Turma.
-- Seleções em Aluno: igualdade em DRE, a chave, e faixa em CR, um campo NOT UNIQUE que pode ser nulo.
-- O CR é a média das notas finais ponderada pelos créditos: CR > 9 devolve cerca de 1% dos alunos, e CR < 5, cerca de 50%.
-- E-mails, telefones e requisitos são listas dentro do registro; o endereço é dividido em campos.
-- As linhas ficam em ordem aleatória, e a mesma seed gera sempre a mesma base.
+- Em laranja, as três junções medidas.
+- Seleções em Aluno: igualdade em DRE e faixa em CR.
+- CR > 9 devolve cerca de 1% dos alunos; CR < 5, cerca de 50%.
+- Listas, como e-mails e telefones, ficam dentro do registro.
+- Linhas em ordem aleatória, geradas com seed fixa.
 
 </div>
 </div>
@@ -389,15 +389,15 @@ B+ por CR: $h - 1$ níveis até a primeira folha mais as folhas da faixa, $2 + 1
 
 <div class="lead">A matriz usa LRU. A MRU poupa 1% no nested-loop e lê 2,3 vezes mais na faixa pelo índice.</div>
 
-<Pares nome="pares-politica" unidade="leituras de blocos" />
-
-<div class="two-cols legend">
+<div class="two-cols side-chart">
 <div>
 
-**Nested-loop.** Inscrição é relida inteira em cada uma das 65 passadas. A MRU mantém 15 blocos dela entre as passadas: $15 \cdot 65 = 975$ leituras a menos.
+<Pares nome="pares-politica" unidade="leituras de blocos" estreito />
 
 </div>
-<div>
+<div class="legend">
+
+**Nested-loop.** Inscrição é relida inteira em cada uma das 65 passadas. A MRU mantém 15 blocos dela entre as passadas: $15 \cdot 65 = 975$ leituras a menos.
 
 **Faixa pelo índice em CR, com Aluno organizado por DRE.** Cada aluno é lido descendo a B+ desde a raiz. A LRU mantém a raiz e os nós internos no pool; a MRU os expulsa logo depois do uso.
 

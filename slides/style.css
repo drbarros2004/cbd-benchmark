@@ -303,10 +303,21 @@
 
 /* esquema da base: diagrama à esquerda, características à direita */
 .two-cols.schema {
-  grid-template-columns: 1.15fr 1fr;
+  grid-template-columns: 1.7fr 1fr;
+  column-gap: 1.2rem;
   align-items: center;
 }
 
 .two-cols.schema li {
   font-size: 1.05rem;
+}
+
+/* gráfico à esquerda e texto à direita */
+.two-cols.side-chart {
+  grid-template-columns: 1.2fr 1fr;
+  align-items: center;
+}
+
+.two-cols.side-chart .legend p + p {
+  margin-top: 1rem;
 }
