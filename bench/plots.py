@@ -1,7 +1,6 @@
-"""Gráficos de medido × estimado a partir dos CSVs de results/.
+"""Gráficos de medido × estimado a partir dos CSVs de results/."""
 
-`uv run --group plots python -m bench.plots` grava os PNG em results/figuras/.
-"""
+# `uv run --group plots python -m bench.plots` grava os PNG em results/figuras/.
 
 import csv
 from collections import defaultdict
@@ -46,7 +45,7 @@ def swatches(names) -> list[Patch]:
     return [Patch(color=SERIES[j], label=name) for j, name in enumerate(names)]
 
 
-def bars(ax, groups, series, measured, estimated, *, log=True) -> None:
+def bars(ax, groups, series, measured, estimated) -> None:
     """Barras do medido por grupo e série, com um traço no estimado."""
     width = 0.8 / len(series)
     for j, name in enumerate(series):
@@ -58,9 +57,8 @@ def bars(ax, groups, series, measured, estimated, *, log=True) -> None:
             ax.bar(x, value, width * 0.9, color=SERIES[j])
             ax.hlines(estimated[(group, name)], x - width / 2, x + width / 2, color=INK, lw=1.5)
     ax.set_xticks(range(len(groups)), groups, fontsize=8)
-    if log:
-        ax.set_yscale("log")
-        ax.yaxis.set_major_locator(LogLocator(subs=(1, 2, 5)))
+    ax.set_yscale("log")
+    ax.yaxis.set_major_locator(LogLocator(subs=(1, 2, 5)))
     ax.legend(
         handles=[*swatches(series), Line2D([], [], color=INK, lw=1.5, label="estimado")],
         fontsize=8,
@@ -167,7 +165,11 @@ def occupancy() -> None:
                 label=None if i or j else "livres",
             )
     ax.set_xticks(
-        range(len(structures)), [s.removeprefix("aluno.") for s in structures], fontsize=8
+        range(len(structures)),
+        [s.removeprefix("aluno.") for s in structures],
+        fontsize=8,
+        rotation=30,
+        ha="right",
     )
     ax.legend(fontsize=8, frameon=False, ncols=4)
     style(ax, "Ocupação das estruturas de aluno antes e depois da manutenção", "blocos")
@@ -177,9 +179,9 @@ def occupancy() -> None:
 def stress() -> None:
     rows = read("estresse.csv")
     cases = list(dict.fromkeys(r["case"] for r in rows))
-    fig, ax = plt.subplots(figsize=(10, 4), constrained_layout=True)
+    fig, ax = plt.subplots(figsize=(12, 4.5), constrained_layout=True)
     width = 0.4
-    for j, version in enumerate(("ai-raw", "atual")):
+    for j, version in enumerate(("antes", "depois")):
         for i, case in enumerate(cases):
             r = next(r for r in rows if r["case"] == case and r["version"] == version)
             x = i - 0.2 + width * j
@@ -207,11 +209,11 @@ def stress() -> None:
                     fontsize=8,
                     color=INK,
                 )
-    ax.set_xticks(range(len(cases)), cases, fontsize=8, rotation=15)
+    ax.set_xticks(range(len(cases)), cases, fontsize=7, rotation=30, ha="right")
     ax.set_yscale("log")
     ax.yaxis.set_major_locator(LogLocator(subs=(1, 2, 5)))
-    ax.legend(handles=swatches(("ai-raw", "atual")), fontsize=8, frameon=False)
-    style(ax, "Estresse: código bruto da IA × código atual", "leituras (log)")
+    ax.legend(handles=swatches(("antes", "depois")), fontsize=8, frameon=False)
+    style(ax, "Estresse: antes × depois de cada correção", "leituras (log)")
     fig.savefig(FIGURES / "estresse.png", dpi=150)
 
 
