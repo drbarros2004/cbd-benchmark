@@ -117,6 +117,22 @@ class BPlusIndex(_Index[BPlusFile]):
         """Níveis da árvore do índice, da raiz até uma folha."""
         return self._file.height
 
+    def level_blocks(self) -> list[int]:
+        """Blocos de cada nível da árvore, sem os blocos das listas de ponteiros."""
+        return self._file.level_blocks()
+
+    def range_blocks(
+        self, lower=None, upper=None, *, include_lower: bool = True, include_upper: bool = True
+    ) -> int:
+        """Folhas e blocos de listas que a faixa percorre, sem a descida."""
+        leaves, lists = set(), 0
+        for record_id, row in self._file.find_ordered(
+            lower, upper, include_lower=include_lower, include_upper=include_upper
+        ):
+            leaves.add(record_id.block_no)
+            lists += sum(1 for _ in self._postings(row[-1]))
+        return len(leaves) + lists
+
     def _encode(self, reference: Reference) -> bytes:
         if self._reference_schema is None:
             if not isinstance(reference, RecordId):

@@ -341,3 +341,11 @@ class BPlusFile(OrganizedFile):
         """Conta os níveis desde a raiz até uma folha."""
         _, _, path = self._descend(None)
         return len(path) + 1
+
+    def level_blocks(self) -> list[int]:
+        """Blocos de cada nível, da raiz às folhas, lendo só os nós internos."""
+        counts, level = [], [_ROOT]
+        for _ in range(self.height - 1):
+            counts.append(len(level))
+            level = [child for number in level for child in self._read_node(number).children()]
+        return [*counts, len(level)]

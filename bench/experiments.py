@@ -1,8 +1,6 @@
-"""Matriz de experimentos: monta as configurações, mede as junções e seleções e grava os CSVs.
+"""Matriz de experimentos: monta as configurações, mede as junções e seleções e grava os CSVs."""
 
-Uma execução por medição, com a base da seed 1 (PROPOSTA_ERRATAS.md):
-`uv run python -m bench.experiments`.
-"""
+# Uma execução por medição, com a base da seed 1: `uv run python -m bench.experiments`.
 
 import random
 import shutil
@@ -59,8 +57,8 @@ SLACK = 1.2  # folga de 20% nos buckets contra overflow
 COURSE_BUCKETS = 20  # só 10 cursos: com 12 buckets o CRC32 junta três, com 20 separa todos
 SLOT_BYTES = 4  # par (posição, tamanho) de cada registro na slotted page
 EQUALITY_KEYS = 10
-# faixas em CR: > 9 devolve cerca de 1% e < 5 cerca de 50%, pela calibração do gerador
-CR_LOW, CR_HIGH = 9.0, 5.0
+# CR acima de 9 devolve cerca de 1% e abaixo de 5 cerca de 50%, pela calibração do gerador
+CR_ABOVE, CR_BELOW = 9.0, 5.0
 MAINTENANCE = 0.2
 
 # (tamanho, mestre, detalhe, campo da junção): a mestre tem a PK, a detalhe a FK
@@ -146,7 +144,7 @@ class Bench:
         data.reset()
         while item := data.scan():
             record_id, row = item
-            built.insert(row[at], data.reference(row) if primary_of(data) else record_id)
+            built.insert(row[at], reference(data, record_id, row))
         self.files[name] = built
         kind = IndexType.HASH if isinstance(built, HashIndex) else IndexType.BPLUS
         entry = self.entries[source]
@@ -187,9 +185,9 @@ class Bench:
         self.catalog.put(entry)
 
 
-def primary_of(data) -> bool:
-    """A estrutura é uma B+ primária, cujos índices guardam a chave e não o ponteiro."""
-    return isinstance(data, BPlusFile)
+def reference(data, record_id, row: tuple):
+    """O que o índice secundário guarda: a chave na B+ primária, o ponteiro nas demais."""
+    return data.reference(row) if isinstance(data, BPlusFile) else record_id
 
 
 def _buckets(records: int, per_block: float) -> int:
@@ -203,7 +201,7 @@ def name_of(bench: Bench, data) -> str:
 
 @contextmanager
 def data_policy(bench: Bench, policy: type[ReplacementPolicy]) -> Iterator[None]:
-    """Troca a política da área de dados, esvaziada para a política nova conhecer os frames."""
+    """Troca a política da área de dados; cada medição começa com a área vazia."""
     bench.pool.policies[Area.DATA] = policy()
     try:
         yield
@@ -227,7 +225,7 @@ def spec(experiment, operation, algorithm, scenario, estimated, **parameters) ->
 
 
 def join_configs(bench: Bench, master: str, detail: str, field: str) -> list[tuple]:
-    """Os cenários a–e: a organização primária fica na mestre em b e d."""
+    """Os cenários a–e, com o índice B+ da detalhe em d e e; a primária fica na mestre em b e d."""
     if field == "cod_curso":
         buckets = COURSE_BUCKETS
     else:
@@ -239,17 +237,18 @@ def join_configs(bench: Bench, master: str, detail: str, field: str) -> list[tup
     # nos pares de c-hash, a detalhe usa os buckets da mestre para reusar as partições
     detail_tree = bench.bplus(detail, field, unique=False)
     detail_hash = bench.hash(detail, field, unique=False, buckets=buckets)
-    bench.index(f"{detail}.heap", field)  # d e e
-    bench.index(f"{master}.heap", field)  # e
+    detail_index = bench.index(f"{detail}.heap", field)  # d e e
+    # e: o índice da mestre é hash, porque o campo é UNIQUE, e não se lê em ordem
+    bench.index(f"{master}.heap", field)
     return [
-        ("a", master_heap, detail_heap),
-        ("b-B+", master_tree, detail_heap),
-        ("b-hash", master_hash, detail_heap),
-        ("c-B+", master_tree, detail_tree),
-        ("c-hash", master_hash, detail_hash),
-        ("d-B+", master_tree, detail_heap),
-        ("d-hash", master_hash, detail_heap),
-        ("e", master_heap, detail_heap),
+        ("a", master_heap, detail_heap, None),
+        ("b-B+", master_tree, detail_heap, None),
+        ("b-hash", master_hash, detail_heap, None),
+        ("c-B+", master_tree, detail_tree, None),
+        ("c-hash", master_hash, detail_hash, None),
+        ("d-B+", master_tree, detail_heap, detail_index),
+        ("d-hash", master_hash, detail_heap, detail_index),
+        ("e", master_heap, detail_heap, detail_index),
     ]
 
 
@@ -265,7 +264,7 @@ def run_joins(bench: Bench) -> list[MeasurementResult]:
     frames = bench.pool.frames(Area.WORK)
     for size, master, detail, field in JOINS:
         fields = (field,)
-        for scenario, left, right in join_configs(bench, master, detail, field):
+        for scenario, left, right, index in join_configs(bench, master, detail, field):
             names = name_of(bench, left), name_of(bench, right)
             blocks = bench.blocks(names[0]), bench.blocks(names[1])
             # a externa do nested-loop e a construção do hash join são a menor
@@ -273,6 +272,12 @@ def run_joins(bench: Bench) -> list[MeasurementResult]:
             b_small, b_large = sorted(blocks)
             reuse = scenario == "c-hash"
             ordered = isinstance(left, BPlusFile), isinstance(right, BPlusFile)
+            # em d e e, o sort-merge lê a detalhe em ordem pelo índice, um acesso por registro
+            by_index, index_name = None, ""
+            if index is not None:
+                rows = len(bench.tables[detail])
+                by_index = costs.secondary_bplus_range(index.height, index.range_blocks(), rows)
+                index_name = name_of(bench, index)
             runs = [
                 (
                     "nested-loop",
@@ -289,9 +294,14 @@ def run_joins(bench: Bench) -> list[MeasurementResult]:
                         fields,
                         left_ordered=ordered[0],
                         right_ordered=ordered[1],
+                        right_index=index,
                     ),
                     costs.sort_merge_join(
-                        *blocks, frames, left_ordered=ordered[0], right_ordered=ordered[1]
+                        *blocks,
+                        frames,
+                        left_ordered=ordered[0],
+                        right_ordered=ordered[1],
+                        right_index=by_index,
                     ),
                     (left, right),
                 ),
@@ -317,6 +327,7 @@ def run_joins(bench: Bench) -> list[MeasurementResult]:
                         right=name_of(bench, second),
                         left_blocks=bench.blocks(name_of(bench, first)),
                         right_blocks=bench.blocks(name_of(bench, second)),
+                        right_index=index_name if algorithm == "sort-merge" else "",
                     ),
                 )
                 bench.check(result, join_sql(first.schema.name, second.schema.name, field))
@@ -378,8 +389,8 @@ def run_selections(bench: Bench) -> list[MeasurementResult]:
         ("c-hash", hash_dre, bench.index("aluno.hash.dre", "cr")),
     ]
     for label, low, high, sql in (
-        ("1%", CR_LOW, None, "SELECT * FROM aluno WHERE cr > ?"),
-        ("50%", None, CR_HIGH, "SELECT * FROM aluno WHERE cr < ?"),
+        ("1%", CR_ABOVE, None, "SELECT * FROM aluno WHERE cr > ?"),
+        ("50%", None, CR_BELOW, "SELECT * FROM aluno WHERE cr < ?"),
     ):
         bound = low if high is None else high
         expected = bench.reference.execute(sql.replace("*", "COUNT(*)"), (bound,)).fetchone()[0]
@@ -410,10 +421,10 @@ def run_selections(bench: Bench) -> list[MeasurementResult]:
 def range_cost(bench: Bench, data, index, low, high, rows: int) -> EstimatedCost:
     """Fórmula da faixa pelo caminho de acesso que a seleção usa."""
     if index is not None:
-        # shortcut: os blocos do índice na faixa são proporcionais às linhas, sem contar folhas
-        index_blocks = max(1, ceil(rows / len(bench.tables["aluno"]) * index.data_blocks))
-        descent = data.height if primary_of(data) else 1
-        return costs.secondary_bplus_range(index.height, index_blocks, rows, descent)
+        # os blocos reais da faixa no índice: as folhas e uma lista de ponteiros por valor
+        index_blocks = index.range_blocks(low, high, include_lower=False, include_upper=False)
+        descent = data.height if isinstance(data, BPlusFile) else 1
+        return costs.secondary_bplus_range(index.height, max(1, index_blocks), rows, descent)
     if isinstance(data, BPlusFile) and data.key_schema.key == ("cr",):
         found = data.find_ordered(low, high, include_lower=False, include_upper=False)
         leaves = {record_id.block_no for record_id, _ in found}
@@ -460,70 +471,58 @@ def run_policy(bench: Bench, joins, selections) -> list[MeasurementResult]:
 
 
 def occupancy(bench: Bench, names, stage: str) -> list:
-    """Ocupação de cada estrutura, com o overflow separado nos hashes."""
+    """Ocupação de cada estrutura, com o overflow dos hashes e os níveis das B+."""
     records = []
     for name in names:
         data = bench.files[name]
-        kind = type(data).__name__
+        tree = isinstance(data, BPlusFile | BPlusIndex)
         records.append(
             measure_occupancy(
-                bench.pool, name, kind, stage, data.file_id, bench.buckets.get(name, 0)
+                bench.pool,
+                name,
+                type(data).__name__,
+                stage,
+                data.file_id,
+                bench.buckets.get(name, 0),
+                data.level_blocks() if tree else (),
             )
         )
     return records
 
 
-MAINTAINED = (
-    "aluno.heap",
-    "aluno.bplus.dre",
-    "aluno.bplus.cr",
-    "aluno.hash.dre",
-    "aluno.hash.cr",
-    "aluno.heap.idx.dre",
-    "aluno.heap.idx.cr",
-)
-
-
-def maintain(bench: Bench) -> None:
-    """Remove 20% dos alunos e insere 20% novos nas estruturas de aluno e nos índices do heap."""
+def maintain(bench: Bench) -> list[str]:
+    """Remove 20% dos alunos e insere 20% novos em todas as estruturas de aluno e seus índices."""
     rows = bench.tables["aluno"]
     names = TABLES["aluno"].names
-    dre, cr = names.index("dre"), names.index("cr")
+    dre = names.index("dre")
     rng = random.Random(SEED)
     count = int(len(rows) * MAINTENANCE)
     removed = rng.sample(rows, count)
     first = max(row[dre] for row in rows) + 1
     # alunos novos: dados de alunos sorteados com DRE e CPF inéditos
     added = [(first + i, f"9{i:010d}", *row[2:]) for i, row in enumerate(rng.sample(rows, count))]
-    heap = bench.files["aluno.heap"]
-    heap_indexes = [
-        (bench.files[f"aluno.heap.idx.{field}"], names.index(field))
-        for field in ("dre", "cr", "cod_curso")
-    ]
     gone = {row[dre] for row in removed}
-    heap.reset()
-    record_ids = {}
-    while item := heap.scan():
-        if item[1][dre] in gone:
-            record_ids[item[1][dre]] = item[0]
-    tree_dre, tree_cr = bench.files["aluno.bplus.dre"], bench.files["aluno.bplus.cr"]
-    hash_dre, hash_cr = bench.files["aluno.hash.dre"], bench.files["aluno.hash.cr"]
-    for row in removed:
-        record_id = record_ids[row[dre]]
-        heap.delete(record_id)
-        for index, at in heap_indexes:
-            index.delete(row[at], record_id)
-        tree_dre.delete(tree_dre.reference(row))
-        tree_cr.delete(tree_cr.reference(row))
-        hash_dre.delete(hash_dre.find(row[dre])[0])
-        same_cr = hash_cr.find_all(row[cr])
-        hash_cr.delete(next(rid for rid, item in same_cr if item[dre] == row[dre]))
-    for row in added:
-        record_id = heap.insert(row)
-        for index, at in heap_indexes:
-            index.insert(row[at], record_id)
-        for data in (tree_dre, tree_cr, hash_dre, hash_cr):
-            data.insert(row)
+    maintained = []
+    for name, entry in list(bench.entries.items()):
+        if not name.startswith("aluno."):
+            continue
+        data = bench.files[name]
+        indexes = [(bench.files[i.name], names.index(i.fields[0])) for i in entry.indexes]
+        # os ponteiros do heap e do hash sobrevivem às remoções; a B+ é removida pela chave
+        data.reset()
+        doomed = [item for item in iter(data.scan, None) if item[1][dre] in gone]
+        for record_id, row in doomed:
+            key = reference(data, record_id, row)
+            for index, at in indexes:
+                index.delete(row[at], key)
+            data.delete(key)
+        for row in added:
+            key = reference(data, data.insert(row), row)
+            for index, at in indexes:
+                index.insert(row[at], key)
+        maintained += [name, *(i.name for i in entry.indexes)]
+    bench.tables["aluno"] = [row for row in rows if row[dre] not in gone] + added
+    return maintained
 
 
 def main() -> None:
@@ -536,8 +535,7 @@ def main() -> None:
     write_results(RESULTS / "selecoes.csv", selections)
     write_results(RESULTS / "politica.csv", run_policy(bench, joins, selections))
     records = occupancy(bench, bench.files, "carga")
-    maintain(bench)
-    records += occupancy(bench, MAINTAINED, "manutencao")
+    records += occupancy(bench, maintain(bench), "manutencao")
     write_occupancy(RESULTS / "ocupacao.csv", records)
     bench.pool.close()
 

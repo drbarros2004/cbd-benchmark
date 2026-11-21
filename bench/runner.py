@@ -65,6 +65,8 @@ class OccupancyRecord:
     free_blocks: int
     used_blocks: int
     overflow_blocks: int = 0
+    level_blocks: str = ""
+    list_blocks: int = 0
 
 
 def measure_occupancy(
@@ -74,8 +76,9 @@ def measure_occupancy(
     stage: str,
     file_id: int,
     buckets: int = 0,
+    levels: Sequence[int] = (),
 ) -> OccupancyRecord:
-    """Coleta a ocupação de blocos de um arquivo; com buckets, separa o overflow do hash."""
+    """Coleta a ocupação de um arquivo; separa o overflow do hash e os níveis da B+."""
     total = pool.num_blocks(file_id)
     free = pool.free_blocks(file_id)
     used = total - 1 - free  # sem o cabeçalho e sem os blocos livres
@@ -88,6 +91,9 @@ def measure_occupancy(
         used_blocks=used,
         # o hash usa um bloco de metadados e um bloco inicial por bucket
         overflow_blocks=used - 1 - buckets if buckets else 0,
+        # níveis da raiz às folhas; no índice secundário, o resto são as listas de ponteiros
+        level_blocks="/".join(map(str, levels)),
+        list_blocks=used - sum(levels) if levels else 0,
     )
 
 
