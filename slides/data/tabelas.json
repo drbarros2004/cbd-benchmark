@@ -1,0 +1,410 @@
+{
+ "juncoes-pequena-pequena": {
+  "columns": [
+   "Cenário",
+   "Nested-loop",
+   "Sort-merge",
+   "Hash join"
+  ],
+  "rows": [
+   [
+    "a: heap e heap",
+    "10 (10)",
+    "32 (30)",
+    "10 (10)"
+   ],
+   [
+    "b: B+ na mestre",
+    "10 (10)",
+    "29 (28)",
+    "10 (10)"
+   ],
+   [
+    "b: hash na mestre",
+    "29 (29)",
+    "51 (127)",
+    "29 (29)"
+   ],
+   [
+    "c: B+ nos dois",
+    "13 (12)",
+    "13 (12)",
+    "13 (12)"
+   ],
+   [
+    "c: hash nos dois",
+    "40 (60)",
+    "62 (200)",
+    "30 (40)"
+   ],
+   [
+    "d: B+ na mestre, índice na detalhe",
+    "10 (10)",
+    "21 (262)",
+    "10 (10)"
+   ],
+   [
+    "d: hash na mestre, índice na detalhe",
+    "29 (29)",
+    "43 (361)",
+    "29 (29)"
+   ],
+   [
+    "e: índice nos dois",
+    "10 (10)",
+    "24 (264)",
+    "10 (10)"
+   ]
+  ]
+ },
+ "juncoes-pequena-grande": {
+  "columns": [
+   "Cenário",
+   "Nested-loop",
+   "Sort-merge",
+   "Hash join"
+  ],
+  "rows": [
+   [
+    "a: heap e heap",
+    "908 (908)",
+    "6.461 (6.352)",
+    "908 (908)"
+   ],
+   [
+    "b: B+ na mestre",
+    "908 (908)",
+    "6.458 (6.350)",
+    "908 (908)"
+   ],
+   [
+    "b: hash na mestre",
+    "927 (1.834)",
+    "6.480 (6.449)",
+    "2.791 (2.841)"
+   ],
+   [
+    "c: B+ nos dois",
+    "1.298 (1.296)",
+    "1.298 (1.296)",
+    "1.298 (1.296)"
+   ],
+   [
+    "c: hash nos dois",
+    "931 (1.842)",
+    "6.402 (6.477)",
+    "921 (931)"
+   ],
+   [
+    "d: B+ na mestre, índice na detalhe",
+    "908 (908)",
+    "8.202 (20.064)",
+    "908 (908)"
+   ],
+   [
+    "d: hash na mestre, índice na detalhe",
+    "927 (1.834)",
+    "8.224 (20.163)",
+    "2.791 (2.841)"
+   ],
+   [
+    "e: índice nos dois",
+    "908 (908)",
+    "8.205 (20.066)",
+    "908 (908)"
+   ]
+  ]
+ },
+ "juncoes-grande-grande": {
+  "columns": [
+   "Cenário",
+   "Nested-loop",
+   "Sort-merge",
+   "Hash join"
+  ],
+  "rows": [
+   [
+    "a: heap e heap",
+    "92.882 (92.882)",
+    "16.456 (16.254)",
+    "12.584 (11.670)"
+   ],
+   [
+    "b: B+ na mestre",
+    "134.323 (134.321)",
+    "11.314 (11.216)",
+    "12.982 (13.690)"
+   ],
+   [
+    "b: hash na mestre",
+    "131.457 (131.457)",
+    "16.881 (18.844)",
+    "12.954 (13.520)"
+   ],
+   [
+    "c: B+ nos dois",
+    "195.047 (194.857)",
+    "3.374 (3.370)",
+    "13.628 (16.910)"
+   ],
+   [
+    "c: hash nos dois",
+    "184.449 (184.449)",
+    "17.620 (22.876)",
+    "3.268 (3.268)"
+   ],
+   [
+    "d: B+ na mestre, índice na detalhe",
+    "134.323 (134.321)",
+    "218.445 (220.837)",
+    "12.982 (13.690)"
+   ],
+   [
+    "d: hash na mestre, índice na detalhe",
+    "131.457 (131.457)",
+    "223.987 (228.465)",
+    "12.954 (13.520)"
+   ],
+   [
+    "e: índice nos dois",
+    "92.882 (92.882)",
+    "223.562 (225.875)",
+    "12.584 (11.670)"
+   ]
+  ]
+ },
+ "selecoes": {
+  "columns": [
+   "Caminho de acesso",
+   "Igualdade em DRE",
+   "Faixa em CR, 1%",
+   "Faixa em CR, 50%"
+  ],
+  "rows": [
+   [
+    "Heap, scan",
+    "453,4",
+    "907",
+    "907"
+   ],
+   [
+    "B+ pelo campo",
+    "3",
+    "15",
+    "664"
+   ],
+   [
+    "Hash pelo campo",
+    "1,3",
+    "1.701",
+    "1.701"
+   ],
+   [
+    "Heap com índice",
+    "2",
+    "272",
+    "10.348"
+   ],
+   [
+    "B+ por DRE com índice em CR",
+    "—",
+    "343",
+    "12.896"
+   ],
+   [
+    "Hash por DRE com índice em CR",
+    "—",
+    "273",
+    "10.389"
+   ]
+  ]
+ },
+ "ocupacao": {
+  "columns": [
+   "Estrutura",
+   "Após a carga",
+   "Após a manutenção",
+   "Overflow (carga → manut.)"
+  ],
+  "rows": [
+   [
+    "aluno.heap",
+    "907",
+    "907",
+    "0 → 0"
+   ],
+   [
+    "aluno.heap.idx.cod_curso",
+    "63",
+    "73",
+    "0 → 0"
+   ],
+   [
+    "aluno.heap.idx.dre",
+    "101",
+    "101",
+    "0 → 0"
+   ],
+   [
+    "aluno.heap.idx.cr",
+    "968",
+    "956",
+    "0 → 0"
+   ],
+   [
+    "aluno.bplus.cod_curso",
+    "1.304",
+    "1.460",
+    "0 → 0"
+   ],
+   [
+    "aluno.hash.cod_curso",
+    "912",
+    "917",
+    "891 → 896"
+   ],
+   [
+    "aluno.bplus.dre",
+    "1.320",
+    "1.458",
+    "0 → 0"
+   ],
+   [
+    "aluno.bplus.dre.idx.cr",
+    "968",
+    "956",
+    "0 → 0"
+   ],
+   [
+    "aluno.hash.dre",
+    "1.278",
+    "1.328",
+    "188 → 238"
+   ],
+   [
+    "aluno.hash.dre.idx.cr",
+    "968",
+    "956",
+    "0 → 0"
+   ],
+   [
+    "aluno.bplus.cr",
+    "1.308",
+    "1.339",
+    "0 → 0"
+   ],
+   [
+    "aluno.hash.cr",
+    "1.702",
+    "1.722",
+    "612 → 632"
+   ]
+  ]
+ },
+ "estresse": {
+  "columns": [
+   "Caso",
+   "Condição",
+   "Antes",
+   "Depois"
+  ],
+  "rows": [
+   [
+    "hash-reparticiona",
+    "construção maior que (M-1)² blocos",
+    "6.039",
+    "3.726"
+   ],
+   [
+    "hash-chave-frequente",
+    "10 valores de cod_curso na construção",
+    "1.580",
+    "1.669"
+   ],
+   [
+    "hash-chaves-iguais",
+    "um único valor de cod_curso",
+    "1.353",
+    "1.353"
+   ],
+   [
+    "ordenacao-multipassada",
+    "inscricao com M = 4",
+    "4.984",
+    "4.984"
+   ],
+   [
+    "sort-merge-m3",
+    "menor área de trabalho possível",
+    "4.758",
+    "4.755"
+   ],
+   [
+    "hash-overflow-longo",
+    "4 buckets para todos os alunos",
+    "453",
+    "112"
+   ],
+   [
+    "selecao-bplus",
+    "igualdade sobre a B+ primária",
+    "659",
+    "3"
+   ],
+   [
+    "nested-loop-chave-nula",
+    "orientador NULL nos dois lados",
+    "225, incorreto",
+    "225"
+   ],
+   [
+    "sort-merge-chave-nula",
+    "orientador NULL na detalhe",
+    "falhou",
+    "170"
+   ],
+   [
+    "hash-chave-nula",
+    "orientador NULL nos dois lados",
+    "564",
+    "132"
+   ],
+   [
+    "faixa-cr-nulo",
+    "CR NULL em 10% dos alunos",
+    "falhou",
+    "450"
+   ],
+   [
+    "igualdade-para-no-registro",
+    "DRE no meio do heap, sem índice",
+    "450",
+    "226"
+   ],
+   [
+    "ordenacao-cr-nulo",
+    "CR NULL em 10% dos alunos",
+    "falhou",
+    "1.839"
+   ],
+   [
+    "ordenacao-tamanho-variavel",
+    "aluno por nome, registros de tamanho variável",
+    "3.294, incorreto",
+    "3.307"
+   ],
+   [
+    "hash-particoes-em-listas",
+    "turma com inscricao, M = 16",
+    "2.208",
+    "1.501"
+   ],
+   [
+    "ordenacao-entrada-em-listas",
+    "inscricao com M = 4",
+    "4.984",
+    "4.984"
+   ]
+  ]
+ }
+}

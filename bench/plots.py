@@ -1,9 +1,12 @@
 """Gráficos de medido × estimado a partir dos CSVs de results/."""
 
-# `uv run --group plots python -m bench.plots` grava os PNG em results/figuras/.
+# `uv run --group plots python -m bench.plots` grava os PNG em results/figuras/ e os recortes
+# dos gráficos dos slides em slides/data/graficos.json.
 
 import csv
+import json
 from collections import defaultdict
+from math import ceil, exp
 from pathlib import Path
 
 import matplotlib
@@ -16,6 +19,9 @@ from matplotlib.ticker import FuncFormatter, LogLocator  # noqa: E402
 
 RESULTS = Path("results")
 FIGURES = RESULTS / "figuras"
+BASE = Path("base")
+SLIDE_DATA = Path("slides/data/graficos.json")
+SLIDE_TABLES = Path("slides/data/tabelas.json")
 SERIES = ("#2a78d6", "#eb6834", "#1baf7a", "#eda100")  # paleta validada para daltonismo
 INK, MUTED = "#1f1f1e", "#8a8986"
 ALGORITHMS = ("nested-loop", "sort-merge", "partition-hash")
@@ -217,8 +223,247 @@ def stress() -> None:
     fig.savefig(FIGURES / "estresse.png", dpi=150)
 
 
+def expected_overflow(records: int, buckets: int, per_block: float) -> float:
+    """Blocos de overflow de um hash uniforme: registros por bucket seguem uma Poisson."""
+    mean = records / buckets
+    chance, blocks = exp(-mean), 0.0
+    for k in range(1, int(mean * 4) + 50):
+        chance *= mean / k
+        blocks += chance * max(0, ceil((k - per_block) / per_block))
+    return blocks * buckets
+
+
+def slide_data() -> None:
+    """Recortes dos CSVs para os gráficos dos slides, um por mensagem."""
+    joins = {(r["size"], r["scenario"], r["algorithm"]): r for r in read("juncoes.csv")}
+    picks = read("selecoes.csv")
+    policy = {(r["operation"], r["policy_data"]): r for r in read("politica.csv")}
+    space = {(r["structure"], r["stage"]): r for r in read("ocupacao.csv")}
+    fixed = "hash-particoes-em-listas"
+    stress = {r["version"]: r for r in read("estresse.csv") if r["case"] == fixed}
+
+    def join(label, size, scenario, algorithm):
+        r = joins[(size, scenario, algorithm)]
+        return label, int(r["transfers"]), int(r["estimated_transfers"]), None
+
+    def selection(label, scenario, selectivity=None):
+        rows = [
+            r
+            for r in picks
+            if r["scenario"] == scenario
+            and (r["operation"] == "faixa") == (selectivity is not None)
+            and r.get("selectivity", "") == (selectivity or "")
+        ]
+        measured = sum(int(r["reads"]) for r in rows) / len(rows)  # igualdade: média das chaves
+        return label, round(measured, 1), int(rows[0]["estimated_reads"]), None
+
+    def used(label, structure, stage="carga", series=None):
+        return label, int(space[(structure, stage)]["used_blocks"]), None, series
+
+    heap, hashed = space[("aluno.heap", "carga")], space[("aluno.hash.dre", "carga")]
+    records = sum(1 for _ in read_base("aluno"))
+    buckets = int(hashed["used_blocks"]) - 1 - int(hashed["overflow_blocks"])  # sem o diretório
+    per_block = records / int(heap["used_blocks"])
+    predicted = round(expected_overflow(records, buckets, per_block))
+    by_cr = int(space[("aluno.hash.cr", "carga")]["overflow_blocks"])
+    leaves = int(space[("aluno.bplus.dre", "carga")]["level_blocks"].split("/")[-1])
+    gg, pg = "grande-grande", "pequena-grande"
+    charts = {
+        "grande-heaps": [
+            join("Nested-loop", gg, "a", "nested-loop"),
+            join("Sort-merge", gg, "a", "sort-merge"),
+            join("Hash join", gg, "a", "partition-hash"),
+        ],
+        "grande-organizadas": [
+            join("Sort-merge, dois heaps", gg, "a", "sort-merge"),
+            join("Sort-merge, duas B+ por DRE", gg, "c-B+", "sort-merge"),
+            join("Hash join, dois heaps", gg, "a", "partition-hash"),
+            join("Hash join, dois hashes por DRE", gg, "c-hash", "partition-hash"),
+        ],
+        "grande-piora": [
+            join("Nested-loop, dois heaps", gg, "a", "nested-loop"),
+            join("Nested-loop, duas B+ por DRE", gg, "c-B+", "nested-loop"),
+            join("Sort-merge, dois heaps", gg, "a", "sort-merge"),
+            join("Sort-merge, Inscrição pelo índice", gg, "e", "sort-merge"),
+        ],
+        "pequena-grande": [
+            join("Nested-loop", pg, "a", "nested-loop"),
+            join("Sort-merge", pg, "a", "sort-merge"),
+            join("Hash join", pg, "a", "partition-hash"),
+        ],
+        "igualdade": [
+            selection("Heap, scan", "a"),
+            selection("B+ por DRE", "b-B+"),
+            selection("Hash por DRE", "b-hash"),
+            selection("Heap com índice hash", "c"),
+        ],
+        "faixa-1": [
+            selection("B+ por CR", "b-B+", "1%"),
+            selection("Heap com índice B+ em CR", "c-heap", "1%"),
+            selection("Heap, scan", "a", "1%"),
+            selection("Hash por CR, scan", "b-hash", "1%"),
+        ],
+        "faixa-50": [
+            selection("B+ por CR", "b-B+", "50%"),
+            selection("Heap, scan", "a", "50%"),
+            selection("Heap com índice B+ em CR", "c-heap", "50%"),
+        ],
+        "politica": [
+            ("Nested-loop, LRU", int(policy[("natural-join", "LRU")]["reads"]), None, "a"),
+            ("Nested-loop, MRU", int(policy[("natural-join", "MRU")]["reads"]), None, "b"),
+            ("Faixa pelo índice, LRU", int(policy[("faixa", "LRU")]["reads"]), None, "a"),
+            ("Faixa pelo índice, MRU", int(policy[("faixa", "MRU")]["reads"]), None, "b"),
+        ],
+        "ocupacao": [
+            used(f"{label}, {moment}", name, stage, "a" if stage == "carga" else "b")
+            for label, name in (("Heap", "aluno.heap"), ("B+ por DRE", "aluno.bplus.dre"))
+            for stage, moment in (("carga", "após a carga"), ("manutencao", "após a manutenção"))
+        ],
+        "bplus-folhas": [
+            used("Heap de Aluno", "aluno.heap"),
+            ("Folhas da B+ por DRE", leaves, None, None),
+        ],
+        "hash-overflow": [
+            ("Hash por DRE, previsto", predicted, None, "b"),
+            ("Hash por DRE, medido", int(hashed["overflow_blocks"]), None, "a"),
+            ("Hash por CR, medido", by_cr, None, "a"),
+        ],
+        "defeito": [
+            ("Leituras, antes", int(stress["antes"]["reads"]), None, "b"),
+            ("Leituras, depois", int(stress["depois"]["reads"]), None, "a"),
+            ("Gravações, antes", int(stress["antes"]["writes"]), None, "b"),
+            ("Gravações, depois", int(stress["depois"]["writes"]), None, "a"),
+        ],
+    }
+    out = {
+        name: [
+            dict(zip(("label", "measured", "estimated", "series"), bar, strict=True))
+            for bar in bars
+        ]
+        for name, bars in charts.items()
+    }
+    SLIDE_DATA.write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    tables = {f"juncoes-{size}": join_table(joins, size) for size in SIZES}
+    tables |= {
+        "selecoes": selection_table(picks),
+        "ocupacao": occupancy_table(read("ocupacao.csv")),
+        "estresse": stress_table(read("estresse.csv")),
+    }
+    SLIDE_TABLES.write_text(
+        json.dumps(tables, ensure_ascii=False, indent=1) + "\n", encoding="utf-8"
+    )
+
+
+def number(value) -> str:
+    """Número no formato brasileiro, com uma casa só quando há fração."""
+    text = f"{value:,.1f}" if value % 1 else f"{value:,.0f}"
+    return text.replace(",", "_").replace(".", ",").replace("_", ".")
+
+
+def join_table(joins: dict, size: str) -> dict:
+    """Transferências medidas e, entre parênteses, as da fórmula, por cenário e algoritmo."""
+    scenarios = {
+        "a": "a: heap e heap",
+        "b-B+": "b: B+ na mestre",
+        "b-hash": "b: hash na mestre",
+        "c-B+": "c: B+ nos dois",
+        "c-hash": "c: hash nos dois",
+        "d-B+": "d: B+ na mestre, índice na detalhe",
+        "d-hash": "d: hash na mestre, índice na detalhe",
+        "e": "e: índice nos dois",
+    }
+    rows = []
+    for scenario, label in scenarios.items():
+        cells = [joins[(size, scenario, algorithm)] for algorithm in ALGORITHMS]
+        rows.append(
+            [label]
+            + [
+                f"{number(int(r['transfers']))} ({number(int(r['estimated_transfers']))})"
+                for r in cells
+            ]
+        )
+    return {"columns": ["Cenário", "Nested-loop", "Sort-merge", "Hash join"], "rows": rows}
+
+
+def selection_table(picks: list[dict]) -> dict:
+    """Leituras por caminho de acesso: a igualdade é a média das chaves."""
+
+    def reads(scenario: str, selectivity: str = "") -> str:
+        rows = [
+            r
+            for r in picks
+            if r["scenario"] == scenario and r.get("selectivity", "") == selectivity
+        ]
+        return number(round(sum(int(r["reads"]) for r in rows) / len(rows), 1)) if rows else "—"
+
+    paths = (
+        ("Heap, scan", "a", "a"),
+        ("B+ pelo campo", "b-B+", "b-B+"),
+        ("Hash pelo campo", "b-hash", "b-hash"),
+        ("Heap com índice", "c", "c-heap"),
+        ("B+ por DRE com índice em CR", None, "c-B+"),
+        ("Hash por DRE com índice em CR", None, "c-hash"),
+    )
+    return {
+        "columns": ["Caminho de acesso", "Igualdade em DRE", "Faixa em CR, 1%", "Faixa em CR, 50%"],
+        "rows": [
+            [label, reads(equal) if equal else "—", reads(ranged, "1%"), reads(ranged, "50%")]
+            for label, equal, ranged in paths
+        ],
+    }
+
+
+def occupancy_table(rows: list[dict]) -> dict:
+    """Blocos usados das estruturas de Aluno antes e depois da manutenção, com o overflow."""
+    by = {(r["structure"], r["stage"]): r for r in rows}
+    names = [r["structure"] for r in rows if r["stage"] == "manutencao"]
+    return {
+        "columns": ["Estrutura", "Após a carga", "Após a manutenção", "Overflow (carga → manut.)"],
+        "rows": [
+            [
+                name,
+                number(int(by[(name, "carga")]["used_blocks"])),
+                number(int(by[(name, "manutencao")]["used_blocks"])),
+                f"{by[(name, 'carga')]['overflow_blocks']} → "
+                f"{by[(name, 'manutencao')]['overflow_blocks']}",
+            ]
+            for name in names
+        ],
+    }
+
+
+def stress_table(rows: list[dict]) -> dict:
+    """Leituras e corretude de cada caso de estresse, antes e depois da correção."""
+    by = {(r["case"], r["version"]): r for r in rows}
+
+    def cell(r: dict) -> str:
+        if r["reads"] == "":
+            return "falhou"
+        return number(int(r["reads"])) + ("" if r["correct"] == "True" else ", incorreto")
+
+    cases = list(dict.fromkeys(r["case"] for r in rows))
+    return {
+        "columns": ["Caso", "Condição", "Antes", "Depois"],
+        "rows": [
+            [
+                case,
+                by[(case, "antes")]["condition"],
+                cell(by[(case, "antes")]),
+                cell(by[(case, "depois")]),
+            ]
+            for case in cases
+        ],
+    }
+
+
+def read_base(table: str) -> list[dict]:
+    with (BASE / f"{table}.csv").open(encoding="utf-8") as source:
+        return list(csv.DictReader(source))
+
+
 def main() -> None:
     FIGURES.mkdir(parents=True, exist_ok=True)
+    slide_data()
     for name, plot in (
         ("juncoes.csv", joins),
         ("selecoes.csv", selections),

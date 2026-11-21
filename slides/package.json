@@ -1,0 +1,21 @@
+{
+  "name": "cbd-benchmark-slides",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "slidev --open",
+    "build": "slidev build",
+    "export": "slidev export --per-slide --wait 1500 --wait-until networkidle",
+    "export:pptx": "slidev export --format pptx --per-slide --wait 1500 --wait-until networkidle"
+  },
+  "dependencies": {
+    "@fontsource/eb-garamond": "^5.3.0",
+    "@fontsource/fira-code": "^5.3.0",
+    "@fontsource/lato": "^5.3.0",
+    "@slidev/cli": "^52.0.0",
+    "slidev-theme-academic": "^3.0.1"
+  },
+  "devDependencies": {
+    "playwright-chromium": "^1.49.0"
+  }
+}

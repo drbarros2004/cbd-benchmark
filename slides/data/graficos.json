@@ -1,0 +1,278 @@
+{
+ "grande-heaps": [
+  {
+   "label": "Nested-loop",
+   "measured": 92882,
+   "estimated": 92882,
+   "series": null
+  },
+  {
+   "label": "Sort-merge",
+   "measured": 16456,
+   "estimated": 16254,
+   "series": null
+  },
+  {
+   "label": "Hash join",
+   "measured": 12584,
+   "estimated": 11670,
+   "series": null
+  }
+ ],
+ "grande-organizadas": [
+  {
+   "label": "Sort-merge, dois heaps",
+   "measured": 16456,
+   "estimated": 16254,
+   "series": null
+  },
+  {
+   "label": "Sort-merge, duas B+ por DRE",
+   "measured": 3374,
+   "estimated": 3370,
+   "series": null
+  },
+  {
+   "label": "Hash join, dois heaps",
+   "measured": 12584,
+   "estimated": 11670,
+   "series": null
+  },
+  {
+   "label": "Hash join, dois hashes por DRE",
+   "measured": 3268,
+   "estimated": 3268,
+   "series": null
+  }
+ ],
+ "grande-piora": [
+  {
+   "label": "Nested-loop, dois heaps",
+   "measured": 92882,
+   "estimated": 92882,
+   "series": null
+  },
+  {
+   "label": "Nested-loop, duas B+ por DRE",
+   "measured": 195047,
+   "estimated": 194857,
+   "series": null
+  },
+  {
+   "label": "Sort-merge, dois heaps",
+   "measured": 16456,
+   "estimated": 16254,
+   "series": null
+  },
+  {
+   "label": "Sort-merge, Inscrição pelo índice",
+   "measured": 223562,
+   "estimated": 225875,
+   "series": null
+  }
+ ],
+ "pequena-grande": [
+  {
+   "label": "Nested-loop",
+   "measured": 908,
+   "estimated": 908,
+   "series": null
+  },
+  {
+   "label": "Sort-merge",
+   "measured": 6461,
+   "estimated": 6352,
+   "series": null
+  },
+  {
+   "label": "Hash join",
+   "measured": 908,
+   "estimated": 908,
+   "series": null
+  }
+ ],
+ "igualdade": [
+  {
+   "label": "Heap, scan",
+   "measured": 453.4,
+   "estimated": 454,
+   "series": null
+  },
+  {
+   "label": "B+ por DRE",
+   "measured": 3.0,
+   "estimated": 3,
+   "series": null
+  },
+  {
+   "label": "Hash por DRE",
+   "measured": 1.3,
+   "estimated": 2,
+   "series": null
+  },
+  {
+   "label": "Heap com índice hash",
+   "measured": 2.0,
+   "estimated": 2,
+   "series": null
+  }
+ ],
+ "faixa-1": [
+  {
+   "label": "B+ por CR",
+   "measured": 15.0,
+   "estimated": 15,
+   "series": null
+  },
+  {
+   "label": "Heap com índice B+ em CR",
+   "measured": 272.0,
+   "estimated": 276,
+   "series": null
+  },
+  {
+   "label": "Heap, scan",
+   "measured": 907.0,
+   "estimated": 907,
+   "series": null
+  },
+  {
+   "label": "Hash por CR, scan",
+   "measured": 1701.0,
+   "estimated": 1701,
+   "series": null
+  }
+ ],
+ "faixa-50": [
+  {
+   "label": "B+ por CR",
+   "measured": 664.0,
+   "estimated": 664,
+   "series": null
+  },
+  {
+   "label": "Heap, scan",
+   "measured": 907.0,
+   "estimated": 907,
+   "series": null
+  },
+  {
+   "label": "Heap com índice B+ em CR",
+   "measured": 10348.0,
+   "estimated": 10541,
+   "series": null
+  }
+ ],
+ "politica": [
+  {
+   "label": "Nested-loop, LRU",
+   "measured": 92882,
+   "estimated": null,
+   "series": "a"
+  },
+  {
+   "label": "Nested-loop, MRU",
+   "measured": 91907,
+   "estimated": null,
+   "series": "b"
+  },
+  {
+   "label": "Faixa pelo índice, LRU",
+   "measured": 12896,
+   "estimated": null,
+   "series": "a"
+  },
+  {
+   "label": "Faixa pelo índice, MRU",
+   "measured": 30283,
+   "estimated": null,
+   "series": "b"
+  }
+ ],
+ "ocupacao": [
+  {
+   "label": "Heap, após a carga",
+   "measured": 907,
+   "estimated": null,
+   "series": "a"
+  },
+  {
+   "label": "Heap, após a manutenção",
+   "measured": 907,
+   "estimated": null,
+   "series": "b"
+  },
+  {
+   "label": "B+ por DRE, após a carga",
+   "measured": 1320,
+   "estimated": null,
+   "series": "a"
+  },
+  {
+   "label": "B+ por DRE, após a manutenção",
+   "measured": 1458,
+   "estimated": null,
+   "series": "b"
+  }
+ ],
+ "bplus-folhas": [
+  {
+   "label": "Heap de Aluno",
+   "measured": 907,
+   "estimated": null,
+   "series": null
+  },
+  {
+   "label": "Folhas da B+ por DRE",
+   "measured": 1311,
+   "estimated": null,
+   "series": null
+  }
+ ],
+ "hash-overflow": [
+  {
+   "label": "Hash por DRE, previsto",
+   "measured": 181,
+   "estimated": null,
+   "series": "b"
+  },
+  {
+   "label": "Hash por DRE, medido",
+   "measured": 188,
+   "estimated": null,
+   "series": "a"
+  },
+  {
+   "label": "Hash por CR, medido",
+   "measured": 612,
+   "estimated": null,
+   "series": "a"
+  }
+ ],
+ "defeito": [
+  {
+   "label": "Leituras, antes",
+   "measured": 2208,
+   "estimated": null,
+   "series": "b"
+  },
+  {
+   "label": "Leituras, depois",
+   "measured": 1501,
+   "estimated": null,
+   "series": "a"
+  },
+  {
+   "label": "Gravações, antes",
+   "measured": 1494,
+   "estimated": null,
+   "series": "b"
+  },
+  {
+   "label": "Gravações, depois",
+   "measured": 787,
+   "estimated": null,
+   "series": "a"
+  }
+ ]
+}

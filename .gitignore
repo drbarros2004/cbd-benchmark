@@ -16,3 +16,8 @@ base/base.sqlite
 
 # dependências node das skills dos agentes (cada um roda npm install)
 node_modules/
+
+# slides (Slidev): builds locais; node_modules/ já está acima, e os dados dos gráficos são versionados
+!slides/data/
+slides/dist/
+slides/.slidev/
