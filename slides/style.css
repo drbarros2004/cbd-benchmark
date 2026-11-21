@@ -225,3 +225,78 @@
 .katex {
   white-space: nowrap;
 }
+
+/* camadas da bancada, com as chaves laterais do que cada grupo faz */
+.layers {
+  display: grid;
+  grid-template-columns: 1fr 15rem;
+  grid-template-rows: repeat(6, auto);
+  row-gap: 0.45rem;
+  column-gap: 1.2rem;
+}
+
+.layer {
+  grid-column: 1;
+  border: 1px solid var(--c-line);
+  border-left: 0.32rem solid var(--c-blue);
+  padding: 0.55rem 1rem;
+  font-size: 1.2rem;
+}
+
+.layer.pool {
+  border-left-color: var(--c-orange);
+  background: var(--c-soft);
+}
+
+.layer.disk {
+  border-left-color: #64748b;
+  background: #f1f5f9;
+}
+
+.layer b {
+  color: var(--c-navy);
+}
+
+.layer span {
+  color: #475569;
+  font-size: 1.02rem;
+}
+
+.side {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  padding-left: 0.9rem;
+  border-left: 3px solid;
+  color: var(--c-navy);
+  font-size: 1.1rem;
+  font-weight: 700;
+}
+
+.side.above {
+  grid-row: 1 / 4;
+  border-color: var(--c-blue);
+}
+
+.side.counted {
+  grid-row: 4 / 6;
+  border-color: var(--c-orange);
+}
+
+/* configuração-base: os quadrados e os tópicos alinhados pelo topo */
+.two-cols.config {
+  align-items: start;
+}
+
+.two-cols.config ul {
+  margin-top: 0.4rem;
+}
+
+.frames {
+  margin-bottom: 1.4rem;
+}
+
+.frames i {
+  width: 1.7rem !important;
+  height: 1.7rem !important;
+}

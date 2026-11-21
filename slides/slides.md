@@ -43,15 +43,13 @@ Prof. Milton Ramirez - Novembro de 2026
 
 <div class="lead">Qual configuração física lê menos blocos em cada carga?</div>
 
-O enunciado pede comparar configurações do gerente de armazenamento: organização primária, índices e gerência do buffer pool.
+Comparamos configurações do gerente de armazenamento: organização primária, índices e gerência do buffer pool.
 
 <div class="scale">
 <div><b>Blocos</b><span>transferidos entre o disco simulado e o buffer pool: a medida de custo</span></div>
 <div><b>5</b><span>organizações primárias: heap, B+ e hash, estas duas por campo UNIQUE ou NOT UNIQUE</span></div>
 <div><b>2</b><span>operações: junção natural mestre-detalhe e seleção</span></div>
 </div>
-
-<div class="takeaway small">O tempo de relógio é gravado, mas a comparação usa só a contagem de blocos.</div>
 
 
 ---
@@ -60,15 +58,16 @@ O enunciado pede comparar configurações do gerente de armazenamento: organiza�
 
 <div class="lead">Toda leitura de bloco passa pelo buffer pool.</div>
 
-<div class="stack">
-<div><b>Bancada</b> <span>monta cada configuração, roda as operações e grava os CSVs de results/</span></div>
-<div><b>Mini Monitor</b> <span>uma primitiva por algoritmo: nested-loop, sort-merge, hash join e seleções</span></div>
-<div><b>Armazenamento</b> <span>heap, B+, hash estático, índices secundários e catálogo</span></div>
-<div class="pool"><b>Buffer pool</b> <span>conta requisições, acertos, faltas e gravações, por área</span></div>
-<div><b>Gerente de arquivos</b> <span>lê e grava blocos de 4 KB e conta leituras, gravações e seeks</span></div>
+<div class="layers">
+<div class="layer"><b>Bancada</b> <span>monta cada configuração, roda as operações e grava os CSVs</span></div>
+<div class="layer"><b>Mini Monitor</b> <span>nested-loop, sort-merge, hash join e seleções</span></div>
+<div class="layer"><b>Armazenamento</b> <span>heap, B+, hash estático, índices secundários e catálogo</span></div>
+<div class="layer pool"><b>Buffer pool</b> <span>requisições, acertos e faltas</span></div>
+<div class="layer pool"><b>Gerente de arquivos</b> <span>leituras e gravações de blocos de 4 KB</span></div>
+<div class="layer disk"><b>Disco simulado</b> <span>um arquivo por tabela, índice, run ou partição</span></div>
+<div class="side above">pedem páginas ao buffer pool</div>
+<div class="side counted">contam cada acesso</div>
 </div>
-
-<div class="takeaway small">Nenhuma camada acima do pool lê o disco. Por isso as contagens se comparam entre configurações.</div>
 
 
 ---
@@ -86,7 +85,7 @@ O enunciado pede comparar configurações do gerente de armazenamento: organiza�
 
 <div class="legend">
 
-Pequena: cabe na área de trabalho, $M = 16$ blocos. Grande: passa de $M^2 = 256$ blocos e não cabe numa ordenação ou num particionamento de uma passada só. Cada registro fica inteiro num bloco, numa página com slots; Aluno, com listas de e-mails e campos opcionais, tem cerca de 22 registros por bloco.
+Pequena: cabe na área de trabalho, de 16 blocos. Grande: passa de 256 blocos, 16 vezes a área de trabalho.
 
 </div>
 
@@ -95,31 +94,25 @@ Pequena: cabe na área de trabalho, $M = 16$ blocos. Grande: passa de $M^2 = 256
 
 # Configuração-base
 
-<div class="lead">42 frames em áreas fixas; 16 deles são a área de trabalho do operador.</div>
+<div class="lead">42 páginas em áreas fixas; 16 delas são a área de trabalho do operador.</div>
 
-<div class="two-cols">
+<div class="two-cols config">
 <div>
 
-**Dados**, 16 frames: páginas lidas de passagem
-<div class="frames"><i v-for="i in 16" :key="i" /></div>
-
-**Índice**, 8 frames
-<div class="frames"><i v-for="i in 8" :key="i" /></div>
-
-**Catálogo**, 2 frames
-<div class="frames"><i v-for="i in 2" :key="i" /></div>
-
-**Trabalho**, 16 frames: *M* das fórmulas
+**Área de trabalho**, 16 páginas: o $M$ das fórmulas
 <div class="frames work"><i v-for="i in 16" :key="i" /></div>
+
+**Demais áreas**, 26 páginas: dados, índices e catálogo
+<div class="frames"><i v-for="i in 26" :key="i" /></div>
 
 </div>
 <div>
 
-- Bloco de 4 KB; uma página é um bloco.
-- Áreas fixas: uma página só expulsa outra da mesma área.
+- Bloco de 4 KB; cada página do pool guarda um bloco.
+- Uma página só expulsa outra da mesma área.
 - A área de trabalho guarda o que o operador cria ou segura: runs, partições e os blocos da relação externa do nested-loop.
 - LRU em todas as áreas.
-- Antes de cada medição, as áreas de dados, índice e trabalho são esvaziadas; o catálogo fica.
+- Antes de cada medição, o pool é esvaziado, menos o catálogo.
 
 </div>
 </div>
@@ -131,17 +124,17 @@ Pequena: cabe na área de trabalho, $M = 16$ blocos. Grande: passa de $M^2 = 256
 
 <div class="lead">8 configurações × 3 algoritmos × 3 tamanhos de junção, mais as seleções em Aluno.</div>
 
-| Cenário | Mestre (chave primária) | Detalhe (chave estrangeira) |
+| Configuração | Mestre (chave primária) | Detalhe (chave estrangeira) |
 |---|---|---|
-| a | heap | heap |
-| b | B+ ou hash pela chave | heap |
-| c | B+ ou hash pela chave | B+ ou hash pela chave estrangeira |
-| d | B+ ou hash pela chave | heap, com índice B+ na chave estrangeira |
-| e | heap, com índice hash na chave | heap, com índice B+ na chave estrangeira |
+| Sem índice | heap | heap |
+| Organização primária na mestre | B+ ou hash pela chave | heap |
+| Organização primária nas duas | B+ ou hash pela chave | B+ ou hash pela chave estrangeira |
+| Organização primária e índice secundário | B+ ou hash pela chave | heap com índice secundário B+ |
+| Índice secundário nas duas | heap com índice secundário hash | heap com índice secundário B+ |
 
 <div class="legend">
 
-Junções: Curso ⋈ Disciplina, Curso ⋈ Aluno e Aluno ⋈ Inscrição. Cada medição confere linhas e checksum com o SQLite.
+Junções: Curso ⋈ Disciplina, Curso ⋈ Aluno e Aluno ⋈ Inscrição. O resultado de cada medição é conferido com a mesma consulta no SQLite.
 
 </div>
 
@@ -155,11 +148,9 @@ Junções: Curso ⋈ Disciplina, Curso ⋈ Aluno e Aluno ⋈ Inscrição. Cada m
 | Símbolo | Significado | Nesta base |
 |---|---|---|
 | $b_r$, $b_s$ | blocos das relações $r$ e $s$ | Aluno 907, Inscrição 1.415 |
-| $M$ | frames da área de trabalho | 16 |
+| $M$ | páginas da área de trabalho | 16 |
 | $h$ | níveis da B+, da raiz até a folha | 3 na B+ de Aluno por DRE |
 | $n$ | linhas do resultado | 192 na faixa de 1% |
-| $p$ | passadas de particionamento do hash join | 2 em Aluno ⋈ Inscrição |
-| $n_h$ | partições por passada do hash join | $M - 1 = 15$ |
 
 <div class="legend">
 
@@ -199,17 +190,31 @@ A base está embaralhada, e cada aluno entra pela inserção comum, que divide a
 
 $$\text{buckets} = \left\lceil \frac{n_r}{f_r} \cdot 1{,}2 \right\rceil = \lceil 907 \cdot 1{,}2 \rceil = 1.089$$
 
-<Barras nome="hash-overflow" unidade="blocos de overflow" :series="{ b: 'previsto', a: 'medido' }" />
+<Barras nome="hash-overflow" unidade="blocos de overflow" />
 
 <div class="legend">
 
-$n_r = 20.000$ alunos e $f_r \approx 22$ alunos por bloco: buckets 83% cheios em média. Com uma função uniforme, os alunos por bucket seguem uma Poisson de média 18,4, que prevê 181 blocos de overflow. Por CR, alunos com o mesmo CR caem no mesmo bucket.
+$n_r = 20.000$ alunos e $f_r \approx 22$ alunos por bloco: buckets 83% cheios em média. Uma função de hash uniforme deixaria cerca de 181 blocos de overflow, e o CRC32 deixou 188. Por CR, alunos com o mesmo CR caem no mesmo bucket.
 
 </div>
 
 <Footnotes separator>
-<Footnote :number="1">Silberschatz, 7ª ed., seção 14.5, p. 660. Previsão calculada em bench/plots.py.</Footnote>
+<Footnote :number="1">Silberschatz, 7ª ed., seção 14.5, p. 660. Previsão para a função uniforme calculada em bench/plots.py.</Footnote>
 </Footnotes>
+
+---
+
+# Visão geral das junções
+
+<div class="lead">Blocos transferidos nas 72 medições; quanto mais escura a célula, mais blocos.</div>
+
+<Mapa nome="mapa-juncoes" />
+
+<div class="legend">
+
+A cor segue uma escala logarítmica. Cada coluna de três é um tamanho de junção, e cada linha, uma configuração.
+
+</div>
 
 ---
 
@@ -217,7 +222,7 @@ $n_r = 20.000$ alunos e $f_r \approx 22$ alunos por bloco: buckets 83% cheios em
 
 <div class="lead">Aluno ⋈ Inscrição em heaps: o hash join transfere 7 vezes menos que o nested-loop.</div>
 
-<Barras nome="grande-heaps" unidade="blocos transferidos" />
+<Numeros nome="grande-heaps" unidade="blocos transferidos" />
 
 <div class="formula-box">
 
@@ -232,29 +237,27 @@ $b_r = 907$: Aluno, a externa · $b_s = 1.415$: Inscrição · $M - 2 = 14$ bloc
 
 <div class="legend">
 
-O hash join lê e grava cada tabela três vezes: particiona em dois níveis e depois junta as partições.
+O hash join particiona as duas tabelas antes de juntar; o sort-merge ordena as duas.
 
 </div>
 
 <Footnotes separator>
-<Footnote :number="1">Silberschatz, 7ª ed., p. 703 (ordenação), 707 (nested-loop) e 716–717 (hash join).</Footnote>
+<Footnote :number="1">Silberschatz, 7ª ed., seção 15.5.2, p. 707.</Footnote>
 </Footnotes>
 
 ---
 
 # Tabelas organizadas pelo campo da junção
 
-<div class="lead">Com Aluno e Inscrição organizadas por DRE, a junção custa cerca de 3.300 transferências.</div>
+<div class="lead">Com Aluno e Inscrição organizadas por DRE, a junção cai para cerca de 3.300 blocos transferidos.</div>
 
 <Barras nome="grande-organizadas" unidade="blocos transferidos" />
 
 <div class="legend">
 
-Nos dois casos o custo é $b_r + b_s$: o sort-merge lê as folhas das duas B+, já em ordem (1.311 + 2.059); o hash join usa os buckets dos dois hashes, criados com o mesmo número de buckets, como partições prontas (1.277 + 1.991).
+Nos dois casos o custo é $b_r + b_s$. O sort-merge lê as folhas das duas B+, já em ordem: 1.311 + 2.059. Os dois hashes têm o mesmo número de buckets, e o hash join usa cada bucket como uma partição: 1.277 + 1.991.
 
 </div>
-
-<div class="takeaway small">Organizar as duas tabelas pelo campo da junção reduz o hash join de 12.584 para 3.268 transferências.</div>
 
 
 ---
@@ -340,7 +343,7 @@ B+ por CR: $h - 1$ níveis até a primeira folha mais as folhas da faixa, $2 + 1
 
 <div class="lead">CR < 5, 50% dos alunos: o índice secundário lê 11 vezes o scan.</div>
 
-<Barras nome="faixa-50" unidade="leituras" />
+<Numeros nome="faixa-50" unidade="leituras de blocos" />
 
 <div class="legend">
 
@@ -357,7 +360,7 @@ B+ por CR: $h - 1$ níveis até a primeira folha mais as folhas da faixa, $2 + 1
 
 <div class="lead">A matriz usa LRU. A MRU poupa 1% no nested-loop e lê 2,3 vezes mais na faixa pelo índice.</div>
 
-<Barras nome="politica" unidade="leituras" :series="{ a: 'LRU', b: 'MRU' }" />
+<Pares nome="pares-politica" unidade="leituras de blocos" />
 
 <div class="two-cols legend">
 <div>
@@ -367,7 +370,7 @@ B+ por CR: $h - 1$ níveis até a primeira folha mais as folhas da faixa, $2 + 1
 </div>
 <div>
 
-**Faixa pelo índice sobre a B+ por DRE.** Cada aluno é lido descendo a B+ desde a raiz. A LRU mantém a raiz e os nós internos no pool; a MRU os expulsa logo depois do uso.
+**Faixa pelo índice em CR, com Aluno organizado por DRE.** Cada aluno é lido descendo a B+ desde a raiz. A LRU mantém a raiz e os nós internos no pool; a MRU os expulsa logo depois do uso.
 
 </div>
 </div>
@@ -382,11 +385,11 @@ B+ por CR: $h - 1$ níveis até a primeira folha mais as folhas da faixa, $2 + 1
 
 <div class="lead">Remoção e inserção de 20% dos alunos: o heap não cresce; a B+ cresce 10%.</div>
 
-<Barras nome="ocupacao" unidade="blocos usados" :series="{ a: 'após a carga', b: 'após a manutenção' }" />
+<Pares nome="pares-ocupacao" unidade="blocos usados" />
 
 <div class="legend">
 
-O heap reaproveita o espaço deixado pelas remoções. A B+ divide folhas nas inserções e só funde folhas que ficam abaixo da metade. O hash por DRE passa de 188 para 238 blocos de overflow.
+O heap reaproveita o espaço deixado pelas remoções. A B+ divide folhas nas inserções e só funde folhas que ficam abaixo da metade. O hash por DRE ganha blocos de overflow: de 188 para 238.
 
 </div>
 
@@ -400,13 +403,11 @@ O heap reaproveita o espaço deixado pelas remoções. A B+ divide folhas nas in
 | Caso | Medido | Fórmula | Causa |
 |---|---|---|---|
 | Nested-loop, Curso em hash ⋈ Aluno | 927 | 1.834 | o hash de Curso tem 20 buckets e 10 com registros; o operador agrupa os 10 e faz 1 passada, a fórmula conta os 20 |
-| Sort-merge, Curso ⋈ Aluno pelo índice | 8.205 | 20.066 | o índice foi montado varrendo o heap, então as referências de cada curso estão em ordem física e leituras seguidas caem no mesmo bloco |
-| Faixa de 50% pelo índice sobre a B+ por DRE | 12.896 | 30.660 | a fórmula desce os $h = 3$ níveis por aluno; a raiz e os 8 nós internos ficam na área de dados |
-| Hash join, Aluno ⋈ Inscrição, gravações | 5.371 | 4.674 | cada partição é um arquivo com cabeçalho próprio, e o segundo nível de partições tem blocos parciais que a fórmula não conta |
+| Faixa de 50% pelo índice em CR, Aluno organizado por DRE | 12.896 | 30.660 | a fórmula desce os $h = 3$ níveis por aluno; a raiz e os 8 nós internos ficam no pool |
 
 <div class="legend">
 
-As 84 medições são as junções e as faixas. Na igualdade, cada chave cai num ponto diferente do heap; a média das 10 chaves é 453, e a fórmula dá 454.
+As 84 medições são as junções e as faixas. Na igualdade, a média das 10 chaves é 453, e a fórmula dá 454. As outras diferenças estão no apêndice.
 
 </div>
 
@@ -423,7 +424,7 @@ As 84 medições são as junções e as faixas. Na igualdade, cada chave cai num
 <div class="scale">
 <div><b>21</b><span>commits com o código bruto da IA, como veio</span></div>
 <div><b>96</b><span>commits de correção, cada um ligado ao commit que corrige</span></div>
-<div><b>SQLite</b><span>confere linhas e checksum de cada medição</span></div>
+<div><b>SQLite</b><span>confere o resultado de cada medição</span></div>
 </div>
 
 <div class="legend">
@@ -439,15 +440,13 @@ Cada correção registra o defeito, como ele foi encontrado e qual regra violava
 
 <div class="lead">O hash join gerado guardava as partições em listas fora do pool.</div>
 
-<Barras nome="defeito" unidade="blocos, Turma ⋈ Inscrição" :series="{ b: 'antes', a: 'depois' }" />
+<Pares nome="pares-defeito" unidade="blocos, Turma ⋈ Inscrição" />
 
 <div class="legend">
 
-A versão gerada gravava cada partição em rajadas que não coincidiam com os blocos, e a LRU expulsava o fim incompleto de outra partição, que era lido e gravado de novo. A correção grava bloco a bloco, com o último bloco pinado até encher.
+A versão gerada juntava registros de cada partição numa lista e os gravava de uma vez, sem respeitar o fim dos blocos. A LRU expulsava o último bloco, ainda incompleto, de outra partição, que era lido e gravado de novo. A correção grava bloco a bloco, com o último bloco pinado até encher. O resultado da junção era o mesmo nas duas versões.
 
 </div>
-
-<div class="takeaway small">O resultado era o mesmo nas duas versões; a lista violava a regra de não guardar dados fora da área de trabalho.</div>
 
 
 ---
@@ -462,19 +461,28 @@ td { padding-top: 0.3rem !important; padding-bottom: 0.3rem !important; font-siz
 
 | Carga | Organização e índice | Algoritmo | Slide |
 |---|---|---|---|
-| Junção de tabelas grandes pela chave | as duas organizadas pelo campo da junção (B+, ou hash com os mesmos buckets) | sort-merge sobre B+, hash join sobre hash | 11 |
-| Junção de tabelas grandes em heap | — | hash join; não ler pelo índice secundário | 10, 12 |
-| Junção com uma tabela que cabe na área de trabalho | qualquer | nested-loop ou hash join, com a menor como externa ou construção | 13 |
-| Igualdade em chave | hash ou B+ pelo campo; em heap, índice hash | — | 14 |
-| Faixa seletiva, cerca de 1% | B+ pelo campo; índice B+ secundário como segunda opção | — | 15 |
-| Faixa larga, cerca de 50% | B+ pelo campo, ou scan; índice secundário não | — | 16 |
-| Buffer pool | áreas fixas com LRU; MRU só para nested-loop com a interna maior que a área | — | 17 |
+| Junção de tabelas grandes pela chave | as duas organizadas pelo campo da junção (B+, ou hash com os mesmos buckets) | sort-merge sobre B+, hash join sobre hash | 12 |
+| Junção de tabelas grandes em heap | — | hash join; não ler pelo índice secundário | 11, 13 |
+| Junção com uma tabela que cabe na área de trabalho | qualquer | nested-loop ou hash join, com a menor como externa ou construção | 14 |
+| Igualdade em chave | hash ou B+ pelo campo; em heap, índice secundário hash | — | 15 |
+| Faixa seletiva, cerca de 1% | B+ pelo campo; índice secundário B+ como segunda opção | — | 16 |
+| Faixa larga, cerca de 50% | B+ pelo campo, ou scan; índice secundário não | — | 17 |
+| Buffer pool | áreas fixas com LRU; MRU só para nested-loop com a interna maior que a área | — | 18 |
 
 ---
 layout: end
 ---
 
 # Perguntas
+
+---
+
+# Apêndice: outras diferenças entre medido e fórmula
+
+| Caso | Medido | Fórmula | Causa |
+|---|---|---|---|
+| Sort-merge, Curso ⋈ Aluno lendo Aluno pelo índice | 8.205 | 20.066 | o índice foi montado varrendo o heap, então as referências de cada curso estão em ordem física e leituras seguidas caem no mesmo bloco |
+| Hash join, Aluno ⋈ Inscrição, gravações | 5.371 | 4.674 | cada partição é um arquivo com cabeçalho próprio, e o segundo nível de partições tem blocos parcialmente cheios que a fórmula não conta |
 
 ---
 

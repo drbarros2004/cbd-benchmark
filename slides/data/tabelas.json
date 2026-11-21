@@ -8,7 +8,7 @@
   ],
   "rows": [
    [
-    "a: heap e heap",
+    "a: sem índice",
     "10 (10)",
     "32 (30)",
     "10 (10)"
@@ -26,31 +26,31 @@
     "29 (29)"
    ],
    [
-    "c: B+ nos dois",
+    "c: B+ nas duas",
     "13 (12)",
     "13 (12)",
     "13 (12)"
    ],
    [
-    "c: hash nos dois",
+    "c: hash nas duas",
     "40 (60)",
     "62 (200)",
     "30 (40)"
    ],
    [
-    "d: B+ na mestre, índice na detalhe",
+    "d: B+ na mestre + índice secundário",
     "10 (10)",
     "21 (262)",
     "10 (10)"
    ],
    [
-    "d: hash na mestre, índice na detalhe",
+    "d: hash na mestre + índice secundário",
     "29 (29)",
     "43 (361)",
     "29 (29)"
    ],
    [
-    "e: índice nos dois",
+    "e: índice secundário nas duas",
     "10 (10)",
     "24 (264)",
     "10 (10)"
@@ -66,7 +66,7 @@
   ],
   "rows": [
    [
-    "a: heap e heap",
+    "a: sem índice",
     "908 (908)",
     "6.461 (6.352)",
     "908 (908)"
@@ -84,31 +84,31 @@
     "2.791 (2.841)"
    ],
    [
-    "c: B+ nos dois",
+    "c: B+ nas duas",
     "1.298 (1.296)",
     "1.298 (1.296)",
     "1.298 (1.296)"
    ],
    [
-    "c: hash nos dois",
+    "c: hash nas duas",
     "931 (1.842)",
     "6.402 (6.477)",
     "921 (931)"
    ],
    [
-    "d: B+ na mestre, índice na detalhe",
+    "d: B+ na mestre + índice secundário",
     "908 (908)",
     "8.202 (20.064)",
     "908 (908)"
    ],
    [
-    "d: hash na mestre, índice na detalhe",
+    "d: hash na mestre + índice secundário",
     "927 (1.834)",
     "8.224 (20.163)",
     "2.791 (2.841)"
    ],
    [
-    "e: índice nos dois",
+    "e: índice secundário nas duas",
     "908 (908)",
     "8.205 (20.066)",
     "908 (908)"
@@ -124,7 +124,7 @@
   ],
   "rows": [
    [
-    "a: heap e heap",
+    "a: sem índice",
     "92.882 (92.882)",
     "16.456 (16.254)",
     "12.584 (11.670)"
@@ -142,31 +142,31 @@
     "12.954 (13.520)"
    ],
    [
-    "c: B+ nos dois",
+    "c: B+ nas duas",
     "195.047 (194.857)",
     "3.374 (3.370)",
     "13.628 (16.910)"
    ],
    [
-    "c: hash nos dois",
+    "c: hash nas duas",
     "184.449 (184.449)",
     "17.620 (22.876)",
     "3.268 (3.268)"
    ],
    [
-    "d: B+ na mestre, índice na detalhe",
+    "d: B+ na mestre + índice secundário",
     "134.323 (134.321)",
     "218.445 (220.837)",
     "12.982 (13.690)"
    ],
    [
-    "d: hash na mestre, índice na detalhe",
+    "d: hash na mestre + índice secundário",
     "131.457 (131.457)",
     "223.987 (228.465)",
     "12.954 (13.520)"
    ],
    [
-    "e: índice nos dois",
+    "e: índice secundário nas duas",
     "92.882 (92.882)",
     "223.562 (225.875)",
     "12.584 (11.670)"

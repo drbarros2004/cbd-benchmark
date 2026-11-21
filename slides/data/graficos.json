@@ -163,58 +163,6 @@
    "series": null
   }
  ],
- "politica": [
-  {
-   "label": "Nested-loop, LRU",
-   "measured": 92882,
-   "estimated": null,
-   "series": "a"
-  },
-  {
-   "label": "Nested-loop, MRU",
-   "measured": 91907,
-   "estimated": null,
-   "series": "b"
-  },
-  {
-   "label": "Faixa pelo índice, LRU",
-   "measured": 12896,
-   "estimated": null,
-   "series": "a"
-  },
-  {
-   "label": "Faixa pelo índice, MRU",
-   "measured": 30283,
-   "estimated": null,
-   "series": "b"
-  }
- ],
- "ocupacao": [
-  {
-   "label": "Heap, após a carga",
-   "measured": 907,
-   "estimated": null,
-   "series": "a"
-  },
-  {
-   "label": "Heap, após a manutenção",
-   "measured": 907,
-   "estimated": null,
-   "series": "b"
-  },
-  {
-   "label": "B+ por DRE, após a carga",
-   "measured": 1320,
-   "estimated": null,
-   "series": "a"
-  },
-  {
-   "label": "B+ por DRE, após a manutenção",
-   "measured": 1458,
-   "estimated": null,
-   "series": "b"
-  }
- ],
  "bplus-folhas": [
   {
    "label": "Heap de Aluno",
@@ -231,48 +179,229 @@
  ],
  "hash-overflow": [
   {
-   "label": "Hash por DRE, previsto",
+   "label": "Hash por DRE, função uniforme",
    "measured": 181,
    "estimated": null,
    "series": "b"
   },
   {
-   "label": "Hash por DRE, medido",
+   "label": "Hash por DRE, CRC32",
    "measured": 188,
    "estimated": null,
    "series": "a"
   },
   {
-   "label": "Hash por CR, medido",
+   "label": "Hash por CR, CRC32",
    "measured": 612,
    "estimated": null,
    "series": "a"
   }
  ],
- "defeito": [
-  {
-   "label": "Leituras, antes",
-   "measured": 2208,
-   "estimated": null,
-   "series": "b"
-  },
-  {
-   "label": "Leituras, depois",
-   "measured": 1501,
-   "estimated": null,
-   "series": "a"
-  },
-  {
-   "label": "Gravações, antes",
-   "measured": 1494,
-   "estimated": null,
-   "series": "b"
-  },
-  {
-   "label": "Gravações, depois",
-   "measured": 787,
-   "estimated": null,
-   "series": "a"
-  }
- ]
+ "pares-politica": {
+  "de": "LRU",
+  "para": "MRU",
+  "itens": [
+   {
+    "label": "Nested-loop",
+    "de": 92882,
+    "para": 91907
+   },
+   {
+    "label": "Faixa pelo índice",
+    "de": 12896,
+    "para": 30283
+   }
+  ]
+ },
+ "pares-ocupacao": {
+  "de": "após a carga",
+  "para": "após a manutenção",
+  "itens": [
+   {
+    "label": "Heap",
+    "de": 907,
+    "para": 907
+   },
+   {
+    "label": "Hash por DRE",
+    "de": 1278,
+    "para": 1328
+   },
+   {
+    "label": "B+ por DRE",
+    "de": 1320,
+    "para": 1458
+   }
+  ]
+ },
+ "pares-defeito": {
+  "de": "antes",
+  "para": "depois",
+  "itens": [
+   {
+    "label": "Leituras",
+    "de": 2208,
+    "para": 1501
+   },
+   {
+    "label": "Gravações",
+    "de": 1494,
+    "para": 787
+   }
+  ]
+ },
+ "mapa-juncoes": {
+  "configuracoes": [
+   "sem índice",
+   "B+ na mestre",
+   "hash na mestre",
+   "B+ nas duas",
+   "hash nas duas",
+   "B+ na mestre + índice secundário",
+   "hash na mestre + índice secundário",
+   "índice secundário nas duas"
+  ],
+  "algoritmos": [
+   "Nested-loop",
+   "Sort-merge",
+   "Hash join"
+  ],
+  "tamanhos": [
+   {
+    "titulo": "pequena ⋈ pequena",
+    "valores": [
+     [
+      10,
+      32,
+      10
+     ],
+     [
+      10,
+      29,
+      10
+     ],
+     [
+      29,
+      51,
+      29
+     ],
+     [
+      13,
+      13,
+      13
+     ],
+     [
+      40,
+      62,
+      30
+     ],
+     [
+      10,
+      21,
+      10
+     ],
+     [
+      29,
+      43,
+      29
+     ],
+     [
+      10,
+      24,
+      10
+     ]
+    ]
+   },
+   {
+    "titulo": "pequena ⋈ grande",
+    "valores": [
+     [
+      908,
+      6461,
+      908
+     ],
+     [
+      908,
+      6458,
+      908
+     ],
+     [
+      927,
+      6480,
+      2791
+     ],
+     [
+      1298,
+      1298,
+      1298
+     ],
+     [
+      931,
+      6402,
+      921
+     ],
+     [
+      908,
+      8202,
+      908
+     ],
+     [
+      927,
+      8224,
+      2791
+     ],
+     [
+      908,
+      8205,
+      908
+     ]
+    ]
+   },
+   {
+    "titulo": "grande ⋈ grande",
+    "valores": [
+     [
+      92882,
+      16456,
+      12584
+     ],
+     [
+      134323,
+      11314,
+      12982
+     ],
+     [
+      131457,
+      16881,
+      12954
+     ],
+     [
+      195047,
+      3374,
+      13628
+     ],
+     [
+      184449,
+      17620,
+      3268
+     ],
+     [
+      134323,
+      218445,
+      12982
+     ],
+     [
+      131457,
+      223987,
+      12954
+     ],
+     [
+      92882,
+      223562,
+      12584
+     ]
+    ]
+   }
+  ]
+ }
 }

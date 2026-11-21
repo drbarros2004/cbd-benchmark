@@ -43,10 +43,10 @@ const numero = (valor: number) => valor.toLocaleString('pt-BR', { maximumFractio
   grid-template-columns: 18rem 1fr 7rem;
   align-items: center;
   column-gap: 0.8rem;
-  margin: 0.75rem 0;
+  margin: 0.55rem 0;
 }
 .rotulo { font-size: 1.15rem; color: var(--c-navy); text-align: right; }
-.trilho { position: relative; height: 2.3rem; background: var(--c-soft); }
+.trilho { position: relative; height: 2rem; background: var(--c-soft); }
 .barra { height: 100%; }
 .barra.a { background: var(--c-blue); }
 .barra.b { background: var(--c-cyan); }

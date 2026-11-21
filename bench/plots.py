@@ -22,6 +22,17 @@ FIGURES = RESULTS / "figuras"
 BASE = Path("base")
 SLIDE_DATA = Path("slides/data/graficos.json")
 SLIDE_TABLES = Path("slides/data/tabelas.json")
+# configurações de junção com os termos da proposta: organização primária e índice secundário
+CONFIGURATIONS = {
+    "a": "sem índice",
+    "b-B+": "B+ na mestre",
+    "b-hash": "hash na mestre",
+    "c-B+": "B+ nas duas",
+    "c-hash": "hash nas duas",
+    "d-B+": "B+ na mestre + índice secundário",
+    "d-hash": "hash na mestre + índice secundário",
+    "e": "índice secundário nas duas",
+}
 SERIES = ("#2a78d6", "#eb6834", "#1baf7a", "#eda100")  # paleta validada para daltonismo
 INK, MUTED = "#1f1f1e", "#8a8986"
 ALGORITHMS = ("nested-loop", "sort-merge", "partition-hash")
@@ -308,31 +319,14 @@ def slide_data() -> None:
             selection("Heap, scan", "a", "50%"),
             selection("Heap com índice B+ em CR", "c-heap", "50%"),
         ],
-        "politica": [
-            ("Nested-loop, LRU", int(policy[("natural-join", "LRU")]["reads"]), None, "a"),
-            ("Nested-loop, MRU", int(policy[("natural-join", "MRU")]["reads"]), None, "b"),
-            ("Faixa pelo índice, LRU", int(policy[("faixa", "LRU")]["reads"]), None, "a"),
-            ("Faixa pelo índice, MRU", int(policy[("faixa", "MRU")]["reads"]), None, "b"),
-        ],
-        "ocupacao": [
-            used(f"{label}, {moment}", name, stage, "a" if stage == "carga" else "b")
-            for label, name in (("Heap", "aluno.heap"), ("B+ por DRE", "aluno.bplus.dre"))
-            for stage, moment in (("carga", "após a carga"), ("manutencao", "após a manutenção"))
-        ],
         "bplus-folhas": [
             used("Heap de Aluno", "aluno.heap"),
             ("Folhas da B+ por DRE", leaves, None, None),
         ],
         "hash-overflow": [
-            ("Hash por DRE, previsto", predicted, None, "b"),
-            ("Hash por DRE, medido", int(hashed["overflow_blocks"]), None, "a"),
-            ("Hash por CR, medido", by_cr, None, "a"),
-        ],
-        "defeito": [
-            ("Leituras, antes", int(stress["antes"]["reads"]), None, "b"),
-            ("Leituras, depois", int(stress["depois"]["reads"]), None, "a"),
-            ("Gravações, antes", int(stress["antes"]["writes"]), None, "b"),
-            ("Gravações, depois", int(stress["depois"]["writes"]), None, "a"),
+            ("Hash por DRE, função uniforme", predicted, None, "b"),
+            ("Hash por DRE, CRC32", int(hashed["overflow_blocks"]), None, "a"),
+            ("Hash por CR, CRC32", by_cr, None, "a"),
         ],
     }
     out = {
@@ -341,6 +335,60 @@ def slide_data() -> None:
             for bar in bars
         ]
         for name, bars in charts.items()
+    }
+    blocks = {(r["structure"], r["stage"]): int(r["used_blocks"]) for r in read("ocupacao.csv")}
+    pairs = {
+        # o mesmo par de medições lado a lado: antes e depois de uma mudança
+        "politica": (
+            "LRU",
+            "MRU",
+            [
+                (label, int(policy[(op, "LRU")]["reads"]), int(policy[(op, "MRU")]["reads"]))
+                for label, op in (("Nested-loop", "natural-join"), ("Faixa pelo índice", "faixa"))
+            ],
+        ),
+        "ocupacao": (
+            "após a carga",
+            "após a manutenção",
+            [
+                (label, blocks[(name, "carga")], blocks[(name, "manutencao")])
+                for label, name in (
+                    ("Heap", "aluno.heap"),
+                    ("Hash por DRE", "aluno.hash.dre"),
+                    ("B+ por DRE", "aluno.bplus.dre"),
+                )
+            ],
+        ),
+        "defeito": (
+            "antes",
+            "depois",
+            [
+                (label, int(stress["antes"][column]), int(stress["depois"][column]))
+                for label, column in (("Leituras", "reads"), ("Gravações", "writes"))
+            ],
+        ),
+    }
+    for name, (left, right, items) in pairs.items():
+        out[f"pares-{name}"] = {
+            "de": left,
+            "para": right,
+            "itens": [{"label": label, "de": a, "para": b} for label, a, b in items],
+        }
+    out["mapa-juncoes"] = {
+        "configuracoes": list(CONFIGURATIONS.values()),
+        "algoritmos": ["Nested-loop", "Sort-merge", "Hash join"],
+        "tamanhos": [
+            {
+                "titulo": title,
+                "valores": [
+                    [int(joins[(size, scenario, a)]["transfers"]) for a in ALGORITHMS]
+                    for scenario in CONFIGURATIONS
+                ],
+            }
+            for size, title in zip(
+                SIZES, ("pequena ⋈ pequena", "pequena ⋈ grande", "grande ⋈ grande"), strict=True
+            )
+        ],
     }
     SLIDE_DATA.write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     tables = {f"juncoes-{size}": join_table(joins, size) for size in SIZES}
@@ -362,18 +410,9 @@ def number(value) -> str:
 
 def join_table(joins: dict, size: str) -> dict:
     """Transferências medidas e, entre parênteses, as da fórmula, por cenário e algoritmo."""
-    scenarios = {
-        "a": "a: heap e heap",
-        "b-B+": "b: B+ na mestre",
-        "b-hash": "b: hash na mestre",
-        "c-B+": "c: B+ nos dois",
-        "c-hash": "c: hash nos dois",
-        "d-B+": "d: B+ na mestre, índice na detalhe",
-        "d-hash": "d: hash na mestre, índice na detalhe",
-        "e": "e: índice nos dois",
-    }
     rows = []
-    for scenario, label in scenarios.items():
+    for scenario, label in CONFIGURATIONS.items():
+        label = f"{scenario[0]}: {label}"  # no apêndice a letra da proposta continua visível
         cells = [joins[(size, scenario, algorithm)] for algorithm in ALGORITHMS]
         rows.append(
             [label]
