@@ -32,3 +32,13 @@ O usuário pediu uma revisão do branch `feat/experimentos` (PR #69) contra o `m
 - **Item 6:** filtrar só `minidb/monitor` não bastava, porque os registros que o Monitor segura são alocados pelo armazenamento. O estresse mede a memória alocada em `minidb/monitor` e `minidb/storage`, amostrada a cada 500 requisições ao pool. O perfil achou a causa do pico: `HeapFile.scan` guardava a cópia do último bloco depois de chegar ao fim do arquivo, e numa passada de intercalação as runs já lidas ficam abertas até o fim da passada. Com *M* = 4, eram 113 runs e 9.865 registros copiados fora do pool. O scan agora solta a cópia ao terminar.
 - **Item 7:** a manutenção remove e insere a mesma quantidade de alunos, então o `record_count` do catálogo não muda e não precisou de atualização.
 - **Item 5:** 964d348 ficou de fora porque mexe nas áreas lidas e nas fases medidas, sem um dado que dispare um resultado diferente. Entraram também 253e7cd (ordem física das runs), 1ae47ae (partições em listas fora do pool) e 17e52c2 (entrada da ordenação fora da área de trabalho).
+
+## Segunda rodada: achados da revisão dos commits novos
+
+Uma sessão separada (Claude Opus 5.5, esforço alto) rodou `/mattpocock-skills:code-review` sobre `fe5c2b6..HEAD`. Dos achados, três viraram correção; o sort-merge pelo índice registro a registro ficou como decidido antes. Mensagem literal do usuário:
+
+> Sim, aplique
+
+- Código morto no hash join sem partições: a tabela nunca estoura o limite quando `data_blocks` cabe nele.
+- Teste do scan do heap: ao terminar, ele não guarda cópia de bloco.
+- Docstring da faixa secundária como adaptação da fórmula do Elmasri (p. 715).

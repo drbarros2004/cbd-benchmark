@@ -161,12 +161,12 @@ class PartitionHashJoin(_Join):
             self._rows = self._join_buckets()
             return
         if self.build.data_blocks <= self._build_limit:
-            # a construção cabe na área de trabalho: n_h = 0, sem partições em disco
+            # a construção cabe na área de trabalho: n_h = 0, sem partições em disco; os blocos
+            # lidos não passam de data_blocks, então a tabela nunca estoura o limite
             self.build.reset()
             table = self._table(iter(lambda: self.build.scan(area=Area.WORK), None))
-            if table is not None:
-                self._rows = self._probe(table, rows(self.probe))
-                return
+            self._rows = self._probe(table, rows(self.probe))
+            return
         build_parts = self._partition(rows(self.build), self.build.schema, self._left, level=0)
         probe_parts = self._partition(rows(self.probe), self.probe.schema, self._right, level=0)
         self._parts = build_parts + probe_parts

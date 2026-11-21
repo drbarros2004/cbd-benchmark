@@ -47,9 +47,10 @@ def secondary_bplus_unique(height: int) -> EstimatedCost:
 def secondary_bplus_range(
     height: int, index_blocks: int, result_rows: int, reference_cost: int = 1
 ) -> EstimatedCost:
-    """Faixa em B+ secundária: h - 1 + b + n referências (Elmasri, seção 19.4, p. 715)."""
+    """Faixa em B+ secundária: h - 1 + b + n referências, adaptada do Elmasri (19.4, p. 715)."""
     height = _positive(height, "height")
-    # b conta as folhas e as listas de ponteiros da faixa, uma por valor (Elmasri, p. 715)
+    # o Elmasri dá x + b_I1/2 + r/2 para meia faixa; aqui b e n são os blocos e as linhas reais
+    # da faixa, e b soma às folhas uma lista de ponteiros por valor, como o +1 da igualdade
     index_blocks = _positive(index_blocks, "index_blocks")
     rows = _nonnegative(result_rows, "result_rows")
     # sobre B+ primária, a referência é a chave e desce a árvore (Silberschatz, 14.4.2, p. 653)

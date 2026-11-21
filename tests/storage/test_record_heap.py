@@ -79,6 +79,9 @@ def test_heap_scan_reads_each_data_block_once(tmp_path):
     assert [row for _, row in scanned] == rows
     assert after_io.reads - before_io.reads == heap.data_blocks
     assert after_pool.misses - before_pool.misses == heap.data_blocks
+    # o scan terminado não guarda cópia de bloco fora do pool: na intercalação da ordenação,
+    # as runs já lidas ficam abertas até o fim da passada
+    assert heap._pending == []
     heap.close()
 
 
