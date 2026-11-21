@@ -409,7 +409,7 @@ def number(value) -> str:
 
 
 def join_table(joins: dict, size: str) -> dict:
-    """Transferências medidas e, entre parênteses, as da fórmula, por cenário e algoritmo."""
+    """Blocos transferidos medidos e, entre parênteses, o custo estimado, por configuração."""
     rows = []
     for scenario, label in CONFIGURATIONS.items():
         label = f"{scenario[0]}: {label}"  # no apêndice a letra da proposta continua visível

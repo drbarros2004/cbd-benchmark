@@ -293,10 +293,20 @@
 }
 
 .frames {
-  margin-bottom: 1.4rem;
+  margin-bottom: 0.9rem;
 }
 
 .frames i {
-  width: 1.7rem !important;
-  height: 1.7rem !important;
+  width: 1.3rem !important;
+  height: 1.3rem !important;
+}
+
+/* esquema da base: diagrama à esquerda, características à direita */
+.two-cols.schema {
+  grid-template-columns: 1.15fr 1fr;
+  align-items: center;
+}
+
+.two-cols.schema li {
+  font-size: 1.05rem;
 }

@@ -13,7 +13,7 @@ const numero = (valor: number) => valor.toLocaleString('pt-BR', { maximumFractio
     <div v-for="i in itens" :key="i.label">
       <span class="rotulo">{{ i.label }}</span>
       <b>{{ numero(i.measured) }}</b>
-      <span v-if="i.estimated !== null" class="formula"><i class="marca" />fórmula: {{ numero(i.estimated) }}</span>
+      <span v-if="i.estimated !== null" class="formula"><i class="marca" />estimado: {{ numero(i.estimated) }}</span>
     </div>
   </div>
   <div class="unidade">{{ unidade }}</div>

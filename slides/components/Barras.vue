@@ -31,7 +31,7 @@ const numero = (valor: number) => valor.toLocaleString('pt-BR', { maximumFractio
         <span v-for="(nome, cor) in series" :key="cor"><i class="amostra" :class="cor" />{{ nome }}</span>
       </template>
       <span v-else-if="temFormula"><i class="amostra a" />medido</span>
-      <span v-if="temFormula"><i class="marca" />fórmula</span>
+      <span v-if="temFormula"><i class="marca" />estimado</span>
     </div>
   </div>
 </template>

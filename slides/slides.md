@@ -72,9 +72,32 @@ Comparamos configurações do gerente de armazenamento: organização primária,
 
 ---
 
-# A base de teste
+# Esquema da base
 
-<div class="lead">Uma universidade com tabelas pequenas e grandes, medidas em blocos.</div>
+<div class="lead">Uma universidade com sete tabelas; as junções medidas seguem chaves estrangeiras.</div>
+
+<div class="two-cols schema">
+<div>
+
+<Esquema />
+
+</div>
+<div>
+
+- Em laranja, as chaves estrangeiras das três junções medidas. Professor é referenciado por Curso, Aluno e Turma.
+- Seleções em Aluno: igualdade em DRE, a chave, e faixa em CR, um campo NOT UNIQUE que pode ser nulo.
+- O CR é a média das notas finais ponderada pelos créditos: CR > 9 devolve cerca de 1% dos alunos, e CR < 5, cerca de 50%.
+- E-mails, telefones e requisitos são listas dentro do registro; o endereço é dividido em campos.
+- As linhas ficam em ordem aleatória, e a mesma seed gera sempre a mesma base.
+
+</div>
+</div>
+
+---
+
+# Tamanho das tabelas
+
+<div class="lead">Tabelas pequenas e grandes, medidas em blocos.</div>
 
 | Tabela | Registros | Blocos | Categoria |
 |---|---|---|---|
@@ -99,11 +122,17 @@ Pequena: cabe na área de trabalho, de 16 blocos. Grande: passa de 256 blocos, 1
 <div class="two-cols config">
 <div>
 
-**Área de trabalho**, 16 páginas: o $M$ das fórmulas
-<div class="frames work"><i v-for="i in 16" :key="i" /></div>
+**Dados**, 16 páginas
+<div class="frames"><i v-for="i in 16" :key="i" /></div>
 
-**Demais áreas**, 26 páginas: dados, índices e catálogo
-<div class="frames"><i v-for="i in 26" :key="i" /></div>
+**Índices**, 8 páginas
+<div class="frames"><i v-for="i in 8" :key="i" /></div>
+
+**Catálogo**, 2 páginas
+<div class="frames"><i v-for="i in 2" :key="i" /></div>
+
+**Trabalho**, 16 páginas: o $M$ das fórmulas
+<div class="frames work"><i v-for="i in 16" :key="i" /></div>
 
 </div>
 <div>
@@ -398,21 +427,21 @@ O heap reaproveita o espaço deixado pelas remoções. A B+ divide folhas nas in
 
 # Medido × estimado
 
-<div class="lead">58 de 84 medições de junção e faixa ficam a até 5% da fórmula.</div>
+<div class="lead">58 de 84 medições de junção e faixa ficam a até 5% do custo estimado.</div>
 
-| Caso | Medido | Fórmula | Causa |
+| Caso | Medido | Estimado | Causa |
 |---|---|---|---|
-| Nested-loop, Curso em hash ⋈ Aluno | 927 | 1.834 | o hash de Curso tem 20 buckets e 10 com registros; o operador agrupa os 10 e faz 1 passada, a fórmula conta os 20 |
-| Faixa de 50% pelo índice em CR, Aluno organizado por DRE | 12.896 | 30.660 | a fórmula desce os $h = 3$ níveis por aluno; a raiz e os 8 nós internos ficam no pool |
+| Nested-loop, Curso em hash ⋈ Aluno | 927 | 1.834 | o hash de Curso tem 20 buckets e 10 com registros; o operador agrupa os 10 e faz 1 passada; o estimado conta os 20 |
+| Faixa de 50% pelo índice em CR, Aluno organizado por DRE | 12.896 | 30.660 | o estimado conta os $h = 3$ níveis por aluno; a raiz e os 8 nós internos ficam no pool |
 
 <div class="legend">
 
-As 84 medições são as junções e as faixas. Na igualdade, a média das 10 chaves é 453, e a fórmula dá 454. As outras diferenças estão no apêndice.
+As 84 medições são as junções e as faixas. Na igualdade, a média das 10 chaves é 453, e o estimado, 454. As outras diferenças estão no apêndice.
 
 </div>
 
 <Footnotes separator>
-<Footnote :number="1">Fórmulas em bench/costs.py.</Footnote>
+<Footnote :number="1">Custos estimados calculados em bench/costs.py, com as fórmulas do Silberschatz.</Footnote>
 </Footnotes>
 
 ---
@@ -451,23 +480,29 @@ A versão gerada juntava registros de cada partição numa lista e os gravava de
 
 ---
 
-# Recomendações
+# Recomendações para junções
 
-<style scoped>
-td { padding-top: 0.3rem !important; padding-bottom: 0.3rem !important; font-size: 0.95rem; }
-</style>
+<div class="lead">Organização física e algoritmo conforme o tamanho das tabelas.</div>
 
-<div class="lead">Organização, índice e algoritmo por tipo de carga.</div>
+| Carga | Recomendação | Blocos transferidos |
+|---|---|---|
+| Junção frequente de duas tabelas grandes pela chave | organizar as duas pelo campo da junção: sort-merge sobre B+, ou hash join sobre hashes com o mesmo número de buckets | 3.374 e 3.268, contra 12.584 em heaps |
+| Duas tabelas grandes em heap | hash join | 12.584, contra 16.456 no sort-merge e 92.882 no nested-loop |
+| Uma das tabelas cabe na área de trabalho | nested-loop ou hash join, com a menor como externa ou construção | 908, contra 6.461 no sort-merge |
+| Detalhe com índice secundário na chave estrangeira | ordenar a detalhe em vez de lê-la pelo índice | cerca de 220 mil pelo índice, contra 16.456 ordenando |
 
-| Carga | Organização e índice | Algoritmo | Slide |
-|---|---|---|---|
-| Junção de tabelas grandes pela chave | as duas organizadas pelo campo da junção (B+, ou hash com os mesmos buckets) | sort-merge sobre B+, hash join sobre hash | 12 |
-| Junção de tabelas grandes em heap | — | hash join; não ler pelo índice secundário | 11, 13 |
-| Junção com uma tabela que cabe na área de trabalho | qualquer | nested-loop ou hash join, com a menor como externa ou construção | 14 |
-| Igualdade em chave | hash ou B+ pelo campo; em heap, índice secundário hash | — | 15 |
-| Faixa seletiva, cerca de 1% | B+ pelo campo; índice secundário B+ como segunda opção | — | 16 |
-| Faixa larga, cerca de 50% | B+ pelo campo, ou scan; índice secundário não | — | 17 |
-| Buffer pool | áreas fixas com LRU; MRU só para nested-loop com a interna maior que a área | — | 18 |
+---
+
+# Recomendações para seleções e buffer pool
+
+<div class="lead">Caminho de acesso conforme a seletividade, e a política de substituição.</div>
+
+| Carga | Recomendação | Leituras de blocos |
+|---|---|---|
+| Igualdade na chave | hash ou B+ pela chave; em heap, índice secundário hash | 1,3, 3 e 2, contra 453 no scan |
+| Faixa seletiva, cerca de 1% | B+ pelo campo; índice secundário B+ como alternativa | 15 e 272, contra 907 no scan |
+| Faixa larga, cerca de 50% | B+ pelo campo, ou scan; índice secundário não | 664 e 907, contra 10.348 pelo índice |
+| Buffer pool | LRU, com áreas fixas por tipo de página | com MRU: 91.907 em vez de 92.882 no nested-loop, mas 30.283 em vez de 12.896 na faixa pelo índice |
 
 ---
 layout: end
@@ -477,12 +512,12 @@ layout: end
 
 ---
 
-# Apêndice: outras diferenças entre medido e fórmula
+# Apêndice: outras diferenças entre medido e estimado
 
-| Caso | Medido | Fórmula | Causa |
+| Caso | Medido | Estimado | Causa |
 |---|---|---|---|
 | Sort-merge, Curso ⋈ Aluno lendo Aluno pelo índice | 8.205 | 20.066 | o índice foi montado varrendo o heap, então as referências de cada curso estão em ordem física e leituras seguidas caem no mesmo bloco |
-| Hash join, Aluno ⋈ Inscrição, gravações | 5.371 | 4.674 | cada partição é um arquivo com cabeçalho próprio, e o segundo nível de partições tem blocos parcialmente cheios que a fórmula não conta |
+| Hash join, Aluno ⋈ Inscrição, gravações | 5.371 | 4.674 | cada partição é um arquivo com cabeçalho próprio, e o segundo nível de partições tem blocos parcialmente cheios que o estimado não conta |
 
 ---
 
@@ -496,7 +531,7 @@ table { font-size: 0.9em; }
 
 <div class="legend">
 
-Blocos transferidos medidos e, entre parênteses, os da fórmula.
+Blocos transferidos medidos e, entre parênteses, o custo estimado.
 
 </div>
 
@@ -512,7 +547,7 @@ table { font-size: 0.9em; }
 
 <div class="legend">
 
-Blocos transferidos medidos e, entre parênteses, os da fórmula.
+Blocos transferidos medidos e, entre parênteses, o custo estimado.
 
 </div>
 
@@ -528,7 +563,7 @@ table { font-size: 0.9em; }
 
 <div class="legend">
 
-Blocos transferidos medidos e, entre parênteses, os da fórmula.
+Blocos transferidos medidos e, entre parênteses, o custo estimado.
 
 </div>
 
