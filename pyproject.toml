@@ -9,6 +9,9 @@ dependencies = [
 
 [dependency-groups]
 dev = ["hypothesis>=6", "pytest>=8", "ruff>=0.8"]
+plots = [
+    "matplotlib>=3.11.2",
+]
 
 [build-system]
 requires = ["hatchling"]

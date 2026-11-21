@@ -153,6 +153,9 @@ def test_measure_and_write_occupancy(tmp_path):
             "total_blocks": "4",
             "free_blocks": "1",
             "used_blocks": "2",
+            "overflow_blocks": "0",
+            "level_blocks": "",
+            "list_blocks": "0",
         }
     ]
     pool.close()

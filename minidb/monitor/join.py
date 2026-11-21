@@ -7,6 +7,7 @@ from itertools import count
 
 from minidb.buffer import Area
 from minidb.monitor.common import block_groups, has_null, positions, project, rows, work_frames
+from minidb.monitor.selection import RangeSelection
 from minidb.monitor.sort import ExternalSort
 from minidb.storage import BPlusFile, HashFile, HeapFile, RecordId
 
@@ -86,29 +87,33 @@ class SortMergeJoin(_Join):
         *,
         left_ordered: bool = False,
         right_ordered: bool = False,
+        right_index=None,
     ) -> None:
         super().__init__(left, right, left_fields, right_fields)
         self.left = left
         self.right = right
-        # a entrada já ordenada é a B+ primária nos campos da junção, lida pelas folhas
-        self._left_sort = _sort_unless(left_ordered, left, left_fields, f"{name}_left")
-        self._right_sort = _sort_unless(right_ordered, right, right_fields, f"{name}_right")
+        self._readers = (
+            _ordered_input(left, left_fields, left_ordered, None, f"{name}_left"),
+            _ordered_input(right, right_fields, right_ordered, right_index, f"{name}_right"),
+        )
 
     def open(self) -> None:
         """Ordena as entradas; a primeira leitura de cada uma fica para o next."""
-        for sort in (self._left_sort, self._right_sort):
-            if sort is not None:
-                sort.open()
-        left = _sorted_rows(self.left, self._left_sort)
-        right = _sorted_rows(self.right, self._right_sort)
+        for reader in self._readers:
+            if reader is not None:
+                reader.open()
+        left, right = (
+            _ordered_rows(source, reader)
+            for source, reader in zip((self.left, self.right), self._readers, strict=True)
+        )
         self._rows = self._merge(left, right)
 
     def close(self) -> None:
-        """Fecha as runs finais das ordenações."""
+        """Fecha as runs finais das ordenações e os cursores dos índices."""
         self._rows.close()
-        for sort in (self._left_sort, self._right_sort):
-            if sort is not None:
-                sort.close()
+        for reader in self._readers:
+            if reader is not None:
+                reader.close()
 
     def _merge(self, lefts: Iterator[tuple], rights: Iterator[tuple]) -> Iterator[tuple]:
         left, right = next(lefts, None), next(rights, None)
@@ -126,7 +131,7 @@ class SortMergeJoin(_Join):
 
 
 class PartitionHashJoin(_Join):
-    """Hash join com M - 1 partições por passada, construção em memória e reparticionamento."""
+    """Hash join com M - 1 partições por passada, ou nenhuma se a construção cabe na memória."""
 
     def __init__(
         self,
@@ -149,11 +154,18 @@ class PartitionHashJoin(_Join):
         self._parts: list[HeapFile] = []
 
     def open(self) -> None:
-        """Particiona as duas relações em disco, salvo quando reaproveita os hashes primários."""
+        """Particiona as relações em disco, salvo com buckets reusados ou construção pequena."""
         self._fan_out = work_frames(self.pool) - INPUT_FRAMES
         self._build_limit = self._fan_out * self.pool.blocks_per_page
         if self.reuse_primary_hash:
             self._rows = self._join_buckets()
+            return
+        if self.build.data_blocks <= self._build_limit:
+            # a construção cabe na área de trabalho: n_h = 0, sem partições em disco; os blocos
+            # lidos não passam de data_blocks, então a tabela nunca estoura o limite
+            self.build.reset()
+            table = self._table(iter(lambda: self.build.scan(area=Area.WORK), None))
+            self._rows = self._probe(table, rows(self.probe))
             return
         build_parts = self._partition(rows(self.build), self.build.schema, self._left, level=0)
         probe_parts = self._partition(rows(self.probe), self.probe.schema, self._right, level=0)
@@ -263,7 +275,15 @@ class PartitionHashJoin(_Join):
                 yield self._combine(match, row)
 
 
-def _sort_unless(ordered: bool, source, fields: tuple[str, ...], name: str) -> ExternalSort | None:
+def _ordered_input(
+    source, fields: tuple[str, ...], ordered: bool, index, name: str
+) -> ExternalSort | RangeSelection | None:
+    """Leitor da entrada em ordem: nenhum na B+ primária, o índice secundário ou a ordenação."""
+    if index is not None:
+        if ordered:
+            raise ValueError("a entrada ordenada não usa índice secundário")
+        # cada referência do índice, em ordem de chave, lê o bloco do seu registro
+        return RangeSelection(source, fields, index=index)
     if not ordered:
         return ExternalSort(source, fields, name)
     if not (isinstance(source, BPlusFile) and source.key_schema.key == fields):
@@ -271,11 +291,11 @@ def _sort_unless(ordered: bool, source, fields: tuple[str, ...], name: str) -> E
     return None
 
 
-def _sorted_rows(source, sort: ExternalSort | None) -> Iterator[tuple]:
-    if sort is None:
+def _ordered_rows(source, reader: ExternalSort | RangeSelection | None) -> Iterator[tuple]:
+    if reader is None:
         yield from rows(source)
     else:
-        yield from iter(sort.next, None)
+        yield from iter(reader.next, None)
 
 
 def _check_same_hash(build, probe, build_fields, probe_fields) -> None:

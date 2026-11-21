@@ -60,6 +60,11 @@ class OrganizedFile:
         return self.pool.allocate(self._block(0).file_id).block_no
 
     @property
+    def file_id(self) -> int:
+        """Identificador do arquivo no pool."""
+        return self._block(0).file_id
+
+    @property
     def data_blocks(self) -> int:
         """Conta os blocos alocados no arquivo, excluídos cabeçalho e blocos livres."""
         file_id = self._block(0).file_id

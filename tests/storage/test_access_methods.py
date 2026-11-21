@@ -126,6 +126,27 @@ def test_bplus_index_lists_every_reference_in_insertion_order(tmp_path):
     index.close()
 
 
+def test_bplus_counts_levels_and_index_range_counts_leaves_and_lists(tmp_path):
+    from minidb.storage import RecordId
+
+    pool = make_pool(tmp_path, block_size=64)
+    tree = BPlusFile(pool, "tree", SCHEMA, ("id",), unique=True)
+    index = BPlusIndex(pool, "idx", SCHEMA, ("group",))
+    tree.create()
+    index.create()
+    for i in range(40):
+        tree.insert((i, i % 20))
+        index.insert(i % 20, RecordId(1, i))
+    levels = index.level_blocks()
+    assert sum(tree.level_blocks()) == tree.data_blocks
+    assert len(levels) == index.height >= 3
+    # cada um dos 20 valores tem a sua lista de ponteiros, com duas referências num bloco
+    assert sum(levels) + 20 == index.data_blocks
+    assert index.range_blocks() == levels[-1] + 20
+    leaves = {record_id.block_no for record_id, _ in index._file.find_ordered(5, 9)}
+    assert index.range_blocks(5, 9) == len(leaves) + 5
+
+
 def test_hash_index_resolves_heap_pointers_in_index_area(tmp_path):
     from minidb.storage import HeapFile
 

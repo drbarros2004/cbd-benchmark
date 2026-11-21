@@ -55,6 +55,11 @@ class _Index[File: (BPlusFile, HashFile)]:
         """Campos indexados."""
         return self._file.key_schema.key
 
+    @property
+    def file_id(self) -> int:
+        """Identificador do arquivo do índice no pool."""
+        return self._file.file_id
+
 
 class HashIndex(_Index[HashFile]):
     """Índice UNIQUE para ponteiros físicos de um heap."""
@@ -68,10 +73,15 @@ class HashIndex(_Index[HashFile]):
         *,
         buckets: int,
     ) -> None:
-        entries = _entry_schema(schema, fields, "$block", "$slot")
+        entries = self.entry_schema(schema, fields)
         super().__init__(
             HashFile(pool, name, entries, fields, unique=True, buckets=buckets, area=Area.INDEX)
         )
+
+    @staticmethod
+    def entry_schema(schema: Schema, fields: tuple[str, ...]) -> Schema:
+        """Esquema da entrada: os campos indexados e o ponteiro (bloco, slot) no heap."""
+        return _entry_schema(schema, fields, "$block", "$slot")
 
     def insert(self, key: object, reference: RecordId) -> None:
         """Associa uma chave única a um ponteiro físico."""
@@ -106,6 +116,27 @@ class BPlusIndex(_Index[BPlusFile]):
         super().__init__(BPlusFile(pool, name, entries, fields, unique=True, area=Area.INDEX))
         self.pool = pool
         self._reference_schema = None if primary is None else primary.reference_schema
+
+    @property
+    def height(self) -> int:
+        """Níveis da árvore do índice, da raiz até uma folha."""
+        return self._file.height
+
+    def level_blocks(self) -> list[int]:
+        """Blocos de cada nível da árvore, sem os blocos das listas de ponteiros."""
+        return self._file.level_blocks()
+
+    def range_blocks(
+        self, lower=None, upper=None, *, include_lower: bool = True, include_upper: bool = True
+    ) -> int:
+        """Folhas e blocos de listas que a faixa percorre, sem a descida."""
+        leaves, lists = set(), 0
+        for record_id, row in self._file.find_ordered(
+            lower, upper, include_lower=include_lower, include_upper=include_upper
+        ):
+            leaves.add(record_id.block_no)
+            lists += sum(1 for _ in self._postings(row[-1]))
+        return len(leaves) + lists
 
     def _encode(self, reference: Reference) -> bytes:
         if self._reference_schema is None:

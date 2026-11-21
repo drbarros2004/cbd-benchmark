@@ -2,7 +2,7 @@
 
 Ordem de trabalho e entregáveis. Tarefas granulares ficam nas **issues**; este arquivo diz *o que* vem *antes de quê*.
 
-> Data de entrega: **22/11/2026**.
+> Data de entrega: **29/11/2026**.
 
 ## Entregáveis
 
@@ -28,7 +28,7 @@ O enunciado fecha o escopo: cinco organizações primárias, os métodos de aces
 
 - CI no GitHub Actions: `ruff check`, `ruff format --check` e `pytest` em todo push e PR
 - Gerente de arquivos: blocos de tamanho fixo, cabeçalho, blocos livres, contadores de leituras e gravações por arquivo e globais, separando acessos sequenciais de seeks
-- Buffer pool: número de páginas, blocos por página e áreas (dados, índices, catálogo, trabalho); pin/unpin/dirty, gravação na expulsão e gravação forçada; política de substituição escolhida para cada operação, entre LRU e MRU; métricas (requisições, acertos, faltas, taxa de acerto, gravações na expulsão e forçadas)
+- Buffer pool: número de páginas, blocos por página e áreas (dados, índices, catálogo, trabalho); pin/unpin/dirty, gravação na expulsão e gravação forçada; políticas LRU e MRU, com a LRU em todas as medições e a MRU medida à parte ([errata](PROPOSTA_ERRATAS.md)); métricas (requisições, acertos, faltas, taxa de acerto, gravações na expulsão e forçadas)
 - Registro em slotted page, com campos variáveis, multivalorados (lista de e-mails, de telefones, de pré-requisitos) e null bitmap
 - Catálogo como arquivo do disco simulado
 - Log de IA e commits `ai-raw`/`review` desde o primeiro componente
@@ -52,17 +52,16 @@ A **ordenação externa** entra como pré-requisito do sort-merge, não como ope
 ### Operações
 
 - **Junção:** NATURAL JOIN mestre-detalhe por PK-FK × três algoritmos (nested-loop em blocos, sort-merge, partition-hash join) × cenários de acesso a–e × três combinações de tamanho (pequena ⋈ pequena, pequena ⋈ grande, grande ⋈ grande)
-  - Prioridade menor: equijoin em campo UNIQUE, Aluno ⋈ Detalhes_do_Aluno pelo CPF, com os três algoritmos. Usa tabelas e campo que já estão no esquema, e cada aluno casa com um detalhe. As duas tabelas são grandes, então cobre só grande ⋈ grande, e o relatório declara essa cobertura parcial como escolha.
-  - Opcional, só se sobrar tempo: equijoin em campo NOT UNIQUE. É muitos-para-muitos, o resultado pode passar do tamanho das entradas, e o sort-merge precisa casar grupos de valores repetidos dos dois lados.
+  - Os dois equijoins opcionais, em campo UNIQUE (Aluno ⋈ Detalhes_do_Aluno pelo CPF) e em campo NOT UNIQUE, ficam fora da matriz.
 - **Seleção:** igualdade em campo UNIQUE e faixa em campo NOT UNIQUE × cenários a–c × seletividades de 1% e 50%
-  - A faixa em campo UNIQUE, opcional no enunciado, também é medida: usa a mesma primitiva da faixa em NOT UNIQUE sobre estruturas que já existem.
+  - A faixa em campo UNIQUE, opcional no enunciado, fica fora: repetiria o que a faixa em CR mostra sobre a B+ tree primária, e no heap o índice UNIQUE é hash, que não serve para faixa.
 
 ### Bancada
 
 - Gerador da base com Faker pt_BR, seed explícita e fator `scale`. Escala 1: 10 cursos, 500 professores, 250 disciplinas, 5.000 turmas, 20.000 alunos, 20.000 detalhes de aluno e cerca de 200.000 inscrições, versionada em CSV em `base/`
 - Orquestrador + CSV: uma linha por medição (identificação, contagens por fase, custo estimado e tempo), mais a ocupação em blocos de cada estrutura após a carga e após uma carga de manutenção, um arquivo por experimento em `results/`
 - Fórmulas de custo dos livros ao lado do medido
-- Repetições: no mínimo três, até a variação ficar abaixo de 5%
+- Uma execução por medição: com a seed fixa a contagem é determinística ([errata](PROPOSTA_ERRATAS.md))
 
 ### Fora do escopo
 
@@ -70,32 +69,25 @@ O enunciado retira: arquivo ordenado, hash dinâmico, bitmap, índice ordenado d
 
 ## Matriz de experimentos
 
-A junção mestre-detalhe dá 3 algoritmos × 5 cenários × 3 tamanhos = 45 combinações, e o equijoin pelo CPF acrescenta 3 algoritmos em cada cenário em que roda. A seleção dá 15: 3 da igualdade, que devolve um registro, e 6 de cada faixa. A política de substituição não multiplica a matriz, porque cada operação roda com a política escolhida para ela; só o nested-loop é medido também com a preterida, para justificar a escolha. Cada cenário ainda pode ser realizado com B+ tree ou hash, e o grupo escolhe uma realização por cenário e a justifica.
+A junção mestre-detalhe usa Curso ⋈ Disciplina (pequena ⋈ pequena), Curso ⋈ Aluno (pequena ⋈ grande) e Aluno ⋈ Inscrição (grande ⋈ grande), as consultas de exemplo do enunciado. Cada combinação roda em oito configurações: a (heap e heap); b com a mestre em B+ tree ou em hash pela PK e a detalhe em heap; c com as duas organizadas pelo campo da junção, ambas em B+ tree ou ambas em hash; d como b, com um índice B+ secundário na FK da detalhe; e com as duas em heap e índices secundários nos dois lados. São 8 configurações × 3 algoritmos × 3 tamanhos = 72 medições. A relação externa do nested-loop e a de construção do hash join são a menor.
 
-Nenhum dos três algoritmos usa índice para buscar registros, então os cenários de acesso só mudam o custo quando o algoritmo aproveita a estrutura:
+Os cenários de acesso só mudam o custo quando o algoritmo aproveita a estrutura:
 
 - **Nested-loop em blocos:** não aproveita nada. Muda só o tamanho do arquivo lido (folhas parcialmente cheias, blocos de overflow), e por isso as células dele variam pouco entre cenários.
-- **Sort-merge:** pula a ordenação do lado organizado em B+ tree pelo campo da junção, que é lido pelas folhas em ordem. Ler em ordem por um índice secundário custa um acesso por registro e costuma perder para ordenar.
-- **Partition-hash join:** pula o particionamento quando os dois lados estão em hash pelo campo da junção com a mesma função e o mesmo número de buckets.
+- **Sort-merge:** pula a ordenação do lado organizado em B+ tree pelo campo da junção, que é lido pelas folhas em ordem. Em d e e, lê a detalhe em ordem pelo índice secundário, como a variação do sort-merge nos dois livros: não ordena, mas faz um acesso por registro, que costuma perder para ordenar.
+- **Partition-hash join:** pula o particionamento quando os dois lados estão em hash pelo campo da junção com a mesma função e o mesmo número de buckets, ou quando a construção cabe na área de trabalho.
 
-As consultas de exemplo do enunciado cobrem parte da matriz:
+No nested-loop e no partition-hash, d mede o mesmo que b e e mede o mesmo que a. O grupo mede assim mesmo, e a igualdade das contagens entra na conclusão.
 
-| Tipo de junção | pequena ⋈ pequena | pequena ⋈ grande | grande ⋈ grande |
-|---|---|---|---|
-| Mestre-detalhe | Curso ⋈ Disciplina | Curso ⋈ Aluno | Aluno ⋈ Inscrição |
-| UNIQUE (prioridade menor) | — | — | Aluno ⋈ Detalhes por CPF |
-| NOT UNIQUE (opcional) | — | — | — |
+A seleção roda sobre Aluno. A igualdade em DRE, com 10 chaves em posições igualmente espaçadas do heap, usa heap, B+ tree UNIQUE, hash UNIQUE e heap com índice hash. A faixa em CR, com 1% e 50%, usa heap, B+ tree NOT UNIQUE, hash NOT UNIQUE e o índice B+ em CR sobre heap, sobre a B+ tree UNIQUE por DRE e sobre o hash UNIQUE por DRE.
 
-Os equijoins ficam só com as células das consultas de exemplo: as demais pediriam tabelas ou campos novos no gerador para uma parte opcional. O equijoin NOT UNIQUE da consulta de exemplo, Turma ⋈ Aluno pelo professor, é média ⋈ grande, porque Turma tem cerca de 65 blocos, e fica fora das três combinações.
-
-Na seleção por faixa em campo UNIQUE sobre heap, o índice secundário é hash e não serve para faixa, então o cenário c cai na varredura. O grupo mede assim mesmo, e o resultado entra na conclusão. Com *M* = 16 e blocos de 4 KB, Disciplina é pequena e Turma é média (estimativa no ADR 0008); a conferência com o número real de blocos vem com o heap.
+A política de substituição não multiplica a matriz: tudo roda com LRU, e a MRU é medida à parte no nested-loop de Aluno ⋈ Inscrição e na faixa de 50% pelo índice sobre a B+ tree primária. A carga de manutenção remove 20% dos alunos e insere 20% novos em todas as estruturas de Aluno e nos índices delas, e a ocupação é medida antes e depois, com os blocos de cada nível das B+ trees.
 
 ## Pontos a esclarecer com o professor
 
-1. Os equijoins usam campos "que não ditam a organização primária", mas os cenários b, c e d põem o campo da junção na organização primária. Os cenários b a d valem só para a junção mestre-detalhe? Até a resposta, o equijoin pelo CPF roda nos cenários a e e, os que não contradizem o texto.
-2. "Índice secundário *clustering*" na B+ tree e no hash: um índice secundário não determina a ordem do arquivo, então não é de agrupamento nos dois livros. A leitura do grupo é uma B+ tree secundária sobre campo NOT UNIQUE, com uma entrada por valor.
-3. A seleção por igualdade em campo UNIQUE devolve um registro, e as seletividades de 1% e 50% se aplicam só às seleções por faixa.
-4. Os indicadores pedem a ocupação "antes e depois das cargas de manutenção", mas inserção e remoção não estão entre as operações medidas. O grupo roda uma carga de manutenção só para medir a ocupação.
+1. "Índice secundário *clustering*" na B+ tree e no hash: um índice secundário não determina a ordem do arquivo, então não é de agrupamento nos dois livros. A leitura do grupo é uma B+ tree secundária sobre campo NOT UNIQUE, com uma entrada por valor.
+2. A seleção por igualdade em campo UNIQUE devolve um registro, e as seletividades de 1% e 50% se aplicam só às seleções por faixa.
+3. Os indicadores pedem a ocupação "antes e depois das cargas de manutenção", mas inserção e remoção não estão entre as operações medidas. O grupo roda uma carga de manutenção só para medir a ocupação.
 
 ## Organização do grupo
 
@@ -126,4 +118,4 @@ Idealmente, o PR de uma parte é revisado por quem consome a interface dela (por
 | 1 (03–09/11) | interfaces entre camadas, gerente de arquivos, buffer pool, registro, heap, catálogo, gerador | um scan de heap reporta leituras físicas que batem com a fórmula |
 | 2 (10–16/11) | B+ tree, hash estático, índices secundários, ordenação externa, seleção | B+ tree e hash passam nos testes de invariante com Hypothesis; seleções conferem com o SQLite |
 | 3 (17–20/11) | junções, orquestrador completo, experimentos | a matriz de junções roda e gera CSV |
-| 21–22/11 | gráficos, relatórios, POST_MORTEM, slides, entrega | todos os entregáveis marcados acima |
+| 21–29/11 | gráficos, relatórios, POST_MORTEM, slides, entrega | todos os entregáveis marcados acima |

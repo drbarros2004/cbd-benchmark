@@ -52,6 +52,11 @@ class HeapFile:
         self.reset()
 
     @property
+    def file_id(self) -> int:
+        """Identificador do arquivo no pool."""
+        return self._require_open()
+
+    @property
     def data_blocks(self) -> int:
         """Número de blocos de dados, sem o bloco de cabeçalho do arquivo."""
         return self.pool.num_blocks(self._require_open()) - 1
@@ -159,6 +164,8 @@ class HeapFile:
                 self._pending_index += 1
                 return record_id, decode_record(self.schema, encoded)
 
+            # a cópia do bloco lido sai da memória: um scan terminado não guarda bloco nenhum
+            self._pending, self._pending_index = [], 0
             if self._next_block >= self.pool.num_blocks(file_id):
                 return None
 

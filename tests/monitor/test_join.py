@@ -10,7 +10,7 @@ from small_pool import make_pool, temporary_pool
 from bench import costs
 from minidb.buffer import Area
 from minidb.monitor import BlockNestedLoopJoin, PartitionHashJoin, SortMergeJoin
-from minidb.storage import BPlusFile, Field, FieldType, HashFile, HeapFile, Schema
+from minidb.storage import BPlusFile, BPlusIndex, Field, FieldType, HashFile, HeapFile, Schema
 
 MASTER = Schema(
     "master", (Field("id", FieldType.INT), Field("name", FieldType.VARCHAR, 30)), ("id",)
@@ -180,6 +180,37 @@ def test_sort_merge_reads_primary_bplus_in_order_without_sorting_it(tmp_path):
     opened, _ = measured(pool, join)
     assert opened.reads == costs.external_sort(detail.data_blocks, WORK).reads
     assert run(join) == sqlite_join(MASTERS, DETAILS)
+
+
+def test_sort_merge_reads_detail_through_secondary_index_without_sorting_it(tmp_path):
+    pool = make_pool(tmp_path, work=WORK)
+    details = [(seq, None if seq % 7 == 0 else fk, note) for seq, fk, note in DETAILS]
+    master, detail = load(pool, MASTERS, details)
+    index = BPlusIndex(pool, "detail.idx.id", DETAIL, ("id",))
+    index.create()
+    detail.reset()
+    for record_id, row in iter(detail.scan, None):
+        index.insert(row[1], record_id)
+    join = SortMergeJoin(master, detail, ("id",), ("id",), right_index=index)
+    opened, _ = measured(pool, join)
+    # só a mestre é ordenada: a detalhe sai do índice, em ordem de chave
+    assert opened.reads == costs.external_sort(master.data_blocks, WORK).reads
+    assert temp_files(tmp_path, "__sort_merge_right") == 0
+    assert run(join) == sqlite_join(MASTERS, details)
+
+
+def test_partition_hash_without_partitions_when_build_fits_in_memory(tmp_path):
+    pool = make_pool(tmp_path, work=WORK)
+    masters = MASTERS[:40]
+    master, detail = load(pool, masters, DETAILS)
+    assert master.data_blocks <= WORK - 1
+    opened, consumed = measured(pool, PartitionHashJoin(master, detail, ("id",), ("id",)))
+    # n_h = 0: a construção vai para a tabela em memória e a sondagem é lida uma vez
+    assert (opened.reads, opened.writes) == (master.data_blocks, 0)
+    assert (consumed.reads, consumed.writes) == (detail.data_blocks, 0)
+    assert temp_files(tmp_path, "__partition_hash") == 0
+    result = run(PartitionHashJoin(master, detail, ("id",), ("id",)))
+    assert result == sqlite_join(masters, DETAILS)
 
 
 def test_partition_hash_reuses_primary_hash_buckets(tmp_path):
