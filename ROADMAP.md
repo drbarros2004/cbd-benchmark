@@ -71,17 +71,17 @@ O enunciado retira: arquivo ordenado, hash dinâmico, bitmap, índice ordenado d
 
 A junção mestre-detalhe usa Curso ⋈ Disciplina (pequena ⋈ pequena), Curso ⋈ Aluno (pequena ⋈ grande) e Aluno ⋈ Inscrição (grande ⋈ grande), as consultas de exemplo do enunciado. Cada combinação roda em oito configurações: a (heap e heap); b com a mestre em B+ tree ou em hash pela PK e a detalhe em heap; c com as duas organizadas pelo campo da junção, ambas em B+ tree ou ambas em hash; d como b, com um índice B+ secundário na FK da detalhe; e com as duas em heap e índices secundários nos dois lados. São 8 configurações × 3 algoritmos × 3 tamanhos = 72 medições. A relação externa do nested-loop e a de construção do hash join são a menor.
 
-Nenhum dos três algoritmos usa índice para buscar registros, então os cenários de acesso só mudam o custo quando o algoritmo aproveita a estrutura:
+Os cenários de acesso só mudam o custo quando o algoritmo aproveita a estrutura:
 
 - **Nested-loop em blocos:** não aproveita nada. Muda só o tamanho do arquivo lido (folhas parcialmente cheias, blocos de overflow), e por isso as células dele variam pouco entre cenários.
-- **Sort-merge:** pula a ordenação do lado organizado em B+ tree pelo campo da junção, que é lido pelas folhas em ordem. Ler em ordem por um índice secundário custa um acesso por registro e costuma perder para ordenar.
-- **Partition-hash join:** pula o particionamento quando os dois lados estão em hash pelo campo da junção com a mesma função e o mesmo número de buckets.
+- **Sort-merge:** pula a ordenação do lado organizado em B+ tree pelo campo da junção, que é lido pelas folhas em ordem. Em d e e, lê a detalhe em ordem pelo índice secundário, como a variação do sort-merge nos dois livros: não ordena, mas faz um acesso por registro, que costuma perder para ordenar.
+- **Partition-hash join:** pula o particionamento quando os dois lados estão em hash pelo campo da junção com a mesma função e o mesmo número de buckets, ou quando a construção cabe na área de trabalho.
 
-Por isso d mede o mesmo que b e e mede o mesmo que a. O grupo mede assim mesmo, e a igualdade das contagens entra na conclusão.
+No nested-loop e no partition-hash, d mede o mesmo que b e e mede o mesmo que a. O grupo mede assim mesmo, e a igualdade das contagens entra na conclusão.
 
 A seleção roda sobre Aluno. A igualdade em DRE, com 10 chaves em posições igualmente espaçadas do heap, usa heap, B+ tree UNIQUE, hash UNIQUE e heap com índice hash. A faixa em CR, com 1% e 50%, usa heap, B+ tree NOT UNIQUE, hash NOT UNIQUE e o índice B+ em CR sobre heap, sobre a B+ tree UNIQUE por DRE e sobre o hash UNIQUE por DRE.
 
-A política de substituição não multiplica a matriz: tudo roda com LRU, e a MRU é medida à parte no nested-loop de Aluno ⋈ Inscrição e na faixa de 50% pelo índice sobre a B+ tree primária. A carga de manutenção remove 20% dos alunos e insere 20% novos nas estruturas de Aluno, e a ocupação é medida antes e depois.
+A política de substituição não multiplica a matriz: tudo roda com LRU, e a MRU é medida à parte no nested-loop de Aluno ⋈ Inscrição e na faixa de 50% pelo índice sobre a B+ tree primária. A carga de manutenção remove 20% dos alunos e insere 20% novos em todas as estruturas de Aluno e nos índices delas, e a ocupação é medida antes e depois, com os blocos de cada nível das B+ trees.
 
 ## Pontos a esclarecer com o professor
 

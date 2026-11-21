@@ -49,7 +49,7 @@ Fixas: cada área tem seu número de frames, e uma página só expulsa outra da 
 
 A bancada implementa duas políticas e mede tudo com uma, como registra a [errata da proposta](../../PROPOSTA_ERRATAS.md). As duas são a LRU (*least recently used*, que expulsa a página usada há mais tempo) e a MRU (*most recently used*, que expulsa a página usada por último), porque cada uma ganha em uma carga diferente da bancada. A junção por nested-loop relê a relação interna inteira, sempre na mesma ordem: a página usada há mais tempo é justamente a próxima a ser pedida, e a MRU é a política ótima para esse caso (Silberschatz, seção 13.5.2, p. 608). Com 3 blocos na relação interna, 2 frames e 3 passadas (A B C A B C A B C), a LRU tem 9 faltas e a MRU, 6. A busca por índice faz o oposto: toda busca começa pela raiz da B+ tree, que a LRU mantém no pool e a MRU tende a expulsar logo depois de cada uso.
 
-A escolhida é a LRU, em todas as áreas e em todas as medições. A MRU só ganha no nested-loop, e pouco, porque a interna é muito maior que os 16 frames da área de dados; e perde feio na faixa por índice secundário sobre a B+ tree primária, em que cada referência é a chave primária e desce a árvore. A MRU expulsa justamente o nó interno que acabou de ser usado, e a descida seguinte o relê. Medido com a seed 1 (`results/politica.csv`):
+A escolhida é a LRU, em todas as áreas e em todas as medições. A MRU só ganha no nested-loop, e pouco, porque a interna é muito maior que os 16 frames da área de dados; e perde por larga margem na faixa por índice secundário sobre a B+ tree primária, em que cada referência é a chave primária e desce a árvore. A MRU expulsa justamente o nó interno que acabou de ser usado, e a descida seguinte o relê. Medido com a seed 1 (`results/politica.csv`):
 
 | Operação | LRU | MRU |
 |---|---|---|
@@ -64,11 +64,11 @@ Uma página conta como usada no unpin, quando é solta: uma página pinada duran
 
 **Opções consideradas**
 
-- **Comparar as políticas na matriz inteira**, com as três configurações da tabela: triplicaria as medições para mostrar diferenças que só aparecem no nested-loop.
+- **Comparar as políticas na matriz inteira**, medindo tudo com LRU e com MRU: dobraria as medições para mostrar diferenças que só aparecem no nested-loop e na faixa por índice.
 - **MRU na área de dados só no nested-loop, LRU no resto**: a política mais adequada a cada operação, mas a errata pede uma política só nas medições, e o ganho da MRU no nested-loop é de 1%.
 - **Clock no lugar da LRU**: o Clock é uma aproximação da LRU (Elmasri, seção 16.3.2, p. 559), então as contagens das duas sairiam próximas.
 - **FIFO**: expulsa a página carregada há mais tempo, mesmo que muito usada, como a raiz de um índice; no nested-loop se comporta como a LRU.
-- **Uma política para o pool inteiro**: obrigaria a escolher entre as duas primeiras linhas da tabela. O código seria quase o mesmo, porque cada área já precisa da sua própria ordem de uso.
+- **Uma ordem de uso só para o pool inteiro**: com LRU em todas as áreas, uma área expulsaria páginas pela ordem de uso das outras, e a medição com MRU só na área de dados não seria possível. Com uma ordem por área, trocar a política de uma área não mexe nas demais.
 - **Uso marcado no pin**: uma página usada durante muito tempo contaria como usada no primeiro instante.
 - **A política acompanhando os pins**: a informação de pin ficaria em dois lugares, e um esquecimento faria a política expulsar uma página pinada.
 
