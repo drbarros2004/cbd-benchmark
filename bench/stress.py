@@ -22,7 +22,9 @@ TIMEOUT = 900  # segundos por caso; a versão que não termina vira resultado
 CURRENT = "HEAD"  # a árvore de trabalho, sem extrair commit
 NULL_CR = 10  # um aluno em cada 10 sem CR nos casos de NULL
 SAMPLE = 500  # requisições ao pool, ou linhas da saída, entre duas amostras da memória
-# a memória que conta é a dos registros que o Monitor e o armazenamento guardam fora do pool
+# a memória que conta é a dos registros que o Monitor e o armazenamento guardam fora do pool;
+# held_kib mede objetos Python, várias vezes maiores que os bytes do bloco, e inclui tuplas já
+# soltas que o Python guarda para reuso: compara antes e depois, não a área de trabalho
 HELD = re.compile(r"minidb[\\/](monitor|storage)[\\/]")
 
 # caso -> (primitiva, M, escala da base, condição, versão antes, versão depois); nos primeiros,
