@@ -71,6 +71,8 @@ Comparamos configurações do gerente de armazenamento: organização primária,
 
 
 ---
+class: top
+---
 
 # Esquema da base
 
@@ -383,6 +385,8 @@ B+ por CR: $h - 1$ níveis até a primeira folha mais as folhas da faixa, $2 + 1
 <div class="takeaway small">Com o heap em ordem aleatória, o índice secundário deixa de compensar quando o resultado passa de cerca de 907 linhas, o número de blocos do heap: 4,5% de Aluno.</div>
 
 
+---
+class: top
 ---
 
 # Política de substituição

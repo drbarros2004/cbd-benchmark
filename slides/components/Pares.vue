@@ -52,7 +52,7 @@ const rotulosPara = afastar(dados.itens.map((i) => y(i.para)))
 
 <style scoped>
 .pares { width: 100%; height: 18rem; }
-.pares.estreito { height: 24rem; }
+.pares.estreito { display: block; width: 92%; height: auto; }
 .coluna { fill: var(--c-navy); font-size: 20px; font-weight: 700; }
 .eixo { stroke: var(--c-line); stroke-width: 2; }
 .rotulo { fill: var(--c-navy); font-size: 19px; }

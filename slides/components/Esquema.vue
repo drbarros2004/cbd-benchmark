@@ -21,7 +21,7 @@ const ligacoes = [
 </script>
 
 <template>
-  <svg viewBox="0 0 700 480" class="esquema">
+  <svg viewBox="0 100 700 380" class="esquema">
     <defs>
       <!-- lado N: três traços que se abrem até a borda da tabela -->
       <marker id="muitos" viewBox="-16 0 18 20" refX="0" refY="10" markerWidth="18" markerHeight="20"
@@ -51,7 +51,7 @@ const ligacoes = [
 </template>
 
 <style scoped>
-.esquema { width: 100%; height: 25rem; }
+.esquema { display: block; width: 96%; height: auto; }
 rect { fill: var(--c-soft); stroke: var(--c-navy); stroke-width: 1.5; }
 rect.apoio { fill: white; stroke: var(--c-line); }
 .nome { fill: var(--c-navy); font-size: 17px; font-weight: 700; }

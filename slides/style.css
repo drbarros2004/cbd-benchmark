@@ -321,3 +321,8 @@
 .two-cols.side-chart .legend p + p {
   margin-top: 1rem;
 }
+
+/* slide com conteúdo alto: o corpo começa logo abaixo do subtítulo, sem centralizar */
+.slidev-layout.default.top > .lead + * {
+  margin-top: 0.6rem;
+}
