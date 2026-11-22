@@ -161,7 +161,7 @@
     "para": 91907
    },
    {
-    "label": "Faixa larga",
+    "label": "Faixa larga, B+ por DRE",
     "de": 12896,
     "para": 30283
    }
@@ -190,14 +190,12 @@
    {
     "label": "Nested-loop",
     "de": 92882,
-    "para": 195047,
-    "nota": "B+ nas duas"
+    "para": 195047
    },
    {
     "label": "Sort-merge",
     "de": 16456,
-    "para": 223562,
-    "nota": "índice secundário nas duas"
+    "para": 223562
    }
   ]
  },

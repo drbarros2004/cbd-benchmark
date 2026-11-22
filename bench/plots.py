@@ -347,7 +347,7 @@ def slide_data() -> None:
                 (label, int(policy[(op, "LRU")]["reads"]), int(policy[(op, "MRU")]["reads"]))
                 for label, op in (
                     ("Nested-loop", "natural-join"),
-                    ("Faixa larga", "faixa"),
+                    ("Faixa larga, B+ por DRE", "faixa"),
                 )
             ],
         ),
@@ -366,12 +366,7 @@ def slide_data() -> None:
             "dois heaps",
             "pior configuração",
             [
-                (
-                    label,
-                    int(joins[(gg, "a", a)]["transfers"]),
-                    int(joins[(gg, s, a)]["transfers"]),
-                    CONFIGURATIONS[s],
-                )
+                (label, int(joins[(gg, "a", a)]["transfers"]), int(joins[(gg, s, a)]["transfers"]))
                 for label, s, a in (
                     ("Nested-loop", "c-B+", "nested-loop"),
                     ("Sort-merge", "e", "sort-merge"),
@@ -414,10 +409,7 @@ def slide_data() -> None:
         out[f"pares-{name}"] = {
             "de": left,
             "para": right,
-            # o quarto campo, quando existe, nomeia o ponto da direita
-            "itens": [
-                dict(zip(("label", "de", "para", "nota")[: len(i)], i, strict=True)) for i in items
-            ],
+            "itens": [{"label": label, "de": a, "para": b} for label, a, b in items],
         }
     grades = [float(r["cr"]) for r in read_base("aluno") if r["cr"]]
     width = 0.25

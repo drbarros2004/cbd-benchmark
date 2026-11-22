@@ -8,7 +8,9 @@ const particoes = [
 </script>
 
 <template>
-  <svg viewBox="0 0 600 270" class="particoes">
+  <svg viewBox="0 0 600 310" class="particoes">
+    <text x="0" y="20" class="titulo">depois da correção</text>
+    <g transform="translate(0 40)">
     <g v-for="(p, k) in particoes" :key="k" :transform="`translate(0 ${k * 62})`">
       <text x="0" y="33" class="titulo">partição {{ k + 1 }}</text>
       <rect v-for="i in p.cheios" :key="i" :x="120 + (i - 1) * 76" y="6" width="70" height="40" class="cheio" />
@@ -21,6 +23,7 @@ const particoes = [
       <rect x="0" y="38" width="26" height="26" class="fim" />
       <rect x="0" y="38" width="14" height="26" class="ocupado" />
       <text x="36" y="58" class="nota">último bloco, pinado na área de trabalho até encher</text>
+    </g>
     </g>
   </svg>
 </template>

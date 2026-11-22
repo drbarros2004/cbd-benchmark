@@ -4,13 +4,13 @@ import graficos from '../data/graficos.json'
 // cada item liga o valor de antes ao de depois; a inclinação da linha é a mudança
 // estreito: para dividir o slide com um texto ao lado
 const props = defineProps<{ nome: string; unidade: string; estreito?: boolean }>()
-type Item = { label: string; de: number; para: number; nota?: string }
+type Item = { label: string; de: number; para: number }
 const dados = (graficos as Record<string, { de: string; para: string; itens: Item[] }>)[props.nome]
 
-const largura = props.estreito ? 560 : 900
+const largura = props.estreito ? 600 : 900
 const altura = props.estreito ? 400 : 300
 const topo = 50
-const x = props.estreito ? [270, 420] : [330, 590]
+const x = props.estreito ? [320, 490] : [330, 590]
 const maior = Math.max(...dados.itens.flatMap((i) => [i.de, i.para]))
 const y = (valor: number) => topo + (altura - topo - 15) * (1 - valor / maior)
 const numero = (valor: number) => valor.toLocaleString('pt-BR')
@@ -44,9 +44,7 @@ const rotulosPara = afastar(dados.itens.map((i) => y(i.para)))
       <text :x="x[0] - 18" :y="rotulosDe[k] + 6" text-anchor="end" class="rotulo">
         {{ item.label }} <tspan class="valor">{{ numero(item.de) }}</tspan>
       </text>
-      <text :x="x[1] + 18" :y="rotulosPara[k] + 6" class="valor">
-        {{ numero(item.para) }} <tspan v-if="item.nota" class="rotulo">{{ item.nota }}</tspan>
-      </text>
+      <text :x="x[1] + 18" :y="rotulosPara[k] + 6" class="valor">{{ numero(item.para) }}</text>
     </g>
   </svg>
   <div class="unidade">{{ unidade }}</div>
