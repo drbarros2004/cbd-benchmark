@@ -1,0 +1,127 @@
+# Roteiro da apresentação
+
+O que cada apresentador fala em cada slide, na ordem atual do `slides.md`. Uma seção por slide, com o título do slide e a fala. A fala é um apoio: diz o que o slide não escreve e o que o público precisa ouvir para ler o gráfico.
+
+## Indexação e processamento de consultas
+
+Apresentamos o grupo e o tema. O trabalho é uma bancada de teste: ela monta várias configurações de armazenamento de um SGBD, roda as mesmas consultas em cada uma e conta quantos blocos passam entre o disco simulado e o buffer pool.
+
+## A pergunta do trabalho
+
+A pergunta é qual configuração de armazenamento lê menos blocos em cada carga. Para responder, a bancada faz três coisas, da esquerda para a direita: define a configuração (a organização primária de cada tabela, os índices secundários e o buffer pool), realiza as operações (junções mestre-detalhe pelos três algoritmos e seleções por igualdade e por faixa) e contabiliza os blocos transferidos. Ao lado de cada contagem medida, calculamos o custo estimado pela fórmula do livro, que serve para conferir a medida.
+
+## A bancada
+
+São quatro camadas, e cada uma só fala com a de baixo. A bancada monta a configuração e roda as operações; o Mini Monitor tem um algoritmo por operação, escrito como iterador open/next/close, que entrega uma linha por vez sem guardar o resultado inteiro; o armazenamento implementa heap, árvore B+ e hash; embaixo ficam o buffer pool e o gerente de arquivos, que simula o disco com arquivos comuns em blocos de 4 KB. O ponto central é que nenhuma camada lê ou grava um bloco sem passar pelo buffer pool. É isso que torna as contagens comparáveis: se um algoritmo lesse o arquivo por fora, ele pareceria mais barato do que é. Escrevemos em Python, a linguagem com que o grupo tem mais familiaridade; como medimos blocos, e não tempo, a velocidade da linguagem não muda nenhum resultado.
+
+## Esquema da base
+
+Usamos o esquema de universidade sugerido. As setas em laranja são as três junções medidas, sempre de chave primária com chave estrangeira: Curso com Disciplina, Curso com Aluno e Aluno com Inscrição. As seleções são em Aluno: igualdade em DRE, que é único, e faixa em CR, que repete. Turma aparece mais adiante, num teste do hash join.
+
+## Base gerada
+
+O CR segue uma distribuição normal centrada em 5. Pela simetria, CR < 5 devolve cerca de metade dos alunos, e CR > 9, na cauda, cerca de 1%: são as duas seletividades que medimos. O detalhe que importa mais tarde: as linhas são gravadas em ordem aleatória, então o heap não está ordenado por nenhum campo, e alunos com CR parecido estão em blocos diferentes.
+
+## Configuração-base
+
+O buffer pool tem 42 páginas, cada uma com um bloco de 4 KB, divididas em áreas: dados, índices, catálogo e trabalho. Uma página só expulsa outra da mesma área. A área de trabalho, com 16 páginas, é o M das fórmulas do livro: é onde o operador guarda a relação externa do nested-loop, as partições do hash join e as ordenações. Antes de cada medição esvaziamos o pool, menos o catálogo, para que toda medição comece fria.
+
+## Áreas fixas
+
+Consideramos três formas de dividir o pool. Com um pool único, o M de cada operação dependeria do que foi lido antes, e a mesma junção daria contagens diferentes. Com áreas que se ajustam, M mudaria no meio da operação. Com áreas fixas, o operador tem sempre as mesmas 16 páginas, e um scan grande não expulsa a raiz dos índices. Escolhemos áreas fixas porque assim o medido pode ser comparado com a fórmula.
+
+## Tamanho das tabelas
+
+Uma tabela é pequena quando cabe nas 16 páginas de trabalho, e grande quando passa de M² = 256 blocos. Acima de M², ordenar ou particionar exige mais de uma passada. Curso e Disciplina são pequenas; Aluno e Inscrição são grandes. Mantivemos M = 16 para que as contas fiquem na escala dos exemplos do livro e possam ser conferidas à mão. Se perguntarem por um M maior: com M = 64, uma tabela grande teria de passar de 4.096 blocos, cerca de 500 mil alunos, e as conclusões seriam as mesmas.
+
+## Carga da árvore B+
+
+Carregamos a árvore B+ registro a registro, em ordem aleatória, como numa tabela que recebe inserções ao longo do tempo. Cada folha cheia se divide em duas, e as folhas ficam com 69% de ocupação, perto dos dois terços que o livro prevê. A carga em massa faria folhas cheias, mas não seria a árvore que um sistema em uso tem. O preço dessa escolha aparece em todos os resultados: ler a árvore B+ inteira custa 45% mais que ler o heap.
+
+## Tamanho e função do hash
+
+O número de buckets é o número de blocos que os alunos ocupam, com 20% de folga: 907 blocos viram 1.089 buckets, cheios em 83% em média. No gráfico, as duas primeiras barras comparam o overflow do hash por DRE com o CRC32 e com uma função uniforme ideal: quase iguais, então a função não é o problema. No hash por CR é diferente: todos os alunos com o mesmo CR caem no mesmo bucket, e nenhum aumento do número de buckets separa valores repetidos.
+
+## Índice secundário
+
+O índice secundário em CR é uma árvore B+ com uma entrada por valor de CR. Cada entrada aponta para uma lista com os alunos daquele CR. Como o heap está embaralhado, cada aluno da lista está num bloco diferente, e cada aluno da faixa custa uma leitura. Quando Aluno é organizado por árvore B+ por DRE, o índice guarda o DRE, e não a posição, porque o registro muda de folha nas divisões; então cada leitura desce a árvore desde a raiz.
+
+## Matriz de experimentos
+
+Estas são as oito configurações de junção. O nome à esquerda já diz a configuração, e as colunas mostram o que cada tabela tem. Cada configuração roda com os três algoritmos e nos três tamanhos de junção, o que dá 72 medições. Em cada uma, comparamos o resultado com o da mesma consulta no SQLite.
+
+## Visão geral das junções
+
+Cada célula é uma medição; quanto mais escura, mais blocos, numa escala logarítmica. Os três grupos de colunas são os três tamanhos de junção, e dentro de cada grupo estão os três algoritmos; cada linha é uma configuração da matriz. O custo cresce de dezenas de blocos, à esquerda, para centenas de milhares, à direita. Vale notar que várias linhas se repetem dentro de uma coluna; o próximo slide explica por quê.
+
+## O que cada algoritmo aproveita
+
+O nested-loop em blocos lê as duas tabelas inteiras em qualquer configuração. O sort-merge aproveita uma árvore B+, que já está ordenada, e pode ler a detalhe pelo índice secundário em vez de ordená-la. O hash join só aproveita quando as duas tabelas estão em hash com os mesmos buckets, que viram as partições. Por isso, no mapa, as configurações com índice secundário dão, no nested-loop e no hash join, os mesmos números das configurações sem ele.
+
+## Junção de tabelas grandes
+
+Começamos pelas tabelas sem índice, variando só o algoritmo. Com Aluno e Inscrição em heaps, o nested-loop lê Inscrição inteira uma vez para cada grupo de 14 blocos de Aluno, 65 vezes ao todo, e chega a quase 93 mil blocos. O sort-merge e o hash join leem cada tabela poucas vezes, e o hash join fica 7 vezes abaixo do nested-loop. A marca laranja é o custo estimado; no nested-loop, o medido bate exatamente com a fórmula.
+
+## Junção com tabela pequena
+
+Ainda sem índice, agora com uma tabela pequena. Curso tem um bloco e cabe na área de trabalho. O nested-loop põe Curso como externa e lê Aluno uma vez só; o hash join monta Curso em memória sem particionar. Os dois leem cada bloco uma vez: 908 blocos. O sort-merge ainda precisa ordenar Aluno e custa sete vezes mais. A seguir, mantemos o algoritmo e variamos a configuração.
+
+## Tabelas organizadas pelo campo da junção
+
+Quando as duas tabelas já estão organizadas por DRE, o sort-merge não precisa ordenar, porque as árvores B+ já estão em ordem, e o hash join não precisa particionar, porque os buckets dos dois hashes já são as partições. A junção lê cada tabela uma vez e cai de 12 a 16 mil blocos para cerca de 3.300.
+
+## Configurações que pioram
+
+Duas configurações pioram em vez de ajudar; o nome da configuração está ao lado de cada ponto. O nested-loop não usa a ordem da árvore B+ e lê as folhas, que são 45% maiores que o heap; como ele relê Inscrição a cada passada sobre Aluno, os dois aumentos se multiplicam, 1,45 vezes 1,45, e o custo dobra. O sort-merge pelo índice secundário evita ordenar Inscrição, mas lê um bloco de dados por inscrição, cerca de 200 mil leituras.
+
+## Seleção por igualdade
+
+Para achar um aluno pelo DRE, o scan para quando encontra o aluno e, em média, lê metade do heap. Qualquer estrutura pelo DRE resolve com poucos blocos: a árvore B+ lê um bloco por nível, o hash lê o bucket e às vezes um de overflow, e o índice hash lê o seu bucket e o bloco do aluno.
+
+## Faixa seletiva
+
+Para CR > 9, a árvore B+ por CR desce até a primeira folha da faixa e lê só as 13 folhas que a faixa ocupa. O índice secundário paga um bloco por aluno, cerca de 190, e ainda assim lê menos que o scan. O hash por CR não guarda ordem: precisa ler o arquivo inteiro, que é maior que o heap por causa do overflow.
+
+## Faixa larga
+
+Mesmo gráfico do slide anterior, agora com metade dos alunos. O índice secundário continua pagando um bloco por aluno, cerca de 10 mil leituras, e passa a ler 11 vezes o que o scan lê. O scan e o hash por CR custam o mesmo nas duas faixas, porque leem o arquivo inteiro. A árvore B+ por CR continua a melhor. Com o heap embaralhado, o índice só compensa enquanto o resultado tem menos linhas que o heap tem blocos, cerca de 4,5% de Aluno.
+
+## Medido × estimado
+
+Das 84 medições de junção e de faixa, 58 ficam a até 5% do custo estimado. As maiores diferenças têm causa conhecida. No nested-loop com Curso em hash, o estimado conta os 20 buckets do arquivo, mas só 10 têm cursos, e cabem numa passada. Na faixa larga pelo índice, a fórmula supõe que cada descida da árvore lê do disco, mas a raiz e os nós internos ficam no pool: medimos 12.896 contra 30.660 estimados. Guardem esse número para o próximo slide. As outras diferenças estão no apêndice.
+
+## Política de substituição
+
+Toda a matriz roda com LRU; aqui comparamos com a MRU. No nested-loop, Inscrição é relida inteira a cada passada, e a MRU guarda 15 blocos dela de uma passada para outra: poupa 1%. Na faixa larga pelo índice, com Aluno em árvore B+, cada aluno desce a árvore desde a raiz; a LRU mantém a raiz e os nós internos no pool, e a MRU os expulsa logo depois do uso. Com a MRU, a medida sobe para 30.283, perto dos 30.660 estimados no slide anterior: é exatamente o caso em que toda descida vai ao disco. O ganho da MRU é pequeno e a perda é grande.
+
+## Ocupação após a manutenção
+
+Removemos 20% dos alunos e inserimos o mesmo número de novos. O heap reaproveita o espaço das remoções e não cresce. A árvore B+ divide folhas nas inserções, mas só funde as que ficam abaixo da metade, e cresce 10%. O hash por DRE cresce pouco, ganhando blocos de overflow.
+
+## Revisão do código da IA
+
+O código foi gerado pela IA e revisado pelo grupo. Cada saída da IA entrou num commit próprio, como veio, e cada correção é outro commit que aponta para o que corrige, dizendo qual era o defeito, como foi encontrado e qual regra violava. Além dos testes de propriedade, montamos casos de estresse, que rodam na versão de antes e na de depois de cada correção.
+
+## Testes de estresse
+
+Cada caso de estresse força uma condição-limite: NULL no campo da junção, overflow longo no hash, área de trabalho mínima. Cinco casos falhavam ou davam um resultado diferente do da mesma consulta no SQLite, e quatro deles por causa de NULL. No gráfico, os casos em que a correção mais reduziu as leituras: a igualdade na árvore B+, por exemplo, caía num scan e passou a descer a árvore. Um caso, o hash join com chave frequente, lê um pouco mais na versão corrigida; a tabela completa está no apêndice.
+
+## Um defeito corrigido
+
+Um exemplo em detalhe. O hash join gerado juntava as linhas de cada partição numa lista Python, fora do buffer pool, e gravava a lista quando ela completava um bloco. Como o último bloco da partição já estava pela metade, cada lote caía em dois blocos, e o primeiro já tinha sido expulso pela LRU: era lido e gravado de novo. A correção, no desenho, grava direto no último bloco de cada partição, que fica pinado na área de trabalho até encher. O resultado da junção era o mesmo; a contagem caiu um terço nas leituras e metade nas gravações.
+
+## Uma correção de uma linha
+
+Nem toda correção é grande. Na seleção por igualdade em DRE, a versão gerada achava o aluno e continuava lendo o heap até o fim. Como DRE é UNIQUE, não existe um segundo aluno: basta parar. A correção é o return depois do yield. Com o DRE no meio do heap, as leituras caem pela metade.
+
+## Recomendações para junções
+
+Para junções frequentes entre duas tabelas grandes, a melhor escolha é organizar as duas pelo campo da junção: a junção cai para cerca de 3.300 blocos. Se as tabelas ficam em heap, o hash join é o melhor algoritmo. Quando uma tabela cabe na área de trabalho, nested-loop ou hash join leem cada bloco uma vez. E um índice secundário na chave estrangeira não deve ser usado para ler a detalhe numa junção: ordenar sai mais barato.
+
+## Recomendações para seleções e buffer pool
+
+Para igualdade na chave, qualquer estrutura pela chave resolve em poucos blocos. Para faixas, a árvore B+ pelo campo é a melhor em qualquer seletividade; o índice secundário só serve para faixas pequenas. No buffer pool, recomendamos LRU com áreas fixas.
+
+## Perguntas
+
+Abrimos para perguntas. O apêndice tem as tabelas completas.
