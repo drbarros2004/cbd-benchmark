@@ -22,7 +22,7 @@ fonts:
 
 # Indexação e processamento de consultas
 
-Uma bancada que conta os blocos transferidos em cada configuração física
+Uma bancada que conta os blocos transferidos em cada configuração de armazenamento
 
 <div class="pt-6 text-sm leading-snug">
 Daniel Rebouças de Sousa Barros - DRE 123273542<br />
@@ -41,10 +41,10 @@ Prof. Milton Ramirez - Novembro de 2026
 
 # A pergunta do trabalho
 
-<div class="lead">Qual configuração física lê menos blocos em cada carga?</div>
+<div class="lead">Qual configuração de armazenamento lê menos blocos em cada carga?</div>
 
 <div class="flow">
-<div><b>Configuração física</b><span>organização primária em heap, árvore B+ ou hash, por campo UNIQUE ou NOT UNIQUE; índices secundários; buffer pool</span></div>
+<div><b>Configuração</b><span>organização primária em heap, árvore B+ ou hash, por campo UNIQUE ou NOT UNIQUE; índices secundários; buffer pool</span></div>
 <i>→</i>
 <div><b>Operação</b><span>junção natural mestre-detalhe, por nested-loop, sort-merge ou hash join; seleção por igualdade e por faixa</span></div>
 <i>→</i>
@@ -109,11 +109,9 @@ class: top
 </div>
 <div class="legend">
 
-Cada aluno recebe uma aptidão, sorteada de uma normal com média 5 e desvio padrão 1,7. Suas médias finais são a aptidão mais um ruído, e o CR é a média delas.
+O CR segue uma distribuição normal com média 5: CR < 5 devolve cerca de metade dos alunos, e CR > 9, cerca de 1%.
 
-Pela simetria em torno de 5, CR < 5 devolve cerca de metade dos alunos. O 9 fica 2,35 desvios padrão acima da média, e só cerca de 1% passa dele. Sem a aptidão, as notas de um aluno se compensariam, e quase nenhum CR passaria de 9.
-
-As linhas são embaralhadas com seed fixa, e o heap não fica em ordem de nenhum campo.
+As linhas de cada tabela são embaralhadas, e o heap não fica em ordem de nenhum campo.
 
 </div>
 </div>
@@ -333,7 +331,7 @@ Curso cabe na área de trabalho: o hash join monta a tabela hash em memória e l
 
 <div class="legend">
 
-A cor segue uma escala logarítmica. Cada coluna de três é um tamanho de junção, e cada linha, uma configuração.
+Cada coluna de três é um tamanho de junção, e cada linha, uma configuração.
 
 </div>
 
@@ -351,15 +349,9 @@ $$\text{nested-loop} = b_r + \left\lceil \frac{b_r}{M-2} \right\rceil b_s = 907 
 
 <div class="legend">
 
-$b_r = 907$: Aluno, a externa · $b_s = 1.415$: Inscrição · $M - 2 = 14$ blocos da externa por passada
+Aluno, a externa, tem $b_r = 907$ blocos, e Inscrição, $b_s = 1.415$; cada passada leva $M - 2 = 14$ blocos da externa.
 
 </div>
-</div>
-
-<div class="legend">
-
-O hash join particiona as duas tabelas antes de juntar; o sort-merge ordena as duas.
-
 </div>
 
 <Footnotes separator>
@@ -412,7 +404,7 @@ $$b_r + b_s = 1 + 907 = 908$$
 
 <div class="legend">
 
-$b_r = 1$: Curso · $b_s = 907$: Aluno. O nested-loop faz uma passada, e o hash join não particiona; o sort-merge ordena Aluno.
+Curso tem $b_r = 1$ bloco, e Aluno, $b_s = 907$. O nested-loop faz uma passada, e o hash join não particiona; o sort-merge ordena Aluno.
 
 </div>
 </div>
@@ -574,7 +566,7 @@ A versão gerada gravava cada partição em lotes que não respeitavam o fim dos
 
 # Recomendações para junções
 
-<div class="lead">Organização física e algoritmo conforme o tamanho das tabelas.</div>
+<div class="lead">Organização primária, índices e algoritmo conforme o tamanho das tabelas.</div>
 
 | Carga | Recomendação | Blocos transferidos |
 |---|---|---|

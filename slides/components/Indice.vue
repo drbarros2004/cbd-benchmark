@@ -18,8 +18,10 @@ const heap = [40, 250, 460] // blocos espalhados do heap embaralhado
     </g>
 
     <text x="330" y="94" class="titulo">Lista de 9,12</text>
-    <rect x="330" y="106" width="230" height="44" class="caixa lista" />
-    <text x="445" y="135" text-anchor="middle" class="valor">ref · ref · ref</text>
+    <g v-for="i in 3" :key="i">
+      <rect :x="330 + (i - 1) * 77" y="106" width="77" height="44" class="caixa lista" />
+      <text :x="368 + (i - 1) * 77" y="135" text-anchor="middle" class="valor">ref</text>
+    </g>
     <path d="M135 80 V128 H326" class="fio" marker-end="url(#seta)" />
 
     <g v-for="x in heap" :key="x">

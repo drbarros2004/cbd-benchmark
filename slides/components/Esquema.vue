@@ -2,7 +2,7 @@
 // tabelas da base com a chave primária; cada linha vai do lado N (pé de galinha) ao lado 1 (traço)
 const tabelas = [
   { nome: 'Curso', chave: 'cod_curso', x: 10, y: 110 },
-  { nome: 'Aluno', chave: 'dre · cpf', x: 270, y: 110 },
+  { nome: 'Aluno', chave: 'dre, cpf', x: 270, y: 110 },
   { nome: 'Detalhes_do_Aluno', chave: 'cpf', x: 530, y: 110, apoio: true },
   { nome: 'Disciplina', chave: 'cod_disciplina', x: 10, y: 270 },
   { nome: 'Inscrição', chave: 'dre, num_turma', x: 270, y: 270 },
