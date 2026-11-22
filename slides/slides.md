@@ -220,6 +220,8 @@ class: top
 # Tamanho e função do hash
 
 <style scoped>
+.formula-box { margin-top: 0 !important; margin-bottom: 1.4rem; }
+.barras { row-gap: 0.8rem; }
 .barras + .legend { margin-top: 0.6rem; }
 </style>
 
@@ -474,6 +476,12 @@ O scan para no aluno encontrado e lê, em média, metade do heap.
 # Medido × estimado
 
 <div class="lead">58 de 84 medições de junção e faixa ficam a até 5% do custo estimado.</div>
+
+<div class="legend">
+
+Duas medições longe do custo estimado, e a causa de cada diferença:
+
+</div>
 
 | Caso | Medido | Estimado | Causa |
 |---|---|---|---|
