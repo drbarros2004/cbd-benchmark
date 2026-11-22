@@ -16,25 +16,28 @@ fonts:
 ---
 
 <style>
-.slidev-layout.cover h1 { font-size: 2.65rem; line-height: 1.12; }
-.slidev-layout.cover h1 + p { margin-top: 0.5rem !important; }
+.slidev-layout.cover h1 { font-size: 2.65rem; line-height: 1.12; margin-top: 1rem; }
+.slidev-layout.cover h1 + p { margin-top: 0.5rem !important; color: var(--c-navy); opacity: 1; font-size: 1.25rem; }
 </style>
+
+<div class="frames capa"><i v-for="i in 24" :key="i" :class="{ lido: i % 7 === 3 }" /></div>
 
 # Indexação e processamento de consultas
 
 Uma bancada que conta os blocos transferidos em cada configuração de armazenamento
 
-<div class="pt-6 text-sm leading-snug">
-Daniel Rebouças de Sousa Barros - DRE 123273542<br />
-Hugo Leandro Antunes - DRE 123143543<br />
-Jeson Wen Chen - DRE 123051893<br />
-João Batista Brasil Junior - DRE 121091172<br />
-Pedro Cintra Silveira - DRE 123419342
+<div class="autores">
+<span>Daniel Rebouças de Sousa Barros</span><span>123273542</span>
+<span>Hugo Leandro Antunes</span><span>123143543</span>
+<span>Jeson Wen Chen</span><span>123051893</span>
+<span>João Batista Brasil Junior</span><span>121091172</span>
+<span>Pedro Cintra Silveira</span><span>123419342</span>
 </div>
 
-<div class="pt-3 text-xs opacity-60 leading-snug">
-Universidade Federal do Rio de Janeiro - Construção de Bancos de Dados<br />
-Prof. Milton Ramirez - Novembro de 2026
+<div class="instituicao">
+Universidade Federal do Rio de Janeiro<br />
+Construção de Bancos de Dados, prof. Milton Ramirez<br />
+Novembro de 2026
 </div>
 
 ---
@@ -87,7 +90,7 @@ class: top
 
 # Esquema da base
 
-<div class="lead">Uma universidade com seis tabelas; as junções medidas seguem chaves estrangeiras.</div>
+<div class="lead">Uma universidade com seis tabelas<sup>*</sup>; as junções medidas seguem chaves estrangeiras.</div>
 
 <div class="two-cols schema">
 <div>
@@ -99,11 +102,13 @@ class: top
 
 - Em laranja, as três junções medidas.
 - Seleções em Aluno: igualdade em DRE e faixa em CR.
-- Campos de alta cardinalidade, como DRE e CPF, e de baixa, como sexo e curso.
-- Listas, como e-mails e telefones, ficam dentro do registro.
 
 </div>
 </div>
+
+<Footnotes separator>
+<Footnote><sup>*</sup> Mais Professor, que só torna orientador e professor da turma chaves estrangeiras e não entra nas medições.</Footnote>
+</Footnotes>
 
 ---
 class: top
@@ -153,7 +158,6 @@ As linhas de cada tabela são embaralhadas, e o heap não fica em ordem de nenhu
 <div>
 
 - Bloco de 4 KB; cada página do pool guarda um bloco.
-- Uma página só expulsa outra da mesma área.
 - A área de trabalho guarda o que o operador segura ou cria: a relação externa do nested-loop, as partições do hash join e as ordenações.
 - LRU em todas as áreas.
 - Antes de cada medição, o pool é esvaziado, menos o catálogo.
@@ -324,24 +328,6 @@ Por isso, nas linhas com índice secundário, o nested-loop e o hash join repete
 
 ---
 
-# Lados das junções
-
-<div class="lead">A menor tabela é a externa do nested-loop e a construção do hash join.</div>
-
-<Numeros nome="construcao" unidade="blocos transferidos no hash join, Curso ⋈ Aluno em heaps" />
-
-<div class="legend">
-
-Curso cabe na área de trabalho: o hash join monta a tabela hash em memória e lê Aluno uma vez, sem partições. Com Aluno na construção, as duas tabelas seriam particionadas, Aluno em dois níveis. No nested-loop o lado pesa pouco: a menor como externa poupa cerca de 1% em Aluno ⋈ Inscrição.
-
-</div>
-
-<Footnotes separator>
-<Footnote :number="1">Silberschatz, 7ª ed., seção 15.5.5, p. 714–717.</Footnote>
-</Footnotes>
-
----
-
 # Visão geral das junções
 
 <div class="lead">Blocos transferidos nas 72 medições; quanto mais escura a célula, mais blocos.</div>
@@ -423,7 +409,7 @@ $$b_r + b_s = 1 + 907 = 908$$
 
 <div class="legend">
 
-Curso tem $b_r = 1$ bloco, e Aluno, $b_s = 907$. O nested-loop faz uma passada, e o hash join não particiona; o sort-merge ordena Aluno.
+Curso tem $b_r = 1$ bloco, e Aluno, $b_s = 907$. Curso é a externa do nested-loop, que faz uma passada, e a tabela que o hash join monta em memória, sem partições; o sort-merge ordena Aluno.
 
 </div>
 </div>

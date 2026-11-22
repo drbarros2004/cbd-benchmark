@@ -376,3 +376,42 @@ body:has(.slidev-layout.end):not(:has([style*='display: none'] .slidev-layout.en
 .two-cols.config li {
   margin-bottom: 0.7rem;
 }
+
+/* capa: uma fileira de blocos, os nomes com o DRE alinhado e a instituição */
+.frames.capa {
+  margin: 0;
+}
+
+.frames.capa i {
+  width: 1rem !important;
+  height: 1rem !important;
+  background: var(--c-line);
+}
+
+.frames.capa i.lido {
+  background: var(--c-orange);
+}
+
+.autores {
+  display: grid;
+  grid-template-columns: max-content max-content;
+  column-gap: 2rem;
+  row-gap: 0.15rem;
+  align-items: baseline;
+  margin-top: 1.8rem;
+  font-size: 1rem;
+  color: var(--c-navy);
+}
+
+.autores span:nth-child(even) {
+  font-family: var(--slidev-code-font-family, monospace);
+  font-size: 0.9rem;
+  color: #475569;
+}
+
+.instituicao {
+  margin-top: 1.2rem;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: #475569;
+}

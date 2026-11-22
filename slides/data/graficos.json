@@ -19,20 +19,6 @@
    "series": null
   }
  ],
- "construcao": [
-  {
-   "label": "Curso na construção",
-   "measured": 908,
-   "estimated": 908,
-   "series": null
-  },
-  {
-   "label": "Aluno na construção",
-   "measured": null,
-   "estimated": 4600,
-   "series": null
-  }
- ],
  "pequena-grande": [
   {
    "label": "Nested-loop",

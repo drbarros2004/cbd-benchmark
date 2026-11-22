@@ -17,7 +17,6 @@ from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.patches import Patch  # noqa: E402
 from matplotlib.ticker import FuncFormatter, LogLocator  # noqa: E402
 
-from bench import costs  # noqa: E402
 from bench.experiments import CR_ABOVE, CR_BELOW  # noqa: E402
 
 RESULTS = Path("results")
@@ -282,20 +281,11 @@ def slide_data() -> None:
     by_cr = int(space[("aluno.hash.cr", "carga")]["overflow_blocks"])
     leaves = int(space[("aluno.bplus.dre", "carga")]["level_blocks"].split("/")[-1])
     gg, pg = "grande-grande", "pequena-grande"
-    small = joins[(pg, "a", "partition-hash")]
-    # custo estimado com os lados trocados: a bancada só mede a menor como construção
-    swapped = costs.partition_hash_join(
-        int(small["right_blocks"]), int(small["left_blocks"]), int(small["frames_work"])
-    )
     charts = {
         "grande-heaps": [
             join("Nested-loop", gg, "a", "nested-loop"),
             join("Sort-merge", gg, "a", "sort-merge"),
             join("Hash join", gg, "a", "partition-hash"),
-        ],
-        "construcao": [
-            join("Curso na construção", pg, "a", "partition-hash"),
-            ("Aluno na construção", None, swapped.reads + swapped.writes, None),
         ],
         "pequena-grande": [
             join("Nested-loop", pg, "a", "nested-loop"),
