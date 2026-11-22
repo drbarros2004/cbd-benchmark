@@ -432,3 +432,8 @@ body:has(.slidev-layout.end):not(:has([style*='display: none'] .slidev-layout.en
 .slidev-layout.default li + li {
   margin-top: 0.6rem;
 }
+
+/* texto logo abaixo de um gráfico de barras: afastado da legenda do gráfico */
+.slidev-layout .barras + .legend {
+  margin-top: 1.4rem;
+}

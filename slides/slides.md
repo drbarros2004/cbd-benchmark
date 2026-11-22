@@ -219,6 +219,10 @@ class: top
 
 # Tamanho e função do hash
 
+<style scoped>
+.barras + .legend { margin-top: 0.6rem; }
+</style>
+
 <div class="lead">Buckets com 20% de folga; o CRC32 deixa o overflow de uma função uniforme.</div>
 
 <div class="formula-box">
