@@ -1,0 +1,407 @@
+{
+ "grande-heaps": [
+  {
+   "label": "Nested-loop",
+   "measured": 92882,
+   "estimated": 92882,
+   "series": null
+  },
+  {
+   "label": "Sort-merge",
+   "measured": 16456,
+   "estimated": 16254,
+   "series": null
+  },
+  {
+   "label": "Hash join",
+   "measured": 12584,
+   "estimated": 11670,
+   "series": null
+  }
+ ],
+ "grande-organizadas": [
+  {
+   "label": "Sort-merge, dois heaps",
+   "measured": 16456,
+   "estimated": 16254,
+   "series": null
+  },
+  {
+   "label": "Sort-merge, duas B+ por DRE",
+   "measured": 3374,
+   "estimated": 3370,
+   "series": null
+  },
+  {
+   "label": "Hash join, dois heaps",
+   "measured": 12584,
+   "estimated": 11670,
+   "series": null
+  },
+  {
+   "label": "Hash join, dois hashes por DRE",
+   "measured": 3268,
+   "estimated": 3268,
+   "series": null
+  }
+ ],
+ "grande-piora": [
+  {
+   "label": "Nested-loop, dois heaps",
+   "measured": 92882,
+   "estimated": 92882,
+   "series": null
+  },
+  {
+   "label": "Nested-loop, duas B+ por DRE",
+   "measured": 195047,
+   "estimated": 194857,
+   "series": null
+  },
+  {
+   "label": "Sort-merge, dois heaps",
+   "measured": 16456,
+   "estimated": 16254,
+   "series": null
+  },
+  {
+   "label": "Sort-merge, Inscrição pelo índice",
+   "measured": 223562,
+   "estimated": 225875,
+   "series": null
+  }
+ ],
+ "pequena-grande": [
+  {
+   "label": "Nested-loop",
+   "measured": 908,
+   "estimated": 908,
+   "series": null
+  },
+  {
+   "label": "Sort-merge",
+   "measured": 6461,
+   "estimated": 6352,
+   "series": null
+  },
+  {
+   "label": "Hash join",
+   "measured": 908,
+   "estimated": 908,
+   "series": null
+  }
+ ],
+ "igualdade": [
+  {
+   "label": "Heap, scan",
+   "measured": 453.4,
+   "estimated": 454,
+   "series": null
+  },
+  {
+   "label": "B+ por DRE",
+   "measured": 3.0,
+   "estimated": 3,
+   "series": null
+  },
+  {
+   "label": "Hash por DRE",
+   "measured": 1.3,
+   "estimated": 2,
+   "series": null
+  },
+  {
+   "label": "Heap com índice hash",
+   "measured": 2.0,
+   "estimated": 2,
+   "series": null
+  }
+ ],
+ "faixa-1": [
+  {
+   "label": "B+ por CR",
+   "measured": 15.0,
+   "estimated": 15,
+   "series": null
+  },
+  {
+   "label": "Heap com índice B+ em CR",
+   "measured": 272.0,
+   "estimated": 276,
+   "series": null
+  },
+  {
+   "label": "Heap, scan",
+   "measured": 907.0,
+   "estimated": 907,
+   "series": null
+  },
+  {
+   "label": "Hash por CR, scan",
+   "measured": 1701.0,
+   "estimated": 1701,
+   "series": null
+  }
+ ],
+ "faixa-50": [
+  {
+   "label": "B+ por CR",
+   "measured": 664.0,
+   "estimated": 664,
+   "series": null
+  },
+  {
+   "label": "Heap, scan",
+   "measured": 907.0,
+   "estimated": 907,
+   "series": null
+  },
+  {
+   "label": "Heap com índice B+ em CR",
+   "measured": 10348.0,
+   "estimated": 10541,
+   "series": null
+  }
+ ],
+ "bplus-folhas": [
+  {
+   "label": "Heap de Aluno",
+   "measured": 907,
+   "estimated": null,
+   "series": null
+  },
+  {
+   "label": "Folhas da B+ por DRE",
+   "measured": 1311,
+   "estimated": null,
+   "series": null
+  }
+ ],
+ "hash-overflow": [
+  {
+   "label": "Hash por DRE, função uniforme",
+   "measured": 181,
+   "estimated": null,
+   "series": "b"
+  },
+  {
+   "label": "Hash por DRE, CRC32",
+   "measured": 188,
+   "estimated": null,
+   "series": "a"
+  },
+  {
+   "label": "Hash por CR, CRC32",
+   "measured": 612,
+   "estimated": null,
+   "series": "a"
+  }
+ ],
+ "pares-politica": {
+  "de": "LRU",
+  "para": "MRU",
+  "itens": [
+   {
+    "label": "Nested-loop",
+    "de": 92882,
+    "para": 91907
+   },
+   {
+    "label": "Faixa pelo índice",
+    "de": 12896,
+    "para": 30283
+   }
+  ]
+ },
+ "pares-ocupacao": {
+  "de": "após a carga",
+  "para": "após a manutenção",
+  "itens": [
+   {
+    "label": "Heap",
+    "de": 907,
+    "para": 907
+   },
+   {
+    "label": "Hash por DRE",
+    "de": 1278,
+    "para": 1328
+   },
+   {
+    "label": "B+ por DRE",
+    "de": 1320,
+    "para": 1458
+   }
+  ]
+ },
+ "pares-defeito": {
+  "de": "antes",
+  "para": "depois",
+  "itens": [
+   {
+    "label": "Leituras",
+    "de": 2208,
+    "para": 1501
+   },
+   {
+    "label": "Gravações",
+    "de": 1494,
+    "para": 787
+   }
+  ]
+ },
+ "mapa-juncoes": {
+  "configuracoes": [
+   "sem índice",
+   "B+ na mestre",
+   "hash na mestre",
+   "B+ nas duas",
+   "hash nas duas",
+   "B+ na mestre + índice secundário",
+   "hash na mestre + índice secundário",
+   "índice secundário nas duas"
+  ],
+  "algoritmos": [
+   "Nested-loop",
+   "Sort-merge",
+   "Hash join"
+  ],
+  "tamanhos": [
+   {
+    "titulo": "pequena ⋈ pequena",
+    "valores": [
+     [
+      10,
+      32,
+      10
+     ],
+     [
+      10,
+      29,
+      10
+     ],
+     [
+      29,
+      51,
+      29
+     ],
+     [
+      13,
+      13,
+      13
+     ],
+     [
+      40,
+      62,
+      30
+     ],
+     [
+      10,
+      21,
+      10
+     ],
+     [
+      29,
+      43,
+      29
+     ],
+     [
+      10,
+      24,
+      10
+     ]
+    ]
+   },
+   {
+    "titulo": "pequena ⋈ grande",
+    "valores": [
+     [
+      908,
+      6461,
+      908
+     ],
+     [
+      908,
+      6458,
+      908
+     ],
+     [
+      927,
+      6480,
+      2791
+     ],
+     [
+      1298,
+      1298,
+      1298
+     ],
+     [
+      931,
+      6402,
+      921
+     ],
+     [
+      908,
+      8202,
+      908
+     ],
+     [
+      927,
+      8224,
+      2791
+     ],
+     [
+      908,
+      8205,
+      908
+     ]
+    ]
+   },
+   {
+    "titulo": "grande ⋈ grande",
+    "valores": [
+     [
+      92882,
+      16456,
+      12584
+     ],
+     [
+      134323,
+      11314,
+      12982
+     ],
+     [
+      131457,
+      16881,
+      12954
+     ],
+     [
+      195047,
+      3374,
+      13628
+     ],
+     [
+      184449,
+      17620,
+      3268
+     ],
+     [
+      134323,
+      218445,
+      12982
+     ],
+     [
+      131457,
+      223987,
+      12954
+     ],
+     [
+      92882,
+      223562,
+      12584
+     ]
+    ]
+   }
+  ]
+ }
+}
