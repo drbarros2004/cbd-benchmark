@@ -112,7 +112,7 @@ class: top
 </div>
 
 <Footnotes separator>
-<Footnote><sup>*</sup> Mais Professor, que só torna orientador e professor da turma chaves estrangeiras e não entra nas medições.</Footnote>
+<Footnote><sup>*</sup> Há também a tabela Professor, que existe só para que orientador e professor da turma sejam chaves estrangeiras; ela não entra nas medições.</Footnote>
 </Footnotes>
 
 ---
@@ -286,21 +286,25 @@ Sobre a árvore B+ por DRE, a referência é o DRE, porque o registro muda de fo
 # Matriz de experimentos
 
 <style scoped>
-td + td { white-space: nowrap; }
+td, th { padding-top: 0.32rem; padding-bottom: 0.32rem; }
 </style>
 
 <div class="lead">8 configurações × 3 algoritmos × 3 tamanhos de junção, mais as seleções em Aluno.</div>
 
-| Mestre ↓ e detalhe → | heap | heap com índice secundário B+ | mesma organização da mestre |
-|---|---|---|---|
-| **heap** | sem índice | | |
-| **heap com índice secundário hash** | | índice secundário nas duas | |
-| **árvore B+ pela chave** | B+ na mestre | B+ na mestre + índice secundário | B+ nas duas |
-| **hash pela chave** | hash na mestre | hash na mestre + índice secundário | hash nas duas |
+| Configuração | Mestre (chave primária) | Detalhe (chave estrangeira) |
+|---|---|---|
+| sem índice | heap | heap |
+| B+ na mestre | árvore B+ pela chave | heap |
+| hash na mestre | hash pela chave | heap |
+| B+ nas duas | árvore B+ pela chave | árvore B+ pela chave estrangeira |
+| hash nas duas | hash pela chave | hash pela chave estrangeira |
+| B+ na mestre + índice secundário | árvore B+ pela chave | heap com índice secundário B+ |
+| hash na mestre + índice secundário | hash pela chave | heap com índice secundário B+ |
+| índice secundário nas duas | heap com índice secundário hash | heap com índice secundário B+ |
 
 <div class="legend">
 
-Junções de mestre e detalhe: Curso ⋈ Disciplina, Curso ⋈ Aluno e Aluno ⋈ Inscrição. Comparamos o resultado de cada medição com o da mesma consulta em SQL, executada no SQLite.
+Junções: Curso ⋈ Disciplina, Curso ⋈ Aluno e Aluno ⋈ Inscrição. Comparamos o resultado de cada medição com o da mesma consulta em SQL, executada no SQLite.
 
 </div>
 
