@@ -58,6 +58,8 @@ Cada célula é uma medição; quanto mais escura, mais blocos, numa escala loga
 > - **2.791, hash join em "hash na mestre", pequena ⋈ grande.** Em hash, Curso ocupa 20 buckets, um bloco cada, e não cabe mais na área de trabalho; o hash join precisa particionar as duas tabelas, e a fórmula prevê o mesmo (2.841). O nested-loop escapa disso porque só 10 buckets têm cursos.
 > - **13.628, hash join em "B+ nas duas", grande ⋈ grande.** O hash join não usa a ordem da árvore B+ e particiona as folhas, que são cerca de 45% maiores que os heaps; por isso custa mais que os 12.584 em heaps.
 
+> **Em aberto.** A explicação do 13.628 diz por que ele custa mais que em heaps, mas não por que fica 19% abaixo do estimado (16.910).
+
 ## O que cada algoritmo aproveita
 
 O nested-loop em blocos lê as duas tabelas inteiras em qualquer configuração. O sort-merge não precisa ordenar o lado que está numa árvore B+, que já está em ordem, e lê a detalhe pelo índice secundário quando ele existe, em vez de ordená-la; um hash não guarda ordem e precisa ser ordenado. O hash join só aproveita quando as duas tabelas estão em hash com os mesmos buckets, que viram as partições. Por isso, no mapa, as configurações com índice secundário dão, no nested-loop e no hash join, os mesmos números das configurações sem ele.
@@ -94,6 +96,8 @@ Mesmo gráfico do slide anterior, agora com metade dos alunos. O índice secund�
 
 Das 84 medições de junção e de faixa, 58 ficam a até 5% do custo estimado, e quase todas as diferenças grandes ficam abaixo dele: as fórmulas supõem que todo acesso vai ao disco, e a implementação aproveita o que já está no pool ou nos blocos. As 26 de fora se agrupam em poucas causas. No sort-merge pelo índice secundário, o índice foi montado varrendo o heap, então as referências de cada curso estão em ordem física, e leituras seguidas caem no mesmo bloco. Nas configurações com hash, o estimado conta todos os blocos do arquivo, inclusive buckets vazios e a folga de 20%, mas a ordenação grava runs com blocos cheios, o nested-loop agrupa só os registros e o hash join pula o bucket vazio. Na faixa larga pelo índice em CR, com Aluno em árvore B+ por DRE, a fórmula supõe que cada descida da árvore lê do disco, mas a raiz e os nós internos ficam no pool: medimos 12.896 contra 30.660 estimados. Guardem esse número para o próximo slide. As outras nove diferenças são pequenas.
 
+> **Em aberto.** Não procuramos a causa das 9 diferenças restantes, entre 5% e 19% do estimado.
+
 ## Política de substituição
 
 Toda a matriz roda com LRU; aqui comparamos com a MRU em dois casos. No nested-loop, Inscrição é relida inteira a cada passada, e a MRU guarda 15 blocos dela de uma passada para outra: poupa 1%. Na faixa larga pelo índice, com Aluno em árvore B+ por DRE, cada aluno desce a árvore desde a raiz; a LRU mantém a raiz e os nós internos no pool, e 58% das requisições acertam no pool. A MRU expulsa esses nós logo depois do uso, a taxa de acerto cai para 1%, e a medida sobe para 30.283, perto dos 30.660 estimados no slide anterior: é exatamente o caso em que toda descida vai ao disco. Por isso mantivemos a LRU.
@@ -117,6 +121,8 @@ O código foi gerado pela IA e revisado pelo grupo. Cada saída da IA entrou num
 ## Testes de estresse
 
 Cada caso de estresse força uma condição-limite, como NULL no campo da junção, overflow longo no hash ou área de trabalho mínima, e roda na versão gerada e na corrigida. No gráfico estão os casos em que a correção mais reduziu as leituras. A igualdade na árvore B+ caía num scan e passou a descer a árvore: de 659 para 3 leituras. O hash join gravava nas partições as linhas com chave nula, que não casam com nenhuma, e agora as descarta antes. A busca no hash com overflow longo caía num scan e passou a percorrer só a cadeia do bucket. Outros cinco casos falhavam ou davam um resultado diferente do da mesma consulta no SQLite, quatro deles por causa de NULL. Um caso, o hash join com chave frequente, lê um pouco mais na versão corrigida; a tabela completa está no apêndice.
+
+> **Em aberto.** O hash join com chave frequente lê mais na versão corrigida (1.580 → 1.669), e ainda não sabemos por quê.
 
 ## Um defeito corrigido
 
