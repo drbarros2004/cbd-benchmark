@@ -26,13 +26,17 @@ fonts:
 
 Uma bancada que conta os blocos transferidos em cada configuração de armazenamento
 
-<div class="autores">
-<span>Daniel Rebouças de Sousa Barros</span><span>123273542</span>
-<span>Hugo Leandro Antunes</span><span>123143543</span>
-<span>Jeson Wen Chen</span><span>123051893</span>
-<span>João Batista Brasil Junior</span><span>121091172</span>
-<span>Pedro Cintra Silveira</span><span>123419342</span>
-</div>
+<table class="autores">
+<caption>Aluno</caption>
+<thead><tr><th>nome</th><th>dre</th></tr></thead>
+<tbody>
+<tr><td>Daniel Rebouças de Sousa Barros</td><td>123273542</td></tr>
+<tr><td>Hugo Leandro Antunes</td><td>123143543</td></tr>
+<tr><td>Jeson Wen Chen</td><td>123051893</td></tr>
+<tr><td>João Batista Brasil Junior</td><td>121091172</td></tr>
+<tr><td>Pedro Cintra Silveira</td><td>123419342</td></tr>
+</tbody>
+</table>
 
 <div class="instituicao">
 Universidade Federal do Rio de Janeiro<br />
@@ -102,6 +106,7 @@ class: top
 
 - Em laranja, as três junções medidas.
 - Seleções em Aluno: igualdade em DRE e faixa em CR.
+- Campos de alta cardinalidade, como DRE e CPF, e de baixa, como sexo e curso.
 
 </div>
 </div>
@@ -158,6 +163,7 @@ As linhas de cada tabela são embaralhadas, e o heap não fica em ordem de nenhu
 <div>
 
 - Bloco de 4 KB; cada página do pool guarda um bloco.
+- Uma página só expulsa outra da mesma área.
 - A área de trabalho guarda o que o operador segura ou cria: a relação externa do nested-loop, as partições do hash join e as ordenações.
 - LRU em todas as áreas.
 - Antes de cada medição, o pool é esvaziado, menos o catálogo.
@@ -280,25 +286,21 @@ Sobre a árvore B+ por DRE, a referência é o DRE, porque o registro muda de fo
 # Matriz de experimentos
 
 <style scoped>
-td, th { padding-top: 0.32rem; padding-bottom: 0.32rem; }
+td + td { white-space: nowrap; }
 </style>
 
 <div class="lead">8 configurações × 3 algoritmos × 3 tamanhos de junção, mais as seleções em Aluno.</div>
 
-| Configuração | Mestre (chave primária) | Detalhe (chave estrangeira) |
-|---|---|---|
-| sem índice | heap | heap |
-| B+ na mestre | árvore B+ pela chave | heap |
-| hash na mestre | hash pela chave | heap |
-| B+ nas duas | árvore B+ pela chave | árvore B+ pela chave estrangeira |
-| hash nas duas | hash pela chave | hash pela chave estrangeira |
-| B+ na mestre + índice secundário | árvore B+ pela chave | heap com índice secundário B+ |
-| hash na mestre + índice secundário | hash pela chave | heap com índice secundário B+ |
-| índice secundário nas duas | heap com índice secundário hash | heap com índice secundário B+ |
+| Mestre ↓ e detalhe → | heap | heap com índice secundário B+ | mesma organização da mestre |
+|---|---|---|---|
+| **heap** | sem índice | | |
+| **heap com índice secundário hash** | | índice secundário nas duas | |
+| **árvore B+ pela chave** | B+ na mestre | B+ na mestre + índice secundário | B+ nas duas |
+| **hash pela chave** | hash na mestre | hash na mestre + índice secundário | hash nas duas |
 
 <div class="legend">
 
-Junções: Curso ⋈ Disciplina, Curso ⋈ Aluno e Aluno ⋈ Inscrição. Comparamos o resultado de cada medição com o da mesma consulta em SQL, executada no SQLite.
+Junções de mestre e detalhe: Curso ⋈ Disciplina, Curso ⋈ Aluno e Aluno ⋈ Inscrição. Comparamos o resultado de cada medição com o da mesma consulta em SQL, executada no SQLite.
 
 </div>
 

@@ -392,20 +392,36 @@ body:has(.slidev-layout.end):not(:has([style*='display: none'] .slidev-layout.en
   background: var(--c-orange);
 }
 
-.autores {
-  display: grid;
-  grid-template-columns: max-content max-content;
-  column-gap: 2rem;
-  row-gap: 0.15rem;
-  align-items: baseline;
-  margin-top: 1.8rem;
-  font-size: 1rem;
-  color: var(--c-navy);
+.slidev-layout table.autores {
+  width: auto;
+  margin-top: 1.6rem;
+  border: 2px solid var(--c-navy);
+  font-size: 0.95rem;
 }
 
-.autores span:nth-child(even) {
+.autores caption {
+  caption-side: top;
+  padding: 0.3rem 0.75rem;
+  background: var(--c-navy);
+  color: white;
+  font-weight: 700;
+  text-align: left;
+}
+
+.slidev-layout .autores th {
+  background: var(--c-soft);
+  color: var(--c-navy);
   font-family: var(--slidev-code-font-family, monospace);
-  font-size: 0.9rem;
+  font-weight: 400;
+}
+
+.slidev-layout .autores th,
+.slidev-layout .autores td {
+  padding: 0.2rem 0.75rem;
+}
+
+.autores td:last-child {
+  font-family: var(--slidev-code-font-family, monospace);
   color: #475569;
 }
 
