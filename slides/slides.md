@@ -84,7 +84,7 @@ Novembro de 2026
 
 | Decisão | Por quê |
 |---|---|
-| Python | a linguagem que todo o grupo lê e revisa; a velocidade não muda a contagem de blocos |
+| Python | a linguagem com que o grupo tem mais familiaridade; a velocidade não muda a contagem de blocos |
 | Disco simulado em arquivos, com blocos de 4 KB | um arquivo por tabela, índice ou partição, lido e gravado só pelo gerente de arquivos |
 | Operações como iteradores open/next/close | o resultado sai uma linha por vez, sem ser guardado em memória |
 
