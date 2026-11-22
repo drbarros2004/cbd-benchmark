@@ -21,6 +21,12 @@ A bancada passa às fórmulas os blocos que um scan lê: num hash, todos os buck
 
 A diferença fica explicada aqui, e o código continua como está. Igualar a fórmula pediria dois parâmetros por arquivo, os blocos lidos e os blocos com registros, e uma nova medição da matriz. Mudar o operador para contar os buckets vazios o afastaria do algoritmo do livro.
 
+## Interna que cabe na área de dados
+
+No nested-loop em blocos, a externa ocupa *M* − 2 frames de `WORK`, e a interna é lida de passagem pela área `DATA`, que tem 16 frames. Se a interna tem até 16 blocos, a primeira passada a deixa inteira no pool, e as passadas seguintes só encontram acertos. O medido cai então para *b_r* + *b_s*, o melhor caso do livro (Silberschatz, seção 15.5.2, p. 706), enquanto a fórmula continua cobrando ⌈*b_r* / (*M* − 2)⌉ leituras da interna. A diferença não seria erro de contagem. Nenhuma junção da matriz cai nesse caso: em todas as que fazem mais de uma passada, a interna tem 20 blocos ou mais. Por isso a fórmula fica como está.
+
+Com `MRU` na área de dados, o caso intermediário aparece mesmo com a interna grande. A `MRU` descarta o bloco mais recente e preserva os primeiros blocos da interna de uma passada para a seguinte. Em `Aluno` ⋈ `Inscrição`, as 65 passadas sobre os 1.415 blocos de `Inscrição` têm 975 acertos, cerca de 15 por passada depois da primeira. O medido fica 975 leituras abaixo da fórmula, que a `LRU` iguala.
+
 ## Protocolo de medição e registro em CSV
 
 Antes de medir uma primitiva, o orquestrador executa `force_write()` e esvazia as áreas `DATA`, `INDEX` e `WORK`, mantendo `CATALOG` carregado para não contaminar a operação com páginas residuais nem cobrar leituras de catálogo fora das fórmulas. Em seguida, captura o retrato inicial dos contadores, mede `open()` (fase bloqueante de ordenação ou particionamento), consome todo o iterador via `next()` sem materializar o resultado em memória, fecha com `close()` e força a gravação final antes do retrato de encerramento.
