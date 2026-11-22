@@ -92,7 +92,7 @@ class: top
 
 - Em laranja, as três junções medidas.
 - Seleções em Aluno: igualdade em DRE e faixa em CR.
-- Campos de alta cardinalidade, como DRE e CPF, e de baixa, como sexo e curso.
+- Campos de alta cardinalidade, como DRE e CPF.
 
 </div>
 </div>
@@ -501,10 +501,6 @@ As 9 restantes ficam entre 5% e 19% do estimado; nas tabelas pequenas, a diferen
 
 </div>
 
-<Footnotes separator>
-<Footnote :number="1">Silberschatz, 7ª ed., cap. 15.</Footnote>
-</Footnotes>
-
 ---
 class: top
 ---
@@ -553,6 +549,32 @@ class: top
 
 </div>
 </div>
+
+---
+
+# Recomendações para junções
+
+<div class="lead">Organização primária, índices e algoritmo conforme o tamanho das tabelas.</div>
+
+| Carga | Recomendação | Blocos transferidos |
+|---|---|---|
+| Junção frequente de duas tabelas grandes pela chave | organizar as duas pelo campo da junção: sort-merge sobre árvores B+, ou hash join sobre hashes com o mesmo número de buckets | 3.374 e 3.268, contra 12.584 em heaps |
+| Duas tabelas grandes em heap | hash join | 12.584, contra 16.456 no sort-merge e 92.882 no nested-loop |
+| Uma das tabelas cabe na área de trabalho | nested-loop com a menor como externa, ou hash join com ela como construção, se ela não estiver em hash | 908, contra 6.461 no sort-merge e 2.791 no hash join com Curso em hash |
+| Detalhe com índice secundário na chave estrangeira | ordenar a detalhe em vez de lê-la pelo índice | cerca de 220 mil pelo índice, contra 11 mil a 17 mil ordenando |
+
+---
+
+# Recomendações para seleções e buffer pool
+
+<div class="lead">Caminho de acesso conforme a seletividade, e a política de substituição.</div>
+
+| Carga | Recomendação | Leituras de blocos |
+|---|---|---|
+| Igualdade na chave | hash ou árvore B+ pela chave; em heap, índice secundário hash | 1,3, 3 e 2, contra 453 no scan |
+| Faixa seletiva, cerca de 1% | árvore B+ pelo campo; índice secundário B+ como alternativa | 15 e 272, contra 907 no scan |
+| Faixa larga, cerca de 50% | árvore B+ pelo campo, ou scan; índice secundário não | 664 e 907, contra 10.348 pelo índice |
+| Buffer pool | LRU, com áreas fixas por tipo de página | com MRU: 91.907 em vez de 92.882 no nested-loop, mas 30.283 em vez de 12.896 na faixa larga com Aluno em B+ por DRE |
 
 ---
 
@@ -619,32 +641,6 @@ Cada correção registra o defeito, como foi encontrado e qual regra violava. Te
 Cada lote da lista completava o último bloco da partição, já expulso pela LRU, que era lido e gravado de novo. As duas versões devolviam o mesmo resultado; o defeito apareceu ao comparar a contagem com o custo estimado. Ele violava a regra de que as junções usam no máximo as $M$ páginas da área de trabalho.
 
 </div>
-
----
-
-# Recomendações para junções
-
-<div class="lead">Organização primária, índices e algoritmo conforme o tamanho das tabelas.</div>
-
-| Carga | Recomendação | Blocos transferidos |
-|---|---|---|
-| Junção frequente de duas tabelas grandes pela chave | organizar as duas pelo campo da junção: sort-merge sobre árvores B+, ou hash join sobre hashes com o mesmo número de buckets | 3.374 e 3.268, contra 12.584 em heaps |
-| Duas tabelas grandes em heap | hash join | 12.584, contra 16.456 no sort-merge e 92.882 no nested-loop |
-| Uma das tabelas cabe na área de trabalho | nested-loop com a menor como externa, ou hash join com ela como construção, se ela não estiver em hash | 908, contra 6.461 no sort-merge e 2.791 no hash join com Curso em hash |
-| Detalhe com índice secundário na chave estrangeira | ordenar a detalhe em vez de lê-la pelo índice | cerca de 220 mil pelo índice, contra 11 mil a 17 mil ordenando |
-
----
-
-# Recomendações para seleções e buffer pool
-
-<div class="lead">Caminho de acesso conforme a seletividade, e a política de substituição.</div>
-
-| Carga | Recomendação | Leituras de blocos |
-|---|---|---|
-| Igualdade na chave | hash ou árvore B+ pela chave; em heap, índice secundário hash | 1,3, 3 e 2, contra 453 no scan |
-| Faixa seletiva, cerca de 1% | árvore B+ pelo campo; índice secundário B+ como alternativa | 15 e 272, contra 907 no scan |
-| Faixa larga, cerca de 50% | árvore B+ pelo campo, ou scan; índice secundário não | 664 e 907, contra 10.348 pelo índice |
-| Buffer pool | LRU, com áreas fixas por tipo de página | com MRU: 91.907 em vez de 92.882 no nested-loop, mas 30.283 em vez de 12.896 na faixa larga com Aluno em B+ por DRE |
 
 ---
 layout: end

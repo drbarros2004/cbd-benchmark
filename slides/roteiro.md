@@ -80,7 +80,7 @@ Duas configurações pioram em vez de ajudar. Com B+ nas duas, o nested-loop nã
 
 ## Seleção por igualdade
 
-Para achar um aluno pelo DRE, o scan para quando encontra o aluno e, em média, lê metade do heap. Qualquer estrutura pelo DRE resolve com poucos blocos: a árvore B+ lê um bloco por nível, o hash lê o bucket e às vezes um de overflow, e o índice hash lê o seu bucket e o bloco do aluno.
+Para achar um aluno pelo DRE, o scan para quando encontra o aluno e, em média, lê metade do heap. Qualquer estrutura pelo DRE resolve com poucos blocos: a árvore B+ lê um bloco por nível, o hash lê o bucket e às vezes um de overflow, e o índice hash lê o seu bucket e o bloco do aluno. O hash mede 1,3 contra 2 estimados porque a fórmula conta um bloco de overflow em toda busca, mas 7 das 10 chaves estão no bloco principal do bucket.
 
 ## Faixa seletiva
 
@@ -102,6 +102,14 @@ Toda a matriz roda com LRU; aqui comparamos com a MRU em dois casos. No nested-l
 
 Removemos 20% dos alunos e inserimos o mesmo número de novos. O heap reaproveita o espaço das remoções e não cresce. A árvore B+ divide folhas nas inserções, mas só funde as que ficam abaixo da metade, e cresce 10%. O hash por DRE cresce 4%, ganhando blocos de overflow.
 
+## Recomendações para junções
+
+Para junções frequentes entre duas tabelas grandes, a melhor escolha é organizar as duas pelo campo da junção: a junção cai para cerca de 3.300 blocos. Se as tabelas ficam em heap, o hash join é o melhor algoritmo. Quando uma tabela cabe na área de trabalho, nested-loop ou hash join leem cada bloco uma vez, desde que a pequena não esteja em hash: em hash, Curso ocupa 20 buckets e o hash join volta a particionar. E um índice secundário na chave estrangeira não deve ser usado para ler a detalhe numa junção: ordenar sai mais barato, de 11 mil a 17 mil blocos contra cerca de 220 mil.
+
+## Recomendações para seleções e buffer pool
+
+Para igualdade na chave, qualquer estrutura pela chave resolve em poucos blocos. Para faixas, a árvore B+ pelo campo é a melhor em qualquer seletividade; o índice secundário só serve para faixas pequenas. No buffer pool, recomendamos LRU com áreas fixas.
+
 ## Revisão do código da IA
 
 O código foi gerado pela IA e revisado pelo grupo. Cada saída da IA entrou num commit próprio, como veio, e cada correção é outro commit que aponta para o que corrige, dizendo qual era o defeito, como foi encontrado e qual regra violava. Além dos testes de propriedade, montamos casos de estresse, que rodam na versão de antes e na de depois de cada correção.
@@ -113,14 +121,6 @@ Cada caso de estresse força uma condição-limite, como NULL no campo da junç�
 ## Um defeito corrigido
 
 Um exemplo em detalhe, numa junção de Turma, com 5 mil turmas, e Inscrição. O hash join gerado juntava as linhas de cada partição numa lista Python, fora do buffer pool, e gravava a lista quando ela completava um bloco. Como o último bloco da partição já estava pela metade, cada lote caía em dois blocos, e o primeiro já tinha sido expulso pela LRU: era lido e gravado de novo. As duas versões devolviam o mesmo resultado, então o defeito só apareceu ao comparar a contagem com o custo estimado. Ele violava a regra de que as junções usam no máximo as M páginas da área de trabalho, sem listas fora dela. O desenho mostra a correção: cada partição grava direto no seu último bloco, que fica pinado na área de trabalho até encher. As leituras caem um terço, e as gravações, metade.
-
-## Recomendações para junções
-
-Para junções frequentes entre duas tabelas grandes, a melhor escolha é organizar as duas pelo campo da junção: a junção cai para cerca de 3.300 blocos. Se as tabelas ficam em heap, o hash join é o melhor algoritmo. Quando uma tabela cabe na área de trabalho, nested-loop ou hash join leem cada bloco uma vez, desde que a pequena não esteja em hash: em hash, Curso ocupa 20 buckets e o hash join volta a particionar. E um índice secundário na chave estrangeira não deve ser usado para ler a detalhe numa junção: ordenar sai mais barato, de 11 mil a 17 mil blocos contra cerca de 220 mil.
-
-## Recomendações para seleções e buffer pool
-
-Para igualdade na chave, qualquer estrutura pela chave resolve em poucos blocos. Para faixas, a árvore B+ pelo campo é a melhor em qualquer seletividade; o índice secundário só serve para faixas pequenas. No buffer pool, recomendamos LRU com áreas fixas.
 
 ## Perguntas
 
