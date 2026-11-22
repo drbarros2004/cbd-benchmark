@@ -147,6 +147,8 @@ class: top
 </div>
 <div>
 
+- Bloco de 4 KB; cada página do pool guarda um bloco.
+- Uma página só expulsa outra da mesma área.
 - A área de trabalho guarda o que o operador segura ou cria: a relação externa do nested-loop, as partições do hash join e as ordenações.
 - LRU em todas as áreas.
 - Antes de cada medição, o pool é esvaziado, menos o catálogo.
@@ -260,7 +262,7 @@ class: top
 
 - Cada valor de CR aparece uma vez na folha e aponta para a lista dos alunos com ele: 961 blocos de lista, um por valor.
 - Com o heap embaralhado, cada referência cai num bloco diferente.
-- Sobre a árvore B+ por DRE, a referência é o DRE, e cada leitura desce a árvore.
+- Sobre a árvore B+ por DRE, a referência é o DRE, porque o registro muda de folha nas divisões; cada leitura desce a árvore.
 
 </div>
 </div>
@@ -535,7 +537,7 @@ class: top
 
 <div class="legend">
 
-Cada correção registra o defeito, como foi encontrado e qual regra violava.
+Cada correção registra o defeito, como foi encontrado e qual regra violava. Testes de propriedade (Hypothesis) cobrem a árvore B+, o buffer pool e a ordenação.
 
 </div>
 
@@ -556,7 +558,6 @@ Cada correção registra o defeito, como foi encontrado e qual regra violava.
 
 - Cinco casos falhavam ou davam resultado diferente do da mesma consulta no SQLite; quatro deles tinham NULL no campo da junção, da faixa ou da ordenação.
 - Ao lado, os casos em que a correção mais reduziu as leituras.
-- Os 16 casos estão no apêndice.
 
 </div>
 </div>
@@ -582,7 +583,7 @@ Cada correção registra o defeito, como foi encontrado e qual regra violava.
 
 <div class="legend">
 
-Cada lote da lista completava o último bloco da partição, já expulso pela LRU, que era lido e gravado de novo.
+Cada lote da lista completava o último bloco da partição, já expulso pela LRU, que era lido e gravado de novo. O resultado da junção era o mesmo nas duas versões; só a contagem mudava.
 
 </div>
 
