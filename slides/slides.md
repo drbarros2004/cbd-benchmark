@@ -399,7 +399,7 @@ Nas árvores B+ por DRE, as duas tabelas já estão em ordem; nos hashes por DRE
 
 ---
 
-# Configurações que pioram
+# O preço da árvore B+ e do índice
 
 <div class="lead">O nested-loop dobra com árvores B+; o sort-merge pelo índice custa 14 vezes mais.</div>
 

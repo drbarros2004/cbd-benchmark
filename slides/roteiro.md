@@ -74,7 +74,7 @@ Ainda sem índice, agora com uma tabela pequena. Curso tem um bloco e cabe na á
 
 Quando as duas tabelas já estão organizadas por DRE, o sort-merge não precisa ordenar, porque as árvores B+ já estão em ordem, e o hash join não precisa particionar, porque os buckets dos dois hashes já são as partições. A junção lê cada tabela uma vez e cai de 12 a 16 mil blocos para cerca de 3.300.
 
-## Configurações que pioram
+## O preço da árvore B+ e do índice
 
 Duas configurações pioram em vez de ajudar. Com B+ nas duas, o nested-loop não usa a ordem da árvore e lê as folhas, que são 45% maiores que o heap; como ele relê Inscrição a cada passada sobre Aluno, os dois aumentos se multiplicam, 1,45 vezes 1,45, e o custo dobra. Com índice secundário nas duas, o sort-merge evita ordenar Inscrição, mas lê um bloco de dados por inscrição, cerca de 200 mil leituras, 14 vezes o custo em heaps.
 
