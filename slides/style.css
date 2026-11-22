@@ -370,3 +370,9 @@
 body:has(.slidev-layout.end):not(:has([style*='display: none'] .slidev-layout.end)) .absolute.p-2.text-xs {
   color: white;
 }
+
+/* tópicos mais espaçados nos slides com lista ao lado da figura */
+.two-cols.schema li,
+.two-cols.config li {
+  margin-bottom: 0.7rem;
+}

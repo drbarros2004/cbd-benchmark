@@ -70,6 +70,19 @@ Prof. Milton Ramirez - Novembro de 2026
 
 
 ---
+
+# Implementação
+
+<div class="lead">Python, disco simulado em arquivos e uma execução por medição.</div>
+
+| Decisão | Por quê |
+|---|---|
+| Python 3.12 | a medida é o número de blocos, que não depende da velocidade da linguagem, e todo o grupo lê e revisa Python |
+| Disco simulado: um arquivo do sistema operacional por tabela, índice ou partição, em blocos de 4 KB | o bloco *n* fica na posição *n* × 4 KB, e cada leitura ou gravação de bloco passa por um único gerente de arquivos |
+| Operações como iteradores open/next/close | o resultado sai uma linha por vez, sem ficar guardado em memória fora do buffer pool |
+| Uma execução por medição | com a base gerada por seed fixa, a contagem de blocos é a mesma em toda repetição |
+
+---
 class: top
 ---
 
@@ -109,7 +122,7 @@ class: top
 </div>
 <div class="legend">
 
-O CR segue uma distribuição normal com média 5: CR < 5 devolve cerca de metade dos alunos, e CR > 9, cerca de 1%.
+O CR é gerado em torno de uma distribuição normal com média 5 e desvio padrão 1,7. Pela simetria, CR < 5 devolve cerca de metade dos alunos; o 9 fica 2,35 desvios padrão acima da média, e CR > 9 devolve cerca de 1%.
 
 As linhas de cada tabela são embaralhadas, e o heap não fica em ordem de nenhum campo.
 
@@ -218,7 +231,7 @@ Cada aluno entra pela inserção comum, que divide a folha cheia em duas. Com in
 
 $$\text{buckets} = \left\lceil \frac{n_r}{f_r} \cdot 1{,}2 \right\rceil = \lceil 907 \cdot 1{,}2 \rceil = 1.089$$
 
-<Barras nome="hash-overflow" unidade="blocos de overflow" />
+<Barras nome="hash-overflow" unidade="blocos de overflow" :series="{ a: 'CRC32', b: 'função uniforme' }" />
 
 <div class="legend">
 
@@ -236,7 +249,7 @@ class: top
 
 # Índice secundário
 
-<div class="lead">Uma entrada por valor de CR, com a lista de referências: cada aluno da faixa custa um bloco de dados.</div>
+<div class="lead">Uma entrada por valor de CR; cada aluno da faixa custa um bloco de dados.</div>
 
 <div class="two-cols side-chart">
 <div>
@@ -246,11 +259,11 @@ class: top
 </div>
 <div class="legend">
 
-A folha guarda cada valor de CR uma vez, e as referências dos alunos com esse CR ficam numa lista, em blocos próprios. O índice de Aluno tem 6 folhas e 961 blocos de lista, um por valor de CR.
+Cada valor de CR aparece uma vez na folha e aponta para a lista dos alunos com ele: 961 blocos de lista, um por valor.
 
-Como o heap está embaralhado, alunos de CR vizinho estão em blocos diferentes, e cada referência custa a leitura de um bloco.
+Com o heap embaralhado, cada referência cai num bloco diferente.
 
-Com Aluno organizado numa árvore B+ por DRE, um registro muda de folha quando ela se divide. Por isso a referência guardada é o DRE, e cada leitura desce a árvore desde a raiz.
+Sobre a árvore B+ por DRE, a referência é o DRE, porque o registro muda de folha nas divisões; cada leitura desce a árvore.
 
 </div>
 </div>
@@ -263,15 +276,22 @@ Com Aluno organizado numa árvore B+ por DRE, um registro muda de folha quando e
 
 # Matriz de experimentos
 
+<style scoped>
+td, th { padding-top: 0.32rem; padding-bottom: 0.32rem; }
+</style>
+
 <div class="lead">8 configurações × 3 algoritmos × 3 tamanhos de junção, mais as seleções em Aluno.</div>
 
 | Configuração | Mestre (chave primária) | Detalhe (chave estrangeira) |
 |---|---|---|
-| Sem índice | heap | heap |
-| Organização primária na mestre | árvore B+ ou hash pela chave | heap |
-| Organização primária nas duas | árvore B+ ou hash pela chave | árvore B+ ou hash pela chave estrangeira |
-| Organização primária e índice secundário | árvore B+ ou hash pela chave | heap com índice secundário B+ |
-| Índice secundário nas duas | heap com índice secundário hash | heap com índice secundário B+ |
+| sem índice | heap | heap |
+| B+ na mestre | árvore B+ pela chave | heap |
+| hash na mestre | hash pela chave | heap |
+| B+ nas duas | árvore B+ pela chave | árvore B+ pela chave estrangeira |
+| hash nas duas | hash pela chave | hash pela chave estrangeira |
+| B+ na mestre + índice secundário | árvore B+ pela chave | heap com índice secundário B+ |
+| hash na mestre + índice secundário | hash pela chave | heap com índice secundário B+ |
+| índice secundário nas duas | heap com índice secundário hash | heap com índice secundário B+ |
 
 <div class="legend">
 

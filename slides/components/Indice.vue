@@ -12,9 +12,10 @@ const heap = [40, 250, 460] // blocos espalhados do heap embaralhado
     </defs>
 
     <text x="0" y="22" class="titulo">Folha do índice</text>
-    <g v-for="(v, i) in ['9,10', '9,12', '9,15']" :key="v">
+    <!-- a célula destacada vem por último, para a borda dela ficar por cima das vizinhas -->
+    <g v-for="i in [0, 2, 1]" :key="i">
       <rect :x="i * 90" y="34" width="90" height="44" :class="i === 1 ? 'caixa destaque' : 'caixa'" />
-      <text :x="i * 90 + 45" y="63" text-anchor="middle" class="valor">{{ v }}</text>
+      <text :x="i * 90 + 45" y="63" text-anchor="middle" class="valor">{{ ['9,10', '9,12', '9,15'][i] }}</text>
     </g>
 
     <text x="330" y="94" class="titulo">Lista de 9,12</text>
@@ -24,9 +25,9 @@ const heap = [40, 250, 460] // blocos espalhados do heap embaralhado
     </g>
     <path d="M135 80 V128 H326" class="fio" marker-end="url(#seta)" />
 
-    <g v-for="x in heap" :key="x">
+    <g v-for="(x, i) in heap" :key="x">
       <rect :x="x" y="206" width="100" height="50" class="caixa bloco" />
-      <line x1="445" y1="152" :x2="x + 50" y2="202" class="fio" marker-end="url(#seta)" />
+      <line :x1="368 + i * 77" y1="152" :x2="x + 50" y2="202" class="fio" marker-end="url(#seta)" />
     </g>
     <text x="0" y="288" class="titulo">Heap de Aluno, em ordem aleatória</text>
   </svg>

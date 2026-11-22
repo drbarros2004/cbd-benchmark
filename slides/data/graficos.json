@@ -141,19 +141,19 @@
  ],
  "hash-overflow": [
   {
-   "label": "Hash por DRE, função uniforme",
+   "label": "Hash por DRE",
    "measured": 181,
    "estimated": null,
    "series": "b"
   },
   {
-   "label": "Hash por DRE, CRC32",
+   "label": "Hash por DRE",
    "measured": 188,
    "estimated": null,
    "series": "a"
   },
   {
-   "label": "Hash por CR, CRC32",
+   "label": "Hash por CR",
    "measured": 612,
    "estimated": null,
    "series": "a"

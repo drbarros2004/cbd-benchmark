@@ -324,9 +324,9 @@ def slide_data() -> None:
             ("Folhas da B+ por DRE", leaves, None, None),
         ],
         "hash-overflow": [
-            ("Hash por DRE, função uniforme", predicted, None, "b"),
-            ("Hash por DRE, CRC32", int(hashed["overflow_blocks"]), None, "a"),
-            ("Hash por CR, CRC32", by_cr, None, "a"),
+            ("Hash por DRE", predicted, None, "b"),
+            ("Hash por DRE", int(hashed["overflow_blocks"]), None, "a"),
+            ("Hash por CR", by_cr, None, "a"),
         ],
     }
     out = {

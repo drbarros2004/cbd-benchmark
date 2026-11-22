@@ -17,7 +17,7 @@ const numero = (valor: number) => valor.toLocaleString('pt-BR', { maximumFractio
 
 <template>
   <div class="barras">
-    <div v-for="b in barras" :key="b.label" class="linha">
+    <div v-for="(b, i) in barras" :key="i" class="linha">
       <span class="rotulo">{{ b.label }}</span>
       <div class="trilho">
         <div class="barra" :class="b.series ?? 'a'" :style="{ width: largura(b.measured) }" />
