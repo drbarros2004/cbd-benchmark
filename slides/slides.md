@@ -20,8 +20,6 @@ fonts:
 .slidev-layout.cover h1 + p { margin-top: 0.5rem !important; color: var(--c-navy); opacity: 1; font-size: 1.25rem; }
 </style>
 
-<div class="frames capa"><i v-for="i in 24" :key="i" :class="{ lido: i % 7 === 3 }" /></div>
-
 # Indexação e processamento de consultas
 
 Uma bancada que conta os blocos transferidos em cada configuração de armazenamento
@@ -62,11 +60,11 @@ Novembro de 2026
 
 # A bancada
 
-<div class="lead">Toda leitura de bloco passa pelo buffer pool.</div>
+<div class="lead">Toda transferência de bloco passa pelo buffer pool.</div>
 
 <div class="layers">
 <div class="layer"><b>Bancada</b> <span>monta cada configuração, roda as operações e grava os CSVs</span></div>
-<div class="layer"><b>Mini Monitor</b> <span>nested-loop, sort-merge, hash join e seleções</span></div>
+<div class="layer"><b>Mini Monitor</b> <span>nested-loop, sort-merge, hash join e seleções, como iteradores open/next/close</span></div>
 <div class="layer"><b>Armazenamento</b> <span>heap, árvore B+, hash estático, índices secundários e catálogo</span></div>
 <div class="layer pool"><b>Buffer pool</b> <span>requisições, acertos e faltas</span></div>
 <div class="layer pool"><b>Gerente de arquivos</b> <span>leituras e gravações de blocos de 4 KB</span></div>
@@ -75,18 +73,6 @@ Novembro de 2026
 <div class="side counted">contam requisições e transferências</div>
 </div>
 
-
----
-
-# Implementação
-
-<div class="lead">Python, disco simulado em arquivos e operações como iteradores.</div>
-
-| Decisão | Por quê |
-|---|---|
-| Python | a linguagem com que o grupo tem mais familiaridade; a velocidade não muda a contagem de blocos |
-| Disco simulado em arquivos, com blocos de 4 KB | um arquivo por tabela, índice ou partição, lido e gravado só pelo gerente de arquivos |
-| Operações como iteradores open/next/close | o resultado sai uma linha por vez, sem ser guardado em memória |
 
 ---
 class: top
@@ -131,9 +117,8 @@ class: top
 </div>
 <div class="legend">
 
-O CR é gerado em torno de uma distribuição normal com média 5. Pela simetria, CR < 5 devolve cerca de metade dos alunos; o 9 fica na cauda da distribuição, e CR > 9 devolve cerca de 1%.
-
-As linhas de cada tabela são embaralhadas, e o heap não fica em ordem de nenhum campo.
+- O CR segue uma distribuição normal com média 5.
+- As linhas de cada tabela são embaralhadas, e o heap não fica em ordem de nenhum campo.
 
 </div>
 </div>
@@ -162,8 +147,6 @@ As linhas de cada tabela são embaralhadas, e o heap não fica em ordem de nenhu
 </div>
 <div>
 
-- Bloco de 4 KB; cada página do pool guarda um bloco.
-- Uma página só expulsa outra da mesma área.
 - A área de trabalho guarda o que o operador segura ou cria: a relação externa do nested-loop, as partições do hash join e as ordenações.
 - LRU em todas as áreas.
 - Antes de cada medição, o pool é esvaziado, menos o catálogo.
@@ -182,12 +165,6 @@ As linhas de cada tabela são embaralhadas, e o heap não fica em ordem de nenhu
 | **Áreas fixas**, a escolhida | o operador tem sempre 16 páginas de trabalho; um scan de tabela grande não expulsa a raiz dos índices nem o catálogo |
 | Um pool único, compartilhado | o $M$ de cada operação dependeria do que foi lido antes, e a mesma junção daria contagens diferentes |
 | Áreas que se ajustam | páginas emprestadas entre áreas, inclusive as pinadas, e $M$ mudando no meio da operação |
-
-<div class="legend">
-
-$M$: páginas da área de trabalho, a memória que as fórmulas de ordenação e junção dão ao operador.
-
-</div>
 
 <Footnotes separator>
 <Footnote :number="1">Silberschatz, 7ª ed., seções 15.2 e 15.4.1, p. 694 e 701.</Footnote>
@@ -208,7 +185,7 @@ $M$: páginas da área de trabalho, a memória que as fórmulas de ordenação e
 
 <div class="legend">
 
-Acima de $M^2$ blocos, ordenar ou particionar uma tabela exige mais de uma passada sobre ela. $M = 16$ deixa as contas na escala dos exemplos do livro, conferíveis à mão; com $M = 64$, uma tabela grande teria de passar de 4.096 blocos, cerca de 500 mil alunos, sem mudar as conclusões.
+Acima de $M^2$ blocos, ordenar ou particionar uma tabela exige mais de uma passada sobre ela. $M = 16$ deixa as contas na escala dos exemplos do livro, conferíveis à mão.
 
 </div>
 
@@ -222,7 +199,9 @@ Acima de $M^2$ blocos, ordenar ou particionar uma tabela exige mais de uma passa
 
 <div class="legend">
 
-Cada aluno entra pela inserção comum, que divide a folha cheia em duas. Com inserções em ordem aleatória, o livro prevê nós cerca de dois terços cheios. A carga em massa montaria as folhas cheias, perto dos 907 blocos do heap.
+- Cada aluno entra pela inserção comum, que divide a folha cheia em duas.
+- Com inserções em ordem aleatória, o livro prevê nós cerca de dois terços cheios.
+- A carga em massa montaria folhas cheias, perto dos 907 blocos do heap.
 
 </div>
 
@@ -233,18 +212,30 @@ Cada aluno entra pela inserção comum, que divide a folha cheia em duas. Com in
 </Footnotes>
 
 ---
+class: top
+---
 
 # Tamanho e função do hash
 
 <div class="lead">Buckets com 20% de folga e CRC32 como função de hash.</div>
 
+<div class="formula-box">
+
 $$\text{buckets} = \left\lceil \frac{n_r}{f_r} \cdot 1{,}2 \right\rceil = \lceil 907 \cdot 1{,}2 \rceil = 1.089$$
+
+<div class="legend">
+
+$n_r = 20.000$ alunos e $f_r \approx 22$ alunos por bloco: buckets 83% cheios em média.
+
+</div>
+</div>
 
 <Barras nome="hash-overflow" unidade="blocos de overflow" :series="{ a: 'CRC32', b: 'função uniforme' }" />
 
 <div class="legend">
 
-$n_r = 20.000$ alunos e $f_r \approx 22$ alunos por bloco: buckets 83% cheios em média. O CRC32 deixa quase o mesmo overflow que uma função uniforme. Por CR, alunos com o mesmo CR caem no mesmo bucket, e mais buckets não resolvem.
+- O CRC32 deixa quase o mesmo overflow que uma função uniforme.
+- Por CR, alunos com o mesmo CR caem no mesmo bucket, e mais buckets não resolvem.
 
 </div>
 
@@ -268,11 +259,9 @@ class: top
 </div>
 <div class="legend">
 
-Cada valor de CR aparece uma vez na folha e aponta para a lista dos alunos com ele: 961 blocos de lista, um por valor.
-
-Com o heap embaralhado, cada referência cai num bloco diferente.
-
-Sobre a árvore B+ por DRE, a referência é o DRE, porque o registro muda de folha nas divisões; cada leitura desce a árvore.
+- Cada valor de CR aparece uma vez na folha e aponta para a lista dos alunos com ele: 961 blocos de lista, um por valor.
+- Com o heap embaralhado, cada referência cai num bloco diferente.
+- Sobre a árvore B+ por DRE, a referência é o DRE, porque o registro muda de folha nas divisões; cada leitura desce a árvore.
 
 </div>
 </div>
@@ -310,6 +299,14 @@ Junções: Curso ⋈ Disciplina, Curso ⋈ Aluno e Aluno ⋈ Inscrição. Compar
 
 ---
 
+# Visão geral das junções
+
+<div class="lead">Blocos transferidos nas 72 medições; quanto mais escura a célula, mais blocos.</div>
+
+<Mapa nome="mapa-juncoes" />
+
+---
+
 # O que cada algoritmo aproveita
 
 <style scoped>
@@ -328,21 +325,7 @@ th { white-space: nowrap; }
 
 <div class="legend">
 
-Por isso, nas linhas com índice secundário, o nested-loop e o hash join repetem os números das linhas sem ele.
-
-</div>
-
----
-
-# Visão geral das junções
-
-<div class="lead">Blocos transferidos nas 72 medições; quanto mais escura a célula, mais blocos.</div>
-
-<Mapa nome="mapa-juncoes" />
-
-<div class="legend">
-
-Cada coluna de três é um tamanho de junção, e cada linha, uma configuração.
+Por isso, no mapa, as linhas com índice secundário repetem, no nested-loop e no hash join, os números das linhas sem ele.
 
 </div>
 
@@ -352,7 +335,7 @@ Cada coluna de três é um tamanho de junção, e cada linha, uma configuração
 
 <div class="lead">Aluno ⋈ Inscrição em heaps: o hash join transfere 7 vezes menos que o nested-loop.</div>
 
-<Numeros nome="grande-heaps" unidade="blocos transferidos" />
+<Barras nome="grande-heaps" unidade="blocos transferidos" />
 
 <div class="formula-box">
 
@@ -360,45 +343,13 @@ $$\text{nested-loop} = b_r + \left\lceil \frac{b_r}{M-2} \right\rceil b_s = 907 
 
 <div class="legend">
 
-Aluno, a externa, tem $b_r = 907$ blocos, e Inscrição, $b_s = 1.415$; cada passada leva $M - 2 = 14$ blocos da externa.
+Aluno, a externa, tem $b_r = 907$ blocos, e Inscrição, $b_s = 1.415$; cada passada leva $M - 2 = 14$ blocos da externa, e são $\lceil 907 / 14 \rceil = 65$ passadas.
 
 </div>
 </div>
 
 <Footnotes separator>
 <Footnote :number="1">Silberschatz, 7ª ed., seção 15.5.2, p. 707.</Footnote>
-</Footnotes>
-
----
-
-# Tabelas organizadas pelo campo da junção
-
-<div class="lead">Com Aluno e Inscrição organizadas por DRE, a junção cai para cerca de 3.300 blocos.</div>
-
-<Pares nome="pares-organizadas" unidade="blocos transferidos, Aluno ⋈ Inscrição" />
-
-<div class="legend">
-
-As duas tabelas já estão em ordem de DRE, nas árvores B+, ou nos mesmos buckets, nos hashes: a junção lê cada uma uma vez, $b_r + b_s$ blocos.
-
-</div>
-
----
-
-# Configurações que pioram
-
-<div class="lead">Nested-loop sobre árvores B+ e sort-merge pelo índice secundário.</div>
-
-<Pares nome="pares-piora" unidade="blocos transferidos, Aluno ⋈ Inscrição" />
-
-<div class="legend">
-
-O nested-loop não usa a ordem da árvore B+ e lê as folhas, 45% maiores que os heaps. O sort-merge pelo índice não ordena Inscrição, mas lê um bloco de dados por inscrição.
-
-</div>
-
-<Footnotes separator>
-<Footnote :number="1">Silberschatz, 7ª ed., seção 15.5.4.3, p. 712.</Footnote>
 </Footnotes>
 
 ---
@@ -426,6 +377,39 @@ Curso tem $b_r = 1$ bloco, e Aluno, $b_s = 907$. Curso é a externa do nested-lo
 
 ---
 
+# Tabelas organizadas pelo campo da junção
+
+<div class="lead">Com Aluno e Inscrição organizadas por DRE, a junção cai para cerca de 3.300 blocos.</div>
+
+<Pares nome="pares-organizadas" unidade="blocos transferidos, Aluno ⋈ Inscrição" />
+
+<div class="legend">
+
+As duas tabelas já estão em ordem de DRE, nas árvores B+, ou nos mesmos buckets, nos hashes: a junção lê cada uma uma vez, $b_r + b_s$ blocos.
+
+</div>
+
+---
+
+# Configurações que pioram
+
+<div class="lead">Nested-loop sobre árvores B+ e sort-merge pelo índice secundário.</div>
+
+<Pares nome="pares-piora" unidade="blocos transferidos, Aluno ⋈ Inscrição" />
+
+<div class="legend">
+
+- O nested-loop não usa a ordem da árvore B+ e lê as folhas, cerca de 45% maiores que os heaps. Como relê Inscrição a cada passada sobre Aluno, o aumento das duas tabelas se multiplica, e o custo dobra.
+- O sort-merge pelo índice não ordena Inscrição, mas lê um bloco de dados por inscrição.
+
+</div>
+
+<Footnotes separator>
+<Footnote :number="1">Silberschatz, 7ª ed., seção 15.5.4.3, p. 712.</Footnote>
+</Footnotes>
+
+---
+
 # Seleção por igualdade
 
 <div class="lead">Em DRE: de 453 leituras no heap a 1,3 no hash.</div>
@@ -434,7 +418,10 @@ Curso tem $b_r = 1$ bloco, e Aluno, $b_s = 907$. Curso é a externa do nested-lo
 
 <div class="legend">
 
-O scan para no aluno encontrado e lê, em média, metade do heap. A árvore B+ lê um bloco por nível; o hash, o bucket do DRE e, às vezes, um bloco de overflow; o índice hash, o seu bucket e o bloco do aluno.
+- O scan para no aluno encontrado e lê, em média, metade do heap.
+- A árvore B+ lê um bloco por nível.
+- O hash lê o bucket do DRE e, às vezes, um bloco de overflow.
+- O índice hash lê o seu bucket e o bloco do aluno.
 
 </div>
 
@@ -452,7 +439,9 @@ O scan para no aluno encontrado e lê, em média, metade do heap. A árvore B+ l
 
 <div class="legend">
 
-A árvore B+ por CR desce até a primeira folha e lê as 13 folhas da faixa. O índice secundário lê um bloco de dados por aluno, 192, mais as folhas e as listas. O hash por CR não guarda ordem e lê o arquivo inteiro, maior que o heap por causa do overflow.
+- A árvore B+ por CR desce até a primeira folha e lê as 13 folhas da faixa.
+- O índice secundário lê um bloco de dados por aluno, 192, mais as folhas e as listas.
+- O hash por CR não guarda ordem e lê o arquivo inteiro, maior que o heap por causa do overflow.
 
 </div>
 
@@ -466,11 +455,12 @@ A árvore B+ por CR desce até a primeira folha e lê as 13 folhas da faixa. O �
 
 <div class="lead">CR < 5, 50% dos alunos: o índice secundário lê 11 vezes o scan.</div>
 
-<Numeros nome="faixa-50" unidade="leituras de blocos" />
+<Barras nome="faixa-50" unidade="leituras" />
 
 <div class="legend">
 
-O índice secundário lê um bloco de dados por aluno, cerca de 10 mil; o scan lê os 907 blocos do heap, qualquer que seja a seletividade.
+- O índice secundário lê um bloco de dados por aluno, cerca de 10 mil.
+- O scan lê os 907 blocos do heap, qualquer que seja a seletividade.
 
 </div>
 
@@ -478,12 +468,27 @@ O índice secundário lê um bloco de dados por aluno, cerca de 10 mil; o scan l
 
 
 ---
+
+# Medido × estimado
+
+<div class="lead">58 de 84 medições de junção e faixa ficam a até 5% do custo estimado.</div>
+
+| Caso | Medido | Estimado | Causa |
+|---|---|---|---|
+| Nested-loop, Curso em hash ⋈ Aluno | 927 | 1.834 | o estimado conta os 20 buckets; o operador agrupa só os 10 com cursos e faz 1 passada |
+| Faixa de 50% pelo índice em CR, Aluno organizado por DRE | 12.896 | 30.660 | a raiz e os nós internos da árvore B+ ficam no pool entre as descidas |
+
+<Footnotes separator>
+<Footnote :number="1">Silberschatz, 7ª ed., cap. 15.</Footnote>
+</Footnotes>
+
+---
 class: top
 ---
 
 # Política de substituição
 
-<div class="lead">A matriz usa LRU. A MRU poupa 1% no nested-loop e lê 2,3 vezes mais na faixa pelo índice.</div>
+<div class="lead">A MRU poupa 1% no nested-loop e lê 2,3 vezes mais na faixa pelo índice.</div>
 
 <div class="two-cols side-chart">
 <div>
@@ -493,9 +498,9 @@ class: top
 </div>
 <div class="legend">
 
-No nested-loop, Inscrição é relida inteira a cada passada, e a MRU guarda 15 blocos dela de uma passada para a seguinte.
-
-Na faixa pelo índice em CR, com Aluno organizado por DRE, cada aluno é lido descendo a árvore B+ desde a raiz. A LRU mantém a raiz e os nós internos no pool; a MRU os expulsa logo depois do uso.
+- No nested-loop, Inscrição é relida inteira a cada passada, e a MRU guarda 15 blocos dela de uma passada para a seguinte.
+- Na faixa pelo índice em CR, com Aluno organizado por DRE, cada aluno é lido descendo a árvore B+ desde a raiz.
+- A LRU mantém a raiz e os nós internos no pool; a MRU os expulsa logo depois do uso.
 
 </div>
 </div>
@@ -514,30 +519,11 @@ Na faixa pelo índice em CR, com Aluno organizado por DRE, cada aluno é lido de
 
 <div class="legend">
 
-O heap reaproveita o espaço deixado pelas remoções. A árvore B+ divide folhas nas inserções e só funde folhas que ficam abaixo da metade. O hash por DRE ganha blocos de overflow.
+- O heap reaproveita o espaço deixado pelas remoções.
+- A árvore B+ divide folhas nas inserções e só funde folhas que ficam abaixo da metade.
+- O hash por DRE ganha blocos de overflow.
 
 </div>
-
----
-
-# Medido × estimado
-
-<div class="lead">58 de 84 medições de junção e faixa ficam a até 5% do custo estimado.</div>
-
-| Caso | Medido | Estimado | Causa |
-|---|---|---|---|
-| Nested-loop, Curso em hash ⋈ Aluno | 927 | 1.834 | o estimado conta os 20 buckets; o operador agrupa só os 10 com cursos e faz 1 passada |
-| Faixa de 50% pelo índice em CR, Aluno organizado por DRE | 12.896 | 30.660 | a raiz e os nós internos da árvore B+ ficam no pool entre as descidas |
-
-<div class="legend">
-
-As 84 medições são as junções e as faixas. As outras diferenças estão no apêndice.
-
-</div>
-
-<Footnotes separator>
-<Footnote :number="1">Silberschatz, 7ª ed., cap. 15.</Footnote>
-</Footnotes>
 
 ---
 
@@ -553,23 +539,90 @@ As 84 medições são as junções e as faixas. As outras diferenças estão no 
 
 <div class="legend">
 
-Cada correção registra o defeito, como foi encontrado e qual regra violava. Testes de propriedade (Hypothesis) cobrem a árvore B+, o buffer pool e a ordenação, e comparamos o resultado de cada medição com o da mesma consulta no SQLite.
+- Cada correção registra o defeito, como foi encontrado e qual regra violava.
+- Testes de propriedade (Hypothesis) cobrem a árvore B+, o buffer pool e a ordenação.
 
 </div>
 
 
 ---
 
+# Testes de estresse
+
+<div class="lead">Cada caso roda na versão gerada e na corrigida; cinco deixam de falhar.</div>
+
+<div class="two-cols side-chart">
+<div>
+
+<Pares nome="pares-estresse" unidade="leituras de blocos" estreito />
+
+</div>
+<div class="legend">
+
+- Cinco casos falhavam ou davam resultado diferente do da mesma consulta no SQLite; quatro deles tinham NULL no campo da junção, da faixa ou da ordenação.
+- Ao lado, os casos em que a correção mais reduziu as leituras.
+- Os 16 casos estão no apêndice.
+
+</div>
+</div>
+
+---
+class: top
+---
+
 # Um defeito corrigido
 
 <div class="lead">O hash join gerado guardava as partições em listas fora do pool.</div>
 
-<Pares nome="pares-defeito" unidade="blocos, Turma ⋈ Inscrição" />
+<div class="two-cols side-chart">
+<div>
+
+<Particoes />
+
+</div>
+<div>
+
+<Pares nome="pares-defeito" unidade="blocos, Turma ⋈ Inscrição" estreito />
+
+</div>
+</div>
 
 <div class="legend">
 
-A versão gerada gravava cada partição em lotes que não respeitavam o fim dos blocos. A LRU expulsava o último bloco, ainda incompleto, de outra partição, que era lido e gravado de novo. A correção mantém o último bloco pinado até encher. O resultado da junção era o mesmo nas duas versões.
+- A versão gerada guardava cada partição numa lista Python e a gravava em lotes do tamanho de um bloco.
+- Cada lote completava o último bloco da partição, já expulso pela LRU, que era lido e gravado de novo.
 
+</div>
+
+---
+
+# Uma correção de uma linha
+
+<div class="lead">A seleção por igualdade em DRE continuava o scan depois de achar o aluno.</div>
+
+<div class="two-cols side-chart">
+<div>
+
+```diff
+ while item := self.source.scan():
+     row = item[1]
+     if self._row_key(row) == self._target:
+         yield row
++        return
+```
+
+<div class="legend">
+
+- DRE é UNIQUE: depois do aluno encontrado, não há outro.
+- A versão gerada lia o heap inteiro em toda busca.
+
+</div>
+</div>
+<div>
+
+<Pares nome="pares-defeito-igualdade" unidade="leituras de blocos, DRE no meio do heap" estreito />
+
+</div>
 </div>
 
 
@@ -676,13 +729,27 @@ Leituras de blocos. Na igualdade, média das 10 chaves. No heap com índice, o �
 
 ---
 
-# Apêndice: ocupação
+# Apêndice: ocupação (1 de 2)
 
-<style scoped>
-table { font-size: 0.85em; }
-</style>
+<Tabela nome="ocupacao" :de="0" :ate="6" />
 
-<Tabela nome="ocupacao" />
+<div class="legend">
+
+Blocos usados pelas estruturas de Aluno.
+
+</div>
+
+---
+
+# Apêndice: ocupação (2 de 2)
+
+<Tabela nome="ocupacao" :de="6" />
+
+<div class="legend">
+
+Blocos usados pelas estruturas de Aluno.
+
+</div>
 
 ---
 

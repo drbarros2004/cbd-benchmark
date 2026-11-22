@@ -377,21 +377,7 @@ body:has(.slidev-layout.end):not(:has([style*='display: none'] .slidev-layout.en
   margin-bottom: 0.7rem;
 }
 
-/* capa: uma fileira de blocos, os nomes com o DRE alinhado e a instituição */
-.frames.capa {
-  margin: 0;
-}
-
-.frames.capa i {
-  width: 1rem !important;
-  height: 1rem !important;
-  background: var(--c-line);
-}
-
-.frames.capa i.lido {
-  background: var(--c-orange);
-}
-
+/* capa: os nomes com o DRE alinhado e a instituição */
 .slidev-layout table.autores {
   width: auto;
   margin-top: 1.6rem;
@@ -430,4 +416,14 @@ body:has(.slidev-layout.end):not(:has([style*='display: none'] .slidev-layout.en
   font-size: 0.85rem;
   line-height: 1.5;
   color: #475569;
+}
+
+/* apêndice: tabela sem subtítulo, com um respiro abaixo do título */
+.slidev-layout.default:not(:has(> .lead)) > table {
+  margin-top: 1rem;
+}
+
+/* código ao lado de um gráfico */
+.two-cols.side-chart pre {
+  font-size: 1.05rem;
 }
