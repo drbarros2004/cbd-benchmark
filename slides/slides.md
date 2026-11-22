@@ -551,13 +551,12 @@ Cada correção registra o defeito, como foi encontrado e qual regra violava. Te
 <div class="two-cols side-chart">
 <div>
 
-<Pares nome="pares-estresse" unidade="leituras de blocos" estreito />
+<Pares nome="pares-estresse" unidade="leituras de blocos nos casos que a correção mais reduziu" estreito />
 
 </div>
 <div class="legend">
 
-- Cinco casos falhavam ou davam resultado diferente do da mesma consulta no SQLite; quatro deles tinham NULL no campo da junção, da faixa ou da ordenação.
-- Ao lado, os casos em que a correção mais reduziu as leituras.
+Cinco casos falhavam ou davam resultado diferente do da mesma consulta no SQLite; quatro deles tinham NULL no campo da junção, da faixa ou da ordenação.
 
 </div>
 </div>
