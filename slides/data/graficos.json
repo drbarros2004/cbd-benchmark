@@ -238,17 +238,6 @@
    }
   ]
  },
- "pares-defeito-igualdade": {
-  "de": "antes",
-  "para": "depois",
-  "itens": [
-   {
-    "label": "Leituras",
-    "de": 450,
-    "para": 226
-   }
-  ]
- },
  "pares-estresse": {
   "de": "antes",
   "para": "depois",

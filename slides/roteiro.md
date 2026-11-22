@@ -40,7 +40,7 @@ Carregamos a árvore B+ registro a registro, em ordem aleatória, como numa tabe
 
 ## Tamanho e função do hash
 
-O número de buckets é o número de blocos que os alunos ocupam, com 20% de folga: 907 blocos viram 1.089 buckets, cheios em 83% em média. No gráfico, as duas primeiras barras comparam o overflow do hash por DRE com o CRC32 e com uma função uniforme ideal: quase iguais, então a função não é o problema. No hash por CR é diferente: todos os alunos com o mesmo CR caem no mesmo bucket, e nenhum aumento do número de buckets separa valores repetidos.
+O número de buckets é o número de blocos que os alunos ocupam, com 20% de folga: 907 blocos viram 1.089 buckets, cheios em 83% em média. No gráfico, as duas primeiras barras comparam o overflow do hash por DRE com o CRC32 e com uma função uniforme ideal: quase iguais, então a função não é o problema, como diz o subtítulo. No hash por CR é diferente: todos os alunos com o mesmo CR caem no mesmo bucket, e nenhum aumento do número de buckets separa valores repetidos.
 
 ## Índice secundário
 
@@ -109,10 +109,6 @@ Cada caso de estresse força uma condição-limite: NULL no campo da junção, o
 ## Um defeito corrigido
 
 Um exemplo em detalhe. O hash join gerado juntava as linhas de cada partição numa lista Python, fora do buffer pool, e gravava a lista quando ela completava um bloco. Como o último bloco da partição já estava pela metade, cada lote caía em dois blocos, e o primeiro já tinha sido expulso pela LRU: era lido e gravado de novo. A correção, no desenho, grava direto no último bloco de cada partição, que fica pinado na área de trabalho até encher. O resultado da junção era o mesmo; a contagem caiu um terço nas leituras e metade nas gravações.
-
-## Uma correção de uma linha
-
-Nem toda correção é grande. Na seleção por igualdade em DRE, a versão gerada achava o aluno e continuava lendo o heap até o fim. Como DRE é UNIQUE, não existe um segundo aluno: basta parar. A correção é o return depois do yield. Com o DRE no meio do heap, as leituras caem pela metade.
 
 ## Recomendações para junções
 

@@ -217,7 +217,7 @@ class: top
 
 # Tamanho e função do hash
 
-<div class="lead">Buckets com 20% de folga e CRC32 como função de hash.</div>
+<div class="lead">Buckets com 20% de folga; o CRC32 deixa o overflow de uma função uniforme.</div>
 
 <div class="formula-box">
 
@@ -234,8 +234,7 @@ $n_r = 20.000$ alunos e $f_r \approx 22$ alunos por bloco: buckets 83% cheios em
 
 <div class="legend">
 
-- O CRC32 deixa quase o mesmo overflow que uma função uniforme.
-- Por CR, alunos com o mesmo CR caem no mesmo bucket, e mais buckets não resolvem.
+Por CR, alunos com o mesmo CR caem no mesmo bucket, e mais buckets não resolvem.
 
 </div>
 
@@ -261,7 +260,7 @@ class: top
 
 - Cada valor de CR aparece uma vez na folha e aponta para a lista dos alunos com ele: 961 blocos de lista, um por valor.
 - Com o heap embaralhado, cada referência cai num bloco diferente.
-- Sobre a árvore B+ por DRE, a referência é o DRE, porque o registro muda de folha nas divisões; cada leitura desce a árvore.
+- Sobre a árvore B+ por DRE, a referência é o DRE, e cada leitura desce a árvore.
 
 </div>
 </div>
@@ -418,10 +417,7 @@ As duas tabelas já estão em ordem de DRE, nas árvores B+, ou nos mesmos bucke
 
 <div class="legend">
 
-- O scan para no aluno encontrado e lê, em média, metade do heap.
-- A árvore B+ lê um bloco por nível.
-- O hash lê o bucket do DRE e, às vezes, um bloco de overflow.
-- O índice hash lê o seu bucket e o bloco do aluno.
+O scan para no aluno encontrado e lê, em média, metade do heap.
 
 </div>
 
@@ -539,8 +535,7 @@ class: top
 
 <div class="legend">
 
-- Cada correção registra o defeito, como foi encontrado e qual regra violava.
-- Testes de propriedade (Hypothesis) cobrem a árvore B+, o buffer pool e a ordenação.
+Cada correção registra o defeito, como foi encontrado e qual regra violava.
 
 </div>
 
@@ -567,8 +562,6 @@ class: top
 </div>
 
 ---
-class: top
----
 
 # Um defeito corrigido
 
@@ -589,42 +582,9 @@ class: top
 
 <div class="legend">
 
-- A versão gerada guardava cada partição numa lista Python e a gravava em lotes do tamanho de um bloco.
-- Cada lote completava o último bloco da partição, já expulso pela LRU, que era lido e gravado de novo.
+Cada lote da lista completava o último bloco da partição, já expulso pela LRU, que era lido e gravado de novo.
 
 </div>
-
----
-
-# Uma correção de uma linha
-
-<div class="lead">A seleção por igualdade em DRE continuava o scan depois de achar o aluno.</div>
-
-<div class="two-cols side-chart">
-<div>
-
-```diff
- while item := self.source.scan():
-     row = item[1]
-     if self._row_key(row) == self._target:
-         yield row
-+        return
-```
-
-<div class="legend">
-
-- DRE é UNIQUE: depois do aluno encontrado, não há outro.
-- A versão gerada lia o heap inteiro em toda busca.
-
-</div>
-</div>
-<div>
-
-<Pares nome="pares-defeito-igualdade" unidade="leituras de blocos, DRE no meio do heap" estreito />
-
-</div>
-</div>
-
 
 ---
 

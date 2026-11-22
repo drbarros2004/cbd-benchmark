@@ -393,7 +393,6 @@ def slide_data() -> None:
         "defeito": before_after(
             "hash-particoes-em-listas", (("Leituras", "reads"), ("Gravações", "writes"))
         ),
-        "defeito-igualdade": before_after("igualdade-para-no-registro", (("Leituras", "reads"),)),
         "estresse": (
             "antes",
             "depois",
