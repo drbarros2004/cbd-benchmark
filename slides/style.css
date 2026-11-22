@@ -365,3 +365,8 @@
   font-size: 2rem;
   font-style: normal;
 }
+
+/* número do slide claro sobre o fundo escuro de Perguntas; v-show esconde os outros slides com display: none */
+body:has(.slidev-layout.end):not(:has([style*='display: none'] .slidev-layout.end)) .absolute.p-2.text-xs {
+  color: white;
+}

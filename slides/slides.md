@@ -65,7 +65,7 @@ Prof. Milton Ramirez - Novembro de 2026
 <div class="layer pool"><b>Gerente de arquivos</b> <span>leituras e gravações de blocos de 4 KB</span></div>
 <div class="layer disk"><b>Disco simulado</b> <span>um arquivo por tabela, índice, ordenação ou partição</span></div>
 <div class="side above">pedem páginas ao buffer pool</div>
-<div class="side counted">contam cada acesso</div>
+<div class="side counted">contam requisições e transferências</div>
 </div>
 
 
@@ -109,11 +109,11 @@ class: top
 </div>
 <div class="legend">
 
-**Como o CR nasce.** Cada aluno tem uma aptidão sorteada em torno de 5, com desvio 1,7. Cada nota é a aptidão mais um ruído, e o CR é a média das notas.
+Cada aluno recebe uma aptidão, sorteada de uma normal com média 5 e desvio padrão 1,7. Suas médias finais são a aptidão mais um ruído, e o CR é a média delas.
 
-**As duas faixas.** CR < 5 pega a metade de baixo, pela simetria em torno de 5. O 9 fica 2,35 desvios acima da média, e CR > 9 pega cerca de 1%. Sem a aptidão, a média de 10 notas quase nunca passaria de 9.
+Pela simetria em torno de 5, CR < 5 devolve cerca de metade dos alunos. O 9 fica 2,35 desvios padrão acima da média, e só cerca de 1% passa dele. Sem a aptidão, as notas de um aluno se compensariam, e quase nenhum CR passaria de 9.
 
-**Ordem das linhas.** Cada tabela é embaralhada, com seed fixa: o heap não fica em ordem de nenhum campo.
+As linhas são embaralhadas com seed fixa, e o heap não fica em ordem de nenhum campo.
 
 </div>
 </div>
@@ -229,7 +229,7 @@ $n_r = 20.000$ alunos e $f_r \approx 22$ alunos por bloco: buckets 83% cheios em
 </div>
 
 <Footnotes separator>
-<Footnote :number="1">Silberschatz, 7ª ed., seção 14.5, p. 660. Previsão para a função uniforme calculada em bench/plots.py.</Footnote>
+<Footnote :number="1">Silberschatz, 7ª ed., seção 14.5, p. 660.</Footnote>
 </Footnotes>
 
 ---
@@ -248,11 +248,11 @@ class: top
 </div>
 <div class="legend">
 
-**Sem chave repetida.** A folha guarda cada CR uma vez, e as referências ficam numa lista em blocos próprios: o índice de Aluno tem 6 folhas e 961 blocos de lista, um por valor de CR.
+A folha guarda cada valor de CR uma vez, e as referências dos alunos com esse CR ficam numa lista, em blocos próprios. O índice de Aluno tem 6 folhas e 961 blocos de lista, um por valor de CR.
 
-**Um bloco por aluno.** Com o heap embaralhado, alunos de CR vizinho estão em blocos diferentes.
+Como o heap está embaralhado, alunos de CR vizinho estão em blocos diferentes, e cada referência custa a leitura de um bloco.
 
-**Sobre a árvore B+ por DRE.** Um registro muda de folha quando ela se divide, então a referência é o DRE, e cada leitura desce a árvore.
+Com Aluno organizado numa árvore B+ por DRE, um registro muda de folha quando ela se divide. Por isso a referência guardada é o DRE, e cada leitura desce a árvore desde a raiz.
 
 </div>
 </div>
@@ -277,7 +277,7 @@ class: top
 
 <div class="legend">
 
-Junções: Curso ⋈ Disciplina, Curso ⋈ Aluno e Aluno ⋈ Inscrição. O resultado de cada medição é conferido com a mesma consulta no SQLite.
+Junções: Curso ⋈ Disciplina, Curso ⋈ Aluno e Aluno ⋈ Inscrição. Comparamos o resultado de cada medição com o da mesma consulta em SQL, executada no SQLite.
 
 </div>
 
@@ -320,7 +320,7 @@ Curso cabe na área de trabalho: o hash join monta a tabela hash em memória e l
 </div>
 
 <Footnotes separator>
-<Footnote :number="1">Silberschatz, 7ª ed., seção 15.5.5, p. 714–717. Custo estimado calculado em bench/costs.py.</Footnote>
+<Footnote :number="1">Silberschatz, 7ª ed., seção 15.5.5, p. 714–717.</Footnote>
 </Footnotes>
 
 ---
@@ -490,9 +490,9 @@ class: top
 </div>
 <div class="legend">
 
-**Nested-loop.** Inscrição é relida inteira a cada passada. A MRU guarda 15 blocos dela de uma passada para a seguinte.
+No nested-loop, Inscrição é relida inteira a cada passada, e a MRU guarda 15 blocos dela de uma passada para a seguinte.
 
-**Faixa pelo índice em CR, com Aluno organizado por DRE.** Cada aluno é lido descendo a árvore B+ desde a raiz. A LRU mantém a raiz e os nós internos no pool; a MRU os expulsa logo depois do uso.
+Na faixa pelo índice em CR, com Aluno organizado por DRE, cada aluno é lido descendo a árvore B+ desde a raiz. A LRU mantém a raiz e os nós internos no pool; a MRU os expulsa logo depois do uso.
 
 </div>
 </div>
@@ -533,7 +533,7 @@ As 84 medições são as junções e as faixas. As outras diferenças estão no 
 </div>
 
 <Footnotes separator>
-<Footnote :number="1">Custos estimados calculados em bench/costs.py, com as fórmulas do Silberschatz.</Footnote>
+<Footnote :number="1">Silberschatz, 7ª ed., cap. 15.</Footnote>
 </Footnotes>
 
 ---
@@ -550,7 +550,7 @@ As 84 medições são as junções e as faixas. As outras diferenças estão no 
 
 <div class="legend">
 
-Cada correção registra o defeito, como foi encontrado e qual regra violava. Testes de propriedade (Hypothesis) cobrem a árvore B+, o buffer pool e a ordenação, e o SQLite confere o resultado de cada medição.
+Cada correção registra o defeito, como foi encontrado e qual regra violava. Testes de propriedade (Hypothesis) cobrem a árvore B+, o buffer pool e a ordenação, e comparamos o resultado de cada medição com o da mesma consulta no SQLite.
 
 </div>
 
@@ -709,6 +709,6 @@ table { font-size: 0.85em; }
 
 <div class="legend">
 
-Leituras de blocos em cada versão. "Falhou": a versão de antes levantou erro; "incorreto": o resultado diferiu do SQLite.
+Leituras de blocos em cada versão. "Falhou": a versão de antes levantou erro; "incorreto": o resultado diferiu do da mesma consulta no SQLite.
 
 </div>
