@@ -489,11 +489,11 @@ As outras 26, agrupadas pela causa da diferença:
 
 </div>
 
-| Causa | Medições | Exemplo: medido e estimado |
+| Medições | Exemplo: medido e estimado | Causa |
 |---|---|---|
-| o índice secundário foi montado varrendo o heap, então leituras seguidas pelo índice caem no mesmo bloco | 6, sort-merge pelo índice | Curso ⋈ Aluno: 8.205 e 20.066 |
-| o estimado conta todos os blocos do hash, com buckets vazios e folga; os algoritmos leem e gravam só os registros | 9, com tabela em hash | nested-loop, hash na mestre, Curso ⋈ Aluno: 927 e 1.834 |
-| a raiz e os nós internos da árvore B+ ficam no pool entre as descidas | 2, faixa pelo índice com Aluno em B+ por DRE | faixa larga: 12.896 e 30.660 |
+| 6, sort-merge pelo índice | Curso ⋈ Aluno: 8.205 e 20.066 | o índice secundário foi montado varrendo o heap, então leituras seguidas pelo índice caem no mesmo bloco |
+| 9, com tabela em hash | nested-loop, hash na mestre, Curso ⋈ Aluno: 927 e 1.834 | o estimado conta todos os blocos do hash, com buckets vazios e folga; os algoritmos leem e gravam só os registros |
+| 2, faixa pelo índice com Aluno em B+ por DRE | faixa larga: 12.896 e 30.660 | a raiz e os nós internos da árvore B+ ficam no pool entre as descidas |
 
 <div class="legend">
 
