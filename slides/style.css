@@ -326,3 +326,42 @@
 .slidev-layout.default.top > .lead + * {
   margin-top: 0.6rem;
 }
+
+/* a pergunta: configuração → operação → medida */
+.flow {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto 1fr;
+  align-items: stretch;
+  column-gap: 0.8rem;
+}
+
+.flow > div {
+  border: 1px solid var(--c-line);
+  border-top: 0.32rem solid var(--c-blue);
+  padding: 0.9rem 1rem;
+}
+
+.flow > div:last-child {
+  border-top-color: var(--c-orange);
+  background: var(--c-soft);
+}
+
+.flow b {
+  display: block;
+  color: var(--c-navy);
+  font-size: 1.35rem;
+  margin-bottom: 0.4rem;
+}
+
+.flow span {
+  color: #475569;
+  font-size: 1.1rem;
+  line-height: 1.4;
+}
+
+.flow > i {
+  align-self: center;
+  color: var(--c-blue);
+  font-size: 2rem;
+  font-style: normal;
+}

@@ -19,55 +19,17 @@
    "series": null
   }
  ],
- "grande-organizadas": [
+ "construcao": [
   {
-   "label": "Sort-merge, dois heaps",
-   "measured": 16456,
-   "estimated": 16254,
+   "label": "Curso na construção",
+   "measured": 908,
+   "estimated": 908,
    "series": null
   },
   {
-   "label": "Sort-merge, duas B+ por DRE",
-   "measured": 3374,
-   "estimated": 3370,
-   "series": null
-  },
-  {
-   "label": "Hash join, dois heaps",
-   "measured": 12584,
-   "estimated": 11670,
-   "series": null
-  },
-  {
-   "label": "Hash join, dois hashes por DRE",
-   "measured": 3268,
-   "estimated": 3268,
-   "series": null
-  }
- ],
- "grande-piora": [
-  {
-   "label": "Nested-loop, dois heaps",
-   "measured": 92882,
-   "estimated": 92882,
-   "series": null
-  },
-  {
-   "label": "Nested-loop, duas B+ por DRE",
-   "measured": 195047,
-   "estimated": 194857,
-   "series": null
-  },
-  {
-   "label": "Sort-merge, dois heaps",
-   "measured": 16456,
-   "estimated": 16254,
-   "series": null
-  },
-  {
-   "label": "Sort-merge, Inscrição pelo índice",
-   "measured": 223562,
-   "estimated": 225875,
+   "label": "Aluno na construção",
+   "measured": null,
+   "estimated": 4600,
    "series": null
   }
  ],
@@ -111,7 +73,7 @@
    "series": null
   },
   {
-   "label": "Heap com índice hash",
+   "label": "Índice hash",
    "measured": 2.0,
    "estimated": 2,
    "series": null
@@ -213,6 +175,38 @@
    }
   ]
  },
+ "pares-organizadas": {
+  "de": "dois heaps",
+  "para": "organizadas por DRE",
+  "itens": [
+   {
+    "label": "Sort-merge",
+    "de": 16456,
+    "para": 3374
+   },
+   {
+    "label": "Hash join",
+    "de": 12584,
+    "para": 3268
+   }
+  ]
+ },
+ "pares-piora": {
+  "de": "dois heaps",
+  "para": "árvores B+ ou índice",
+  "itens": [
+   {
+    "label": "Nested-loop",
+    "de": 92882,
+    "para": 195047
+   },
+   {
+    "label": "Sort-merge",
+    "de": 16456,
+    "para": 223562
+   }
+  ]
+ },
  "pares-ocupacao": {
   "de": "após a carga",
   "para": "após a manutenção",
@@ -249,6 +243,53 @@
     "para": 787
    }
   ]
+ },
+ "cr": {
+  "largura": 0.25,
+  "contagens": [
+   29,
+   34,
+   47,
+   75,
+   113,
+   143,
+   185,
+   215,
+   302,
+   368,
+   482,
+   513,
+   627,
+   724,
+   880,
+   982,
+   930,
+   1084,
+   1156,
+   1170,
+   1128,
+   1100,
+   1082,
+   1018,
+   918,
+   855,
+   735,
+   607,
+   525,
+   414,
+   381,
+   288,
+   253,
+   189,
+   141,
+   113,
+   74,
+   57,
+   39,
+   24
+  ],
+  "abaixo": 50.295,
+  "acima": 0.96
  },
  "mapa-juncoes": {
   "configuracoes": [

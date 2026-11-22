@@ -17,6 +17,9 @@ from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.patches import Patch  # noqa: E402
 from matplotlib.ticker import FuncFormatter, LogLocator  # noqa: E402
 
+from bench import costs  # noqa: E402
+from bench.experiments import CR_ABOVE, CR_BELOW  # noqa: E402
+
 RESULTS = Path("results")
 FIGURES = RESULTS / "figuras"
 BASE = Path("base")
@@ -279,23 +282,20 @@ def slide_data() -> None:
     by_cr = int(space[("aluno.hash.cr", "carga")]["overflow_blocks"])
     leaves = int(space[("aluno.bplus.dre", "carga")]["level_blocks"].split("/")[-1])
     gg, pg = "grande-grande", "pequena-grande"
+    small = joins[(pg, "a", "partition-hash")]
+    # custo estimado com os lados trocados: a bancada só mede a menor como construção
+    swapped = costs.partition_hash_join(
+        int(small["right_blocks"]), int(small["left_blocks"]), int(small["frames_work"])
+    )
     charts = {
         "grande-heaps": [
             join("Nested-loop", gg, "a", "nested-loop"),
             join("Sort-merge", gg, "a", "sort-merge"),
             join("Hash join", gg, "a", "partition-hash"),
         ],
-        "grande-organizadas": [
-            join("Sort-merge, dois heaps", gg, "a", "sort-merge"),
-            join("Sort-merge, duas B+ por DRE", gg, "c-B+", "sort-merge"),
-            join("Hash join, dois heaps", gg, "a", "partition-hash"),
-            join("Hash join, dois hashes por DRE", gg, "c-hash", "partition-hash"),
-        ],
-        "grande-piora": [
-            join("Nested-loop, dois heaps", gg, "a", "nested-loop"),
-            join("Nested-loop, duas B+ por DRE", gg, "c-B+", "nested-loop"),
-            join("Sort-merge, dois heaps", gg, "a", "sort-merge"),
-            join("Sort-merge, Inscrição pelo índice", gg, "e", "sort-merge"),
+        "construcao": [
+            join("Curso na construção", pg, "a", "partition-hash"),
+            ("Aluno na construção", None, swapped.reads + swapped.writes, None),
         ],
         "pequena-grande": [
             join("Nested-loop", pg, "a", "nested-loop"),
@@ -306,7 +306,7 @@ def slide_data() -> None:
             selection("Heap, scan", "a"),
             selection("B+ por DRE", "b-B+"),
             selection("Hash por DRE", "b-hash"),
-            selection("Heap com índice hash", "c"),
+            selection("Índice hash", "c"),
         ],
         "faixa-1": [
             selection("B+ por CR", "b-B+", "1%"),
@@ -347,6 +347,28 @@ def slide_data() -> None:
                 for label, op in (("Nested-loop", "natural-join"), ("Faixa pelo índice", "faixa"))
             ],
         ),
+        "organizadas": (
+            "dois heaps",
+            "organizadas por DRE",
+            [
+                (label, int(joins[(gg, "a", a)]["transfers"]), int(joins[(gg, s, a)]["transfers"]))
+                for label, s, a in (
+                    ("Sort-merge", "c-B+", "sort-merge"),
+                    ("Hash join", "c-hash", "partition-hash"),
+                )
+            ],
+        ),
+        "piora": (
+            "dois heaps",
+            "árvores B+ ou índice",
+            [
+                (label, int(joins[(gg, "a", a)]["transfers"]), int(joins[(gg, s, a)]["transfers"]))
+                for label, s, a in (
+                    ("Nested-loop", "c-B+", "nested-loop"),
+                    ("Sort-merge", "e", "sort-merge"),
+                )
+            ],
+        ),
         "ocupacao": (
             "após a carga",
             "após a manutenção",
@@ -374,6 +396,17 @@ def slide_data() -> None:
             "para": right,
             "itens": [{"label": label, "de": a, "para": b} for label, a, b in items],
         }
+    grades = [float(r["cr"]) for r in read_base("aluno") if r["cr"]]
+    width = 0.25
+    counts = [0] * round(10 / width)
+    for grade in grades:
+        counts[min(int(grade / width), len(counts) - 1)] += 1  # CR 10 fica na última faixa
+    out["cr"] = {
+        "largura": width,
+        "contagens": counts,
+        "abaixo": 100 * sum(g < CR_BELOW for g in grades) / len(grades),
+        "acima": 100 * sum(g > CR_ABOVE for g in grades) / len(grades),
+    }
     out["mapa-juncoes"] = {
         "configuracoes": list(CONFIGURATIONS.values()),
         "algoritmos": ["Nested-loop", "Sort-merge", "Hash join"],
