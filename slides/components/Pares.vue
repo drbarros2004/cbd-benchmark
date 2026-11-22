@@ -4,7 +4,7 @@ import graficos from '../data/graficos.json'
 // cada item liga o valor de antes ao de depois; a inclinação da linha é a mudança
 // estreito: para dividir o slide com um texto ao lado
 const props = defineProps<{ nome: string; unidade: string; estreito?: boolean }>()
-type Item = { label: string; de: number; para: number }
+type Item = { label: string; de: number; para: number; nota?: string }
 const dados = (graficos as Record<string, { de: string; para: string; itens: Item[] }>)[props.nome]
 
 const largura = props.estreito ? 560 : 900
@@ -44,7 +44,9 @@ const rotulosPara = afastar(dados.itens.map((i) => y(i.para)))
       <text :x="x[0] - 18" :y="rotulosDe[k] + 6" text-anchor="end" class="rotulo">
         {{ item.label }} <tspan class="valor">{{ numero(item.de) }}</tspan>
       </text>
-      <text :x="x[1] + 18" :y="rotulosPara[k] + 6" class="valor">{{ numero(item.para) }}</text>
+      <text :x="x[1] + 18" :y="rotulosPara[k] + 6" class="valor">
+        {{ numero(item.para) }} <tspan v-if="item.nota" class="rotulo">{{ item.nota }}</tspan>
+      </text>
     </g>
   </svg>
   <div class="unidade">{{ unidade }}</div>

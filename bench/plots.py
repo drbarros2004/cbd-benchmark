@@ -252,8 +252,7 @@ def slide_data() -> None:
     picks = read("selecoes.csv")
     policy = {(r["operation"], r["policy_data"]): r for r in read("politica.csv")}
     space = {(r["structure"], r["stage"]): r for r in read("ocupacao.csv")}
-    fixed = "hash-particoes-em-listas"
-    stress = {r["version"]: r for r in read("estresse.csv") if r["case"] == fixed}
+    stress = {(r["case"], r["version"]): r for r in read("estresse.csv")}
 
     def join(label, size, scenario, algorithm):
         r = joins[(size, scenario, algorithm)]
@@ -296,7 +295,7 @@ def slide_data() -> None:
             selection("Heap, scan", "a"),
             selection("B+ por DRE", "b-B+"),
             selection("Hash por DRE", "b-hash"),
-            selection("Índice hash", "c"),
+            selection("Heap com índice hash em DRE", "c"),
         ],
         "faixa-1": [
             selection("B+ por CR", "b-B+", "1%"),
@@ -306,16 +305,17 @@ def slide_data() -> None:
         ],
         "faixa-50": [
             selection("B+ por CR", "b-B+", "50%"),
-            selection("Heap, scan", "a", "50%"),
             selection("Heap com índice B+ em CR", "c-heap", "50%"),
+            selection("Heap, scan", "a", "50%"),
+            selection("Hash por CR, scan", "b-hash", "50%"),
         ],
         "bplus-folhas": [
             used("Heap de Aluno", "aluno.heap"),
             ("Folhas da B+ por DRE", leaves, None, None),
         ],
         "hash-overflow": [
-            ("Hash por DRE", predicted, None, "b"),
             ("Hash por DRE", int(hashed["overflow_blocks"]), None, "a"),
+            ("Hash por DRE", predicted, None, "b"),
             ("Hash por CR", by_cr, None, "a"),
         ],
     }
@@ -327,6 +327,17 @@ def slide_data() -> None:
         for name, bars in charts.items()
     }
     blocks = {(r["structure"], r["stage"]): int(r["used_blocks"]) for r in read("ocupacao.csv")}
+
+    def before_after(case, columns):
+        return (
+            "antes",
+            "depois",
+            [
+                (label, int(stress[(case, "antes")][c]), int(stress[(case, "depois")][c]))
+                for label, c in columns
+            ],
+        )
+
     pairs = {
         # o mesmo par de medições lado a lado: antes e depois de uma mudança
         "politica": (
@@ -334,7 +345,10 @@ def slide_data() -> None:
             "MRU",
             [
                 (label, int(policy[(op, "LRU")]["reads"]), int(policy[(op, "MRU")]["reads"]))
-                for label, op in (("Nested-loop", "natural-join"), ("Faixa pelo índice", "faixa"))
+                for label, op in (
+                    ("Nested-loop", "natural-join"),
+                    ("Faixa larga", "faixa"),
+                )
             ],
         ),
         "organizadas": (
@@ -350,9 +364,14 @@ def slide_data() -> None:
         ),
         "piora": (
             "dois heaps",
-            "árvores B+ ou índice",
+            "pior configuração",
             [
-                (label, int(joins[(gg, "a", a)]["transfers"]), int(joins[(gg, s, a)]["transfers"]))
+                (
+                    label,
+                    int(joins[(gg, "a", a)]["transfers"]),
+                    int(joins[(gg, s, a)]["transfers"]),
+                    CONFIGURATIONS[s],
+                )
                 for label, s, a in (
                     ("Nested-loop", "c-B+", "nested-loop"),
                     ("Sort-merge", "e", "sort-merge"),
@@ -371,12 +390,24 @@ def slide_data() -> None:
                 )
             ],
         ),
-        "defeito": (
+        "defeito": before_after(
+            "hash-particoes-em-listas", (("Leituras", "reads"), ("Gravações", "writes"))
+        ),
+        "defeito-igualdade": before_after("igualdade-para-no-registro", (("Leituras", "reads"),)),
+        "estresse": (
             "antes",
             "depois",
             [
-                (label, int(stress["antes"][column]), int(stress["depois"][column]))
-                for label, column in (("Leituras", "reads"), ("Gravações", "writes"))
+                (
+                    label,
+                    int(stress[(case, "antes")]["reads"]),
+                    int(stress[(case, "depois")]["reads"]),
+                )
+                for label, case in (
+                    ("Igualdade na árvore B+", "selecao-bplus"),
+                    ("Hash join com chave nula", "hash-chave-nula"),
+                    ("Hash com overflow longo", "hash-overflow-longo"),
+                )
             ],
         ),
     }
@@ -384,7 +415,10 @@ def slide_data() -> None:
         out[f"pares-{name}"] = {
             "de": left,
             "para": right,
-            "itens": [{"label": label, "de": a, "para": b} for label, a, b in items],
+            # o quarto campo, quando existe, nomeia o ponto da direita
+            "itens": [
+                dict(zip(("label", "de", "para", "nota")[: len(i)], i, strict=True)) for i in items
+            ],
         }
     grades = [float(r["cr"]) for r in read_base("aluno") if r["cr"]]
     width = 0.25
@@ -483,7 +517,7 @@ def occupancy_table(rows: list[dict]) -> dict:
         "columns": ["Estrutura", "Após a carga", "Após a manutenção", "Overflow (carga → manut.)"],
         "rows": [
             [
-                name,
+                structure_label(name),
                 number(int(by[(name, "carga")]["used_blocks"])),
                 number(int(by[(name, "manutencao")]["used_blocks"])),
                 f"{by[(name, 'carga')]['overflow_blocks']} → "
@@ -492,6 +526,18 @@ def occupancy_table(rows: list[dict]) -> dict:
             for name in names
         ],
     }
+
+
+def structure_label(name: str) -> str:
+    """Nome legível: aluno.bplus.dre.idx.cr vira "B+ por DRE, índice em CR"."""
+    fields = {"dre": "DRE", "cr": "CR", "cod_curso": "curso"}
+    _, organization, *rest = name.split(".")
+    label = {"heap": "Heap", "bplus": "B+", "hash": "Hash"}[organization]
+    if rest and rest[0] != "idx":
+        label += f" por {fields[rest.pop(0)]}"
+    if rest:
+        label += f", índice em {fields[rest[1]]}"
+    return label
 
 
 def stress_table(rows: list[dict]) -> dict:

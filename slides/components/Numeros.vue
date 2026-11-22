@@ -25,7 +25,7 @@ const numero = (valor: number) => valor.toLocaleString('pt-BR', { maximumFractio
   border-top: 2px solid var(--c-line);
   border-bottom: 2px solid var(--c-line);
 }
-.numeros > div { padding: 1.2rem 1.2rem; }
+.numeros > div { padding: 1.2rem 1.2rem; display: flex; flex-direction: column; justify-content: flex-end; }
 .numeros > div + div { border-left: 1px solid var(--c-line); }
 .rotulo { display: block; color: var(--c-navy); font-size: 1.2rem; }
 b { display: block; color: var(--c-blue); font-size: 3rem; font-weight: 700; line-height: 1.2; }

@@ -59,7 +59,7 @@
    "series": null
   },
   {
-   "label": "Índice hash",
+   "label": "Heap com índice hash em DRE",
    "measured": 2.0,
    "estimated": 2,
    "series": null
@@ -99,15 +99,21 @@
    "series": null
   },
   {
+   "label": "Heap com índice B+ em CR",
+   "measured": 10348.0,
+   "estimated": 10541,
+   "series": null
+  },
+  {
    "label": "Heap, scan",
    "measured": 907.0,
    "estimated": 907,
    "series": null
   },
   {
-   "label": "Heap com índice B+ em CR",
-   "measured": 10348.0,
-   "estimated": 10541,
+   "label": "Hash por CR, scan",
+   "measured": 1701.0,
+   "estimated": 1701,
    "series": null
   }
  ],
@@ -128,15 +134,15 @@
  "hash-overflow": [
   {
    "label": "Hash por DRE",
-   "measured": 181,
-   "estimated": null,
-   "series": "b"
-  },
-  {
-   "label": "Hash por DRE",
    "measured": 188,
    "estimated": null,
    "series": "a"
+  },
+  {
+   "label": "Hash por DRE",
+   "measured": 181,
+   "estimated": null,
+   "series": "b"
   },
   {
    "label": "Hash por CR",
@@ -155,7 +161,7 @@
     "para": 91907
    },
    {
-    "label": "Faixa pelo índice",
+    "label": "Faixa larga",
     "de": 12896,
     "para": 30283
    }
@@ -179,17 +185,19 @@
  },
  "pares-piora": {
   "de": "dois heaps",
-  "para": "árvores B+ ou índice",
+  "para": "pior configuração",
   "itens": [
    {
     "label": "Nested-loop",
     "de": 92882,
-    "para": 195047
+    "para": 195047,
+    "nota": "B+ nas duas"
    },
    {
     "label": "Sort-merge",
     "de": 16456,
-    "para": 223562
+    "para": 223562,
+    "nota": "índice secundário nas duas"
    }
   ]
  },
@@ -227,6 +235,38 @@
     "label": "Gravações",
     "de": 1494,
     "para": 787
+   }
+  ]
+ },
+ "pares-defeito-igualdade": {
+  "de": "antes",
+  "para": "depois",
+  "itens": [
+   {
+    "label": "Leituras",
+    "de": 450,
+    "para": 226
+   }
+  ]
+ },
+ "pares-estresse": {
+  "de": "antes",
+  "para": "depois",
+  "itens": [
+   {
+    "label": "Igualdade na árvore B+",
+    "de": 659,
+    "para": 3
+   },
+   {
+    "label": "Hash join com chave nula",
+    "de": 564,
+    "para": 132
+   },
+   {
+    "label": "Hash com overflow longo",
+    "de": 453,
+    "para": 112
    }
   ]
  },
