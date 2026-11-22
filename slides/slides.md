@@ -73,14 +73,13 @@ Prof. Milton Ramirez - Novembro de 2026
 
 # Implementação
 
-<div class="lead">Python, disco simulado em arquivos e uma execução por medição.</div>
+<div class="lead">Python, disco simulado em arquivos e operações como iteradores.</div>
 
 | Decisão | Por quê |
 |---|---|
-| Python 3.12 | a medida é o número de blocos, que não depende da velocidade da linguagem, e todo o grupo lê e revisa Python |
-| Disco simulado: um arquivo do sistema operacional por tabela, índice ou partição, em blocos de 4 KB | o bloco *n* fica na posição *n* × 4 KB, e cada leitura ou gravação de bloco passa por um único gerente de arquivos |
-| Operações como iteradores open/next/close | o resultado sai uma linha por vez, sem ficar guardado em memória fora do buffer pool |
-| Uma execução por medição | com a base gerada por seed fixa, a contagem de blocos é a mesma em toda repetição |
+| Python | a linguagem que todo o grupo lê e revisa; a velocidade não muda a contagem de blocos |
+| Disco simulado em arquivos, com blocos de 4 KB | um arquivo por tabela, índice ou partição, lido e gravado só pelo gerente de arquivos |
+| Operações como iteradores open/next/close | o resultado sai uma linha por vez, sem ser guardado em memória |
 
 ---
 class: top
@@ -88,7 +87,7 @@ class: top
 
 # Esquema da base
 
-<div class="lead">Uma universidade com sete tabelas; as junções medidas seguem chaves estrangeiras.</div>
+<div class="lead">Uma universidade com seis tabelas; as junções medidas seguem chaves estrangeiras.</div>
 
 <div class="two-cols schema">
 <div>
@@ -122,7 +121,7 @@ class: top
 </div>
 <div class="legend">
 
-O CR é gerado em torno de uma distribuição normal com média 5 e desvio padrão 1,7. Pela simetria, CR < 5 devolve cerca de metade dos alunos; o 9 fica 2,35 desvios padrão acima da média, e CR > 9 devolve cerca de 1%.
+O CR é gerado em torno de uma distribuição normal com média 5. Pela simetria, CR < 5 devolve cerca de metade dos alunos; o 9 fica na cauda da distribuição, e CR > 9 devolve cerca de 1%.
 
 As linhas de cada tabela são embaralhadas, e o heap não fica em ordem de nenhum campo.
 
@@ -443,7 +442,7 @@ Curso tem $b_r = 1$ bloco, e Aluno, $b_s = 907$. O nested-loop faz uma passada, 
 
 <div class="legend">
 
-Heap: metade do arquivo, em média. Árvore B+: um bloco por nível. Hash: o bucket e, às vezes, o overflow. Índice hash: o bucket do índice e o bloco do registro.
+O scan para no aluno encontrado e lê, em média, metade do heap. A árvore B+ lê um bloco por nível; o hash, o bucket do DRE e, às vezes, um bloco de overflow; o índice hash, o seu bucket e o bloco do aluno.
 
 </div>
 
@@ -461,7 +460,7 @@ Heap: metade do arquivo, em média. Árvore B+: um bloco por nível. Hash: o buc
 
 <div class="legend">
 
-Árvore B+ por CR: a descida e as 13 folhas da faixa. Índice secundário: um bloco de dados por aluno, 192, mais as folhas e as listas. Hash por CR: sem ordem, lê o arquivo inteiro, maior que o heap por causa do overflow.
+A árvore B+ por CR desce até a primeira folha e lê as 13 folhas da faixa. O índice secundário lê um bloco de dados por aluno, 192, mais as folhas e as listas. O hash por CR não guarda ordem e lê o arquivo inteiro, maior que o heap por causa do overflow.
 
 </div>
 
@@ -479,7 +478,7 @@ Heap: metade do arquivo, em média. Árvore B+: um bloco por nível. Hash: o buc
 
 <div class="legend">
 
-Índice secundário: um bloco de dados por aluno, cerca de 10 mil. Scan: 907, qualquer que seja a seletividade.
+O índice secundário lê um bloco de dados por aluno, cerca de 10 mil; o scan lê os 907 blocos do heap, qualquer que seja a seletividade.
 
 </div>
 

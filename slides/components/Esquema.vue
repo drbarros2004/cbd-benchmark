@@ -6,7 +6,6 @@ const tabelas = [
   { nome: 'Detalhes_do_Aluno', chave: 'cpf', x: 530, y: 110, apoio: true },
   { nome: 'Disciplina', chave: 'cod_disciplina', x: 10, y: 270 },
   { nome: 'Inscrição', chave: 'dre, num_turma', x: 270, y: 270 },
-  { nome: 'Professor', chave: 'siape', x: 530, y: 270, apoio: true },
   { nome: 'Turma', chave: 'num_turma', x: 140, y: 410, apoio: true },
 ]
 // em: posição do rótulo; ancora: lado do texto em relação a ela; um: relação 1:1
