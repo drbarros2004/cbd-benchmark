@@ -481,18 +481,25 @@ O índice secundário lê um bloco de dados por aluno, cerca de 10 mil.
 
 # Medido × estimado
 
-<div class="lead">58 de 84 medições de junção e faixa ficam a até 5% do custo estimado.</div>
+<div class="lead">58 de 84 medições ficam a até 5% do estimado; as maiores diferenças ficam abaixo dele.</div>
 
 <div class="legend">
 
-Duas medições longe do custo estimado, e a causa de cada diferença:
+As outras 26, agrupadas pela causa da diferença:
 
 </div>
 
-| Caso | Medido | Estimado | Causa |
-|---|---|---|---|
-| Nested-loop, Curso em hash ⋈ Aluno | 927 | 1.834 | o estimado conta os 20 buckets; o algoritmo agrupa só os 10 com cursos e faz 1 passada |
-| Faixa larga pelo índice em CR, Aluno em B+ por DRE | 12.896 | 30.660 | a raiz e os nós internos da árvore B+ ficam no pool entre as descidas |
+| Causa | Medições | Exemplo: medido e estimado |
+|---|---|---|
+| o índice secundário foi montado varrendo o heap, então leituras seguidas pelo índice caem no mesmo bloco | 6, sort-merge pelo índice | Curso ⋈ Aluno: 8.205 e 20.066 |
+| o estimado conta todos os blocos do hash, com buckets vazios e folga; os algoritmos leem e gravam só os registros | 9, com tabela em hash | nested-loop, hash na mestre, Curso ⋈ Aluno: 927 e 1.834 |
+| a raiz e os nós internos da árvore B+ ficam no pool entre as descidas | 2, faixa pelo índice com Aluno em B+ por DRE | faixa larga: 12.896 e 30.660 |
+
+<div class="legend">
+
+As 9 restantes ficam entre 5% e 19% do estimado; nas tabelas pequenas, a diferença é de 1 ou 2 blocos.
+
+</div>
 
 <Footnotes separator>
 <Footnote :number="1">Silberschatz, 7ª ed., cap. 15.</Footnote>
@@ -644,15 +651,6 @@ layout: end
 ---
 
 # Perguntas
-
----
-
-# Apêndice: outras diferenças entre medido e estimado
-
-| Caso | Medido | Estimado | Causa |
-|---|---|---|---|
-| Sort-merge, Curso ⋈ Aluno lendo Aluno pelo índice | 8.205 | 20.066 | o índice foi montado varrendo o heap, então as referências de cada curso estão em ordem física e leituras seguidas caem no mesmo bloco |
-| Hash join, Aluno ⋈ Inscrição, gravações | 5.371 | 4.674 | cada partição é um arquivo com cabeçalho próprio, e o segundo nível de partições tem blocos parcialmente cheios que o estimado não conta |
 
 ---
 

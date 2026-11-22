@@ -92,7 +92,7 @@ Mesmo gráfico do slide anterior, agora com metade dos alunos. O índice secund�
 
 ## Medido × estimado
 
-Das 84 medições de junção e de faixa, 58 ficam a até 5% do custo estimado. A tabela mostra duas das que ficam longe, e a causa. No nested-loop com Curso em hash, o estimado conta os 20 buckets do arquivo, mas só 10 têm cursos, e cabem numa passada. Na faixa larga pelo índice em CR, com Aluno em árvore B+ por DRE, a fórmula supõe que cada descida da árvore lê do disco, mas a raiz e os nós internos ficam no pool: medimos 12.896 contra 30.660 estimados. Guardem esse número para o próximo slide.
+Das 84 medições de junção e de faixa, 58 ficam a até 5% do custo estimado, e quase todas as diferenças grandes ficam abaixo dele: as fórmulas supõem que todo acesso vai ao disco, e a implementação aproveita o que já está no pool ou nos blocos. As 26 de fora se agrupam em poucas causas. No sort-merge pelo índice secundário, o índice foi montado varrendo o heap, então as referências de cada curso estão em ordem física, e leituras seguidas caem no mesmo bloco. Nas configurações com hash, o estimado conta todos os blocos do arquivo, inclusive buckets vazios e a folga de 20%, mas a ordenação grava runs com blocos cheios, o nested-loop agrupa só os registros e o hash join pula o bucket vazio. Na faixa larga pelo índice em CR, com Aluno em árvore B+ por DRE, a fórmula supõe que cada descida da árvore lê do disco, mas a raiz e os nós internos ficam no pool: medimos 12.896 contra 30.660 estimados. Guardem esse número para o próximo slide. As outras nove diferenças são pequenas.
 
 ## Política de substituição
 
