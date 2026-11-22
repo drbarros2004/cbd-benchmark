@@ -112,7 +112,7 @@ Cada caso de estresse força uma condição-limite, como NULL no campo da junç�
 
 ## Um defeito corrigido
 
-Um exemplo em detalhe, numa junção de Turma, com 5 mil turmas, e Inscrição. O hash join gerado juntava as linhas de cada partição numa lista Python, fora do buffer pool, e gravava a lista quando ela completava um bloco. Como o último bloco da partição já estava pela metade, cada lote caía em dois blocos, e o primeiro já tinha sido expulso pela LRU: era lido e gravado de novo. As duas versões devolviam as mesmas linhas, então o defeito só apareceu ao comparar a contagem com o custo estimado. Ele violava a regra de que as junções usam no máximo as M páginas da área de trabalho, sem listas fora dela. O desenho mostra a correção: cada partição grava direto no seu último bloco, que fica pinado na área de trabalho até encher. As leituras caem um terço, e as gravações, metade.
+Um exemplo em detalhe, numa junção de Turma, com 5 mil turmas, e Inscrição. O hash join gerado juntava as linhas de cada partição numa lista Python, fora do buffer pool, e gravava a lista quando ela completava um bloco. Como o último bloco da partição já estava pela metade, cada lote caía em dois blocos, e o primeiro já tinha sido expulso pela LRU: era lido e gravado de novo. As duas versões devolviam o mesmo resultado, então o defeito só apareceu ao comparar a contagem com o custo estimado. Ele violava a regra de que as junções usam no máximo as M páginas da área de trabalho, sem listas fora dela. O desenho mostra a correção: cada partição grava direto no seu último bloco, que fica pinado na área de trabalho até encher. As leituras caem um terço, e as gravações, metade.
 
 ## Recomendações para junções
 

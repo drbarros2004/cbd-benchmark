@@ -225,7 +225,7 @@ class: top
 .barras + .legend { margin-top: 0.6rem; }
 </style>
 
-<div class="lead">Buckets com 20% de folga; o CRC32 deixa quase o mesmo overflow que uma função uniforme.</div>
+<div class="lead">Buckets com 20% de folga; o CRC32 dispersa como uma função uniforme.</div>
 
 <div class="formula-box">
 
@@ -266,7 +266,7 @@ class: top
 </div>
 <div class="legend">
 
-- Cada valor de CR aparece uma vez na folha e aponta para a lista dos alunos com ele: 961 blocos de lista, um por valor.
+- Cada valor de CR aparece uma vez na folha e aponta para a lista dos alunos com ele, num bloco próprio.
 - Com o heap embaralhado, cada referência cai num bloco diferente.
 - Sobre a árvore B+ por DRE, a referência é o DRE, porque o registro muda de folha nas divisões; cada leitura desce a árvore.
 
@@ -412,7 +412,7 @@ Nas árvores B+ por DRE, as duas tabelas já estão em ordem; nos hashes por DRE
 <div class="legend">
 
 - Com B+ nas duas, o nested-loop não usa a ordem da árvore e lê as folhas, cerca de 45% maiores que os heaps.
-- Como ele relê Inscrição a cada passada sobre Aluno, os dois aumentos se multiplicam, e o custo dobra.
+- Inscrição é relida a cada passada sobre Aluno, e os dois aumentos se multiplicam: o custo dobra.
 - Com índice secundário nas duas, o sort-merge não ordena Inscrição, mas lê um bloco de dados por inscrição.
 
 </div>
@@ -616,7 +616,7 @@ Cada correção registra o defeito, como foi encontrado e qual regra violava. Te
 
 <div class="legend">
 
-Cada lote da lista completava o último bloco da partição, já expulso pela LRU, que era lido e gravado de novo. As duas versões devolviam as mesmas linhas; o defeito apareceu ao comparar a contagem com o custo estimado. Ele violava a regra de que as junções usam no máximo as $M$ páginas da área de trabalho.
+Cada lote da lista completava o último bloco da partição, já expulso pela LRU, que era lido e gravado de novo. As duas versões devolviam o mesmo resultado; o defeito apareceu ao comparar a contagem com o custo estimado. Ele violava a regra de que as junções usam no máximo as $M$ páginas da área de trabalho.
 
 </div>
 
