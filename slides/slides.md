@@ -237,7 +237,7 @@ $n_r = 20.000$ alunos e $f_r \approx 22$ alunos por bloco: buckets 83% cheios em
 
 <div class="legend">
 
-No hash por CR, alunos com o mesmo CR caem no mesmo bucket, e aumentar o número de buckets não reduz o overflow.
+No hash por CR, alunos com o mesmo CR caem no mesmo bucket; mais buckets não reduzem o overflow.
 
 </div>
 
