@@ -263,7 +263,7 @@ class: top
 
 - Cada valor de CR aparece uma vez na folha e aponta para a lista dos alunos com ele, num bloco próprio.
 - Com o heap embaralhado, cada referência cai num bloco diferente.
-- Sobre a árvore B+ por DRE, a referência é o DRE, porque o registro muda de folha nas divisões; cada leitura desce a árvore.
+- Com Aluno em árvore B+ por DRE, a referência é o DRE, e não a posição, porque o registro muda de folha nas divisões; cada leitura desce a árvore.
 
 </div>
 </div>
@@ -321,14 +321,7 @@ $$\text{nested-loop} = b_r + \left\lceil \frac{b_r}{M-2} \right\rceil b_s = 907 
 
 <div class="legend">
 
-Aluno, a externa, tem $b_r = 907$ blocos, e Inscrição, $b_s = 1.415$. Cada passada guarda $M - 2 = 14$ blocos de Aluno, e são $\lceil 907 / 14 \rceil = 65$ passadas.
-
-</div>
-<div class="paginas">
-<span><b class="frames"><i v-for="i in 14" :key="i" /></b>Aluno</span>
-<span><b class="frames inscricao"><i /></b>Inscrição</span>
-<span><b class="frames saida"><i /></b>saída</span>
-<span class="total">as 16 páginas de trabalho</span>
+Aluno, a externa, tem $b_r = 907$ blocos, e Inscrição, $b_s = 1.415$. Das $M = 16$ páginas, uma lê Inscrição e outra guarda a saída; cada passada leva as outras $M - 2 = 14$ de Aluno, e são $\lceil 907 / 14 \rceil = 65$ passadas.
 
 </div>
 </div>
@@ -505,14 +498,6 @@ As 9 restantes ficam entre 5% e 19% do estimado; nas tabelas pequenas, a diferen
 
 
 ---
-
-# Medido × estimado
-
-<div class="lead">58 de 84 medições ficam a até 5% do estimado; as maiores diferenças ficam abaixo dele.</div>
-
-<Dispersao />
-
----
 class: top
 ---
 
@@ -560,26 +545,6 @@ class: top
 
 </div>
 </div>
-
----
-
-# Revisão do código da IA
-
-<div class="lead">Cada correção é um commit ligado ao código bruto que ela corrige.</div>
-
-<div class="scale">
-<div><b>21</b><span>commits com o código bruto da IA, como veio</span></div>
-<div><b>96</b><span>commits de correção, cada um ligado ao commit que corrige</span></div>
-<div><b>16</b><span>casos de estresse, rodados na versão de antes e na de depois</span></div>
-</div>
-
-<div class="legend">
-
-Cada correção registra o defeito, como foi encontrado e qual regra violava. Testes de propriedade (Hypothesis) cobrem a árvore B+, o buffer pool e a ordenação.
-
-</div>
-
-
 
 ---
 

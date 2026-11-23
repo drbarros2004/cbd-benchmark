@@ -472,7 +472,6 @@ def slide_data() -> None:
             )
         ],
     }
-    out["medido-estimado"] = deviation_groups(joins, picks)
     SLIDE_DATA.write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     tables = {f"juncoes-{size}": join_table(joins, size) for size in SIZES}
     tables |= {
@@ -593,45 +592,6 @@ def size_table(space: dict) -> dict:
     return {
         "columns": ["Tabela", "Registros", "Blocos", "Registros por bloco", "Categoria"],
         "rows": rows,
-    }
-
-
-def deviation_groups(joins: dict, picks: list[dict]) -> dict:
-    """Medido × estimado das junções e das faixas, agrupado pela causa da diferença."""
-    # um exemplo por causa, o mesmo que a fala usa
-    examples = {
-        ("pequena-grande", "e", "sort-merge"),
-        ("pequena-grande", "b-hash", "nested-loop"),
-        ("50%", "c-B+", "faixa"),
-    }
-    points = [
-        (int(r["transfers"]), int(r["estimated_transfers"]), algorithm, scenario, size)
-        for (size, scenario, algorithm), r in joins.items()
-    ] + [
-        (int(r["reads"]), int(r["estimated_reads"]), "faixa", r["scenario"], r["selectivity"])
-        for r in picks
-        if r["operation"] == "faixa"
-    ]
-
-    def group(measured, estimated, algorithm, scenario) -> str:
-        if abs(measured - estimated) <= 0.05 * estimated:
-            return "perto"
-        if algorithm == "sort-merge" and scenario in ("d-B+", "d-hash", "e"):
-            return "indice"
-        if algorithm == "faixa" and scenario == "c-B+":
-            return "arvore"
-        return "hash" if "hash" in scenario else "outras"
-
-    return {
-        "pontos": [
-            {
-                "medido": m,
-                "estimado": e,
-                "grupo": group(m, e, a, s),
-                "exemplo": (size, s, a) in examples,
-            }
-            for m, e, a, s, size in points
-        ]
     }
 
 

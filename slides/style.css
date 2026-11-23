@@ -443,22 +443,6 @@ body:has(.slidev-layout.end):not(:has([style*='display: none'] .slidev-layout.en
   margin-top: 1.4rem;
 }
 
-/* as páginas de trabalho do nested-loop, embaixo da fórmula */
-.paginas {
-  display: flex;
-  align-items: center;
-  gap: 1.2rem;
-  margin: 0.3rem 0 0.2rem;
-  font-size: 1rem;
-  color: #475569;
-}
-.paginas span { display: inline-flex; align-items: center; gap: 0.4rem; }
-.paginas .frames { margin: 0; flex-wrap: nowrap; }
-.paginas .frames i { width: 1rem !important; height: 1rem !important; }
-.paginas .frames.inscricao i { background: var(--c-cyan); }
-.paginas .frames.saida i { background: #94a3b8; }
-.paginas .total { margin-left: auto; }
-
 /* um commit da IA e a correção que aponta para ele */
 .commits {
   display: grid;

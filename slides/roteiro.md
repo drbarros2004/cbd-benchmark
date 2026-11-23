@@ -98,10 +98,6 @@ Das 84 medições de junção e de faixa, 58 ficam a até 5% do custo estimado, 
 
 > **Em aberto.** Não procuramos a causa das 9 diferenças restantes, entre 5% e 19% do estimado.
 
-## Medido × estimado (versão em gráfico, para comparar)
-
-Cada ponto é uma das 84 medições de junção e de faixa: na horizontal, o custo estimado; na vertical, o medido, os dois em escala logarítmica. Na linha tracejada, o medido é igual ao estimado, e 58 pontos, em cinza, ficam a até 5% dela. Os pontos coloridos são as 26 diferenças maiores, quase todas abaixo da linha, porque as fórmulas supõem que todo acesso vai ao disco. As setas mostram um exemplo de cada causa: o sort-merge pelo índice, em que leituras seguidas caem no mesmo bloco; as tabelas em hash, em que o estimado conta buckets vazios e a folga; e a faixa pelo índice com Aluno em árvore B+ por DRE, em que a raiz e os nós internos ficam no pool. Esse último, 12.896 contra 30.660, volta no próximo slide.
-
 ## Política de substituição
 
 Toda a matriz roda com LRU; aqui comparamos com a MRU em dois casos. No nested-loop, Inscrição é relida inteira a cada passada, e a MRU guarda 15 blocos dela de uma passada para outra: poupa 1%. Na faixa larga pelo índice, com Aluno em árvore B+ por DRE, cada aluno desce a árvore desde a raiz; a LRU mantém a raiz e os nós internos no pool, e 58% das requisições acertam no pool. A MRU expulsa esses nós logo depois do uso, a taxa de acerto cai para 1%, e a medida sobe para 30.283, perto dos 30.660 estimados no slide anterior: é exatamente o caso em que toda descida vai ao disco. Por isso mantivemos a LRU.
@@ -112,11 +108,7 @@ Removemos 20% dos alunos e inserimos o mesmo número de novos. O heap reaproveit
 
 ## Revisão do código da IA
 
-O código foi gerado pela IA e revisado pelo grupo. Cada saída da IA entrou num commit próprio, como veio, e cada correção é outro commit que aponta para o que corrige, dizendo qual era o defeito, como foi encontrado e qual regra violava. Além dos testes de propriedade, montamos casos de estresse, que rodam na versão de antes e na de depois de cada correção.
-
-## Revisão do código da IA (versão com um par de commits, para comparar)
-
-À esquerda, um commit com o código bruto da IA, como veio; à direita, a correção, que aponta para ele no rodapé. A seleção por igualdade em DRE continuava o scan depois de encontrar o único aluno, e a correção acrescenta uma linha. No caso de estresse com o DRE no meio do heap, as leituras caem de 450 para 226. São 21 commits de código bruto e 96 correções, todas ligadas assim ao que corrigem.
+À esquerda, um commit com o código bruto da IA, como veio; à direita, a correção, que aponta para ele no rodapé. A seleção por igualdade em DRE continuava o scan depois de encontrar o único aluno, e a correção acrescenta uma linha. No caso de estresse com o DRE no meio do heap, as leituras caem de 450 para 226. São 21 commits de código bruto e 96 correções, todas ligadas assim ao que corrigem. Além dos testes de propriedade, montamos casos de estresse, que rodam na versão de antes e na de depois de cada correção.
 
 ## Testes de estresse
 
