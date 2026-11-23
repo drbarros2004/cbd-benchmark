@@ -158,44 +158,50 @@
    {
     "label": "Nested-loop",
     "de": 92882,
-    "para": 91907
+    "para": 91907,
+    "nome": null
    },
    {
     "label": "Faixa larga, B+ por DRE",
     "de": 12896,
-    "para": 30283
+    "para": 30283,
+    "nome": null
    }
   ]
  },
  "pares-organizadas": {
-  "de": "dois heaps",
+  "de": "sem índice",
   "para": "organizadas por DRE",
   "itens": [
    {
     "label": "Sort-merge",
     "de": 16456,
-    "para": 3374
+    "para": 3374,
+    "nome": "B+ nas duas"
    },
    {
     "label": "Hash join",
     "de": 12584,
-    "para": 3268
+    "para": 3268,
+    "nome": "hash nas duas"
    }
   ]
  },
  "pares-piora": {
-  "de": "dois heaps",
-  "para": "pior configuração",
+  "de": "sem índice",
+  "para": "com B+ ou índice",
   "itens": [
    {
     "label": "Nested-loop",
     "de": 92882,
-    "para": 195047
+    "para": 195047,
+    "nome": "B+ nas duas"
    },
    {
     "label": "Sort-merge",
     "de": 16456,
-    "para": 223562
+    "para": 223562,
+    "nome": "índice secundário nas duas"
    }
   ]
  },
@@ -206,17 +212,20 @@
    {
     "label": "Heap",
     "de": 907,
-    "para": 907
+    "para": 907,
+    "nome": null
    },
    {
     "label": "Hash por DRE",
     "de": 1278,
-    "para": 1328
+    "para": 1328,
+    "nome": null
    },
    {
     "label": "B+ por DRE",
     "de": 1320,
-    "para": 1458
+    "para": 1458,
+    "nome": null
    }
   ]
  },
@@ -227,12 +236,14 @@
    {
     "label": "Leituras",
     "de": 2208,
-    "para": 1501
+    "para": 1501,
+    "nome": null
    },
    {
     "label": "Gravações",
     "de": 1494,
-    "para": 787
+    "para": 787,
+    "nome": null
    }
   ]
  },
@@ -243,17 +254,20 @@
    {
     "label": "Igualdade na árvore B+",
     "de": 659,
-    "para": 3
+    "para": 3,
+    "nome": null
    },
    {
     "label": "Hash join com chave nula",
     "de": 564,
-    "para": 132
+    "para": 132,
+    "nome": null
    },
    {
     "label": "Hash com overflow longo",
     "de": 453,
-    "para": 112
+    "para": 112,
+    "nome": null
    }
   ]
  },
@@ -455,6 +469,514 @@
       12584
      ]
     ]
+   }
+  ]
+ },
+ "medido-estimado": {
+  "pontos": [
+   {
+    "medido": 10,
+    "estimado": 10,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 32,
+    "estimado": 30,
+    "grupo": "outras",
+    "exemplo": false
+   },
+   {
+    "medido": 10,
+    "estimado": 10,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 10,
+    "estimado": 10,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 29,
+    "estimado": 28,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 10,
+    "estimado": 10,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 29,
+    "estimado": 29,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 51,
+    "estimado": 127,
+    "grupo": "hash",
+    "exemplo": false
+   },
+   {
+    "medido": 29,
+    "estimado": 29,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 13,
+    "estimado": 12,
+    "grupo": "outras",
+    "exemplo": false
+   },
+   {
+    "medido": 13,
+    "estimado": 12,
+    "grupo": "outras",
+    "exemplo": false
+   },
+   {
+    "medido": 13,
+    "estimado": 12,
+    "grupo": "outras",
+    "exemplo": false
+   },
+   {
+    "medido": 40,
+    "estimado": 60,
+    "grupo": "hash",
+    "exemplo": false
+   },
+   {
+    "medido": 62,
+    "estimado": 200,
+    "grupo": "hash",
+    "exemplo": false
+   },
+   {
+    "medido": 30,
+    "estimado": 40,
+    "grupo": "hash",
+    "exemplo": false
+   },
+   {
+    "medido": 10,
+    "estimado": 10,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 21,
+    "estimado": 262,
+    "grupo": "indice",
+    "exemplo": false
+   },
+   {
+    "medido": 10,
+    "estimado": 10,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 29,
+    "estimado": 29,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 43,
+    "estimado": 361,
+    "grupo": "indice",
+    "exemplo": false
+   },
+   {
+    "medido": 29,
+    "estimado": 29,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 10,
+    "estimado": 10,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 24,
+    "estimado": 264,
+    "grupo": "indice",
+    "exemplo": false
+   },
+   {
+    "medido": 10,
+    "estimado": 10,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 908,
+    "estimado": 908,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 6461,
+    "estimado": 6352,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 908,
+    "estimado": 908,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 908,
+    "estimado": 908,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 6458,
+    "estimado": 6350,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 908,
+    "estimado": 908,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 927,
+    "estimado": 1834,
+    "grupo": "hash",
+    "exemplo": true
+   },
+   {
+    "medido": 6480,
+    "estimado": 6449,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 2791,
+    "estimado": 2841,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 1298,
+    "estimado": 1296,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 1298,
+    "estimado": 1296,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 1298,
+    "estimado": 1296,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 931,
+    "estimado": 1842,
+    "grupo": "hash",
+    "exemplo": false
+   },
+   {
+    "medido": 6402,
+    "estimado": 6477,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 921,
+    "estimado": 931,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 908,
+    "estimado": 908,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 8202,
+    "estimado": 20064,
+    "grupo": "indice",
+    "exemplo": false
+   },
+   {
+    "medido": 908,
+    "estimado": 908,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 927,
+    "estimado": 1834,
+    "grupo": "hash",
+    "exemplo": false
+   },
+   {
+    "medido": 8224,
+    "estimado": 20163,
+    "grupo": "indice",
+    "exemplo": false
+   },
+   {
+    "medido": 2791,
+    "estimado": 2841,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 908,
+    "estimado": 908,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 8205,
+    "estimado": 20066,
+    "grupo": "indice",
+    "exemplo": true
+   },
+   {
+    "medido": 908,
+    "estimado": 908,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 92882,
+    "estimado": 92882,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 16456,
+    "estimado": 16254,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 12584,
+    "estimado": 11670,
+    "grupo": "outras",
+    "exemplo": false
+   },
+   {
+    "medido": 134323,
+    "estimado": 134321,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 11314,
+    "estimado": 11216,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 12982,
+    "estimado": 13690,
+    "grupo": "outras",
+    "exemplo": false
+   },
+   {
+    "medido": 131457,
+    "estimado": 131457,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 16881,
+    "estimado": 18844,
+    "grupo": "hash",
+    "exemplo": false
+   },
+   {
+    "medido": 12954,
+    "estimado": 13520,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 195047,
+    "estimado": 194857,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 3374,
+    "estimado": 3370,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 13628,
+    "estimado": 16910,
+    "grupo": "outras",
+    "exemplo": false
+   },
+   {
+    "medido": 184449,
+    "estimado": 184449,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 17620,
+    "estimado": 22876,
+    "grupo": "hash",
+    "exemplo": false
+   },
+   {
+    "medido": 3268,
+    "estimado": 3268,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 134323,
+    "estimado": 134321,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 218445,
+    "estimado": 220837,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 12982,
+    "estimado": 13690,
+    "grupo": "outras",
+    "exemplo": false
+   },
+   {
+    "medido": 131457,
+    "estimado": 131457,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 223987,
+    "estimado": 228465,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 12954,
+    "estimado": 13520,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 92882,
+    "estimado": 92882,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 223562,
+    "estimado": 225875,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 12584,
+    "estimado": 11670,
+    "grupo": "outras",
+    "exemplo": false
+   },
+   {
+    "medido": 907,
+    "estimado": 907,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 15,
+    "estimado": 15,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 1701,
+    "estimado": 1701,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 272,
+    "estimado": 276,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 343,
+    "estimado": 660,
+    "grupo": "arvore",
+    "exemplo": false
+   },
+   {
+    "medido": 273,
+    "estimado": 276,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 907,
+    "estimado": 907,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 664,
+    "estimado": 664,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 1701,
+    "estimado": 1701,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 10348,
+    "estimado": 10541,
+    "grupo": "perto",
+    "exemplo": false
+   },
+   {
+    "medido": 12896,
+    "estimado": 30660,
+    "grupo": "arvore",
+    "exemplo": true
+   },
+   {
+    "medido": 10389,
+    "estimado": 10541,
+    "grupo": "perto",
+    "exemplo": false
    }
   ]
  }
