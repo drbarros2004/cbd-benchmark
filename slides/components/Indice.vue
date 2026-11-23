@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// índice secundário em CR: uma entrada por valor na folha, que aponta para a lista de referências
+// índice secundário em CR: uma entrada por valor na folha, que aponta para a lista das posições dos alunos
 const heap = [40, 250, 460] // blocos espalhados do heap embaralhado
 </script>
 
@@ -11,17 +11,17 @@ const heap = [40, 250, 460] // blocos espalhados do heap embaralhado
       </marker>
     </defs>
 
-    <text x="0" y="22" class="titulo">Folha do índice</text>
+    <text x="0" y="22" class="titulo">Folha do índice em CR</text>
     <!-- a célula destacada vem por último, para a borda dela ficar por cima das vizinhas -->
     <g v-for="i in [0, 2, 1]" :key="i">
       <rect :x="i * 90" y="34" width="90" height="44" :class="i === 1 ? 'caixa destaque' : 'caixa'" />
       <text :x="i * 90 + 45" y="63" text-anchor="middle" class="valor">{{ ['9,10', '9,12', '9,15'][i] }}</text>
     </g>
 
-    <text x="330" y="94" class="titulo">Lista de 9,12</text>
+    <text x="330" y="94" class="titulo">Alunos com CR 9,12</text>
     <g v-for="i in 3" :key="i">
       <rect :x="330 + (i - 1) * 77" y="106" width="77" height="44" class="caixa lista" />
-      <text :x="368 + (i - 1) * 77" y="135" text-anchor="middle" class="valor">ref</text>
+      <text :x="368 + (i - 1) * 77" y="135" text-anchor="middle" class="posicao">posição</text>
     </g>
     <path d="M135 80 V128 H326" class="fio" marker-end="url(#seta)" />
 
@@ -37,7 +37,7 @@ const heap = [40, 250, 460] // blocos espalhados do heap embaralhado
 .indice { display: block; width: 100%; height: auto; }
 .titulo { fill: var(--c-navy); font-size: 19px; font-weight: 700; }
 .valor { fill: var(--c-navy); font-size: 19px; font-family: var(--slidev-code-font-family, monospace); }
-.nota { fill: #475569; font-size: 19px; }
+.posicao { fill: var(--c-navy); font-size: 17px; }
 .caixa { fill: white; stroke: var(--c-line); stroke-width: 2; }
 .destaque { fill: var(--c-soft); stroke: var(--c-blue); }
 .lista { fill: var(--c-soft); stroke: var(--c-orange); }
