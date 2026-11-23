@@ -1,7 +1,7 @@
 {
  "juncoes-pequena-pequena": {
   "columns": [
-   "Cenário",
+   "Configuração",
    "Nested-loop",
    "Sort-merge",
    "Hash join"
@@ -59,7 +59,7 @@
  },
  "juncoes-pequena-grande": {
   "columns": [
-   "Cenário",
+   "Configuração",
    "Nested-loop",
    "Sort-merge",
    "Hash join"
@@ -117,7 +117,7 @@
  },
  "juncoes-grande-grande": {
   "columns": [
-   "Cenário",
+   "Configuração",
    "Nested-loop",
    "Sort-merge",
    "Hash join"
@@ -173,49 +173,106 @@
    ]
   ]
  },
+ "tamanhos": {
+  "columns": [
+   "Tabela",
+   "Registros",
+   "Blocos",
+   "Registros por bloco",
+   "Categoria"
+  ],
+  "rows": [
+   [
+    "Curso",
+    "10",
+    "1",
+    "10",
+    "pequena"
+   ],
+   [
+    "Disciplina",
+    "250",
+    "9",
+    "28",
+    "pequena"
+   ],
+   [
+    "Aluno",
+    "20.000",
+    "907",
+    "22",
+    "grande"
+   ],
+   [
+    "Inscrição",
+    "199.440",
+    "1.415",
+    "141",
+    "grande"
+   ]
+  ]
+ },
  "selecoes": {
   "columns": [
    "Caminho de acesso",
-   "Igualdade em DRE",
+   "Igualdade em DRE, média de 10 chaves",
    "Faixa em CR, 1%",
    "Faixa em CR, 50%"
   ],
   "rows": [
    [
     "Heap, scan",
-    "453,4",
-    "907",
-    "907"
+    "453,4 (454)",
+    "907 (907)",
+    "907 (907)"
    ],
    [
-    "B+ pelo campo",
-    "3",
-    "15",
-    "664"
+    "B+ por DRE",
+    "3 (3)",
+    "—",
+    "—"
    ],
    [
-    "Hash pelo campo",
-    "1,3",
-    "1.701",
-    "1.701"
+    "Hash por DRE",
+    "1,3 (2)",
+    "—",
+    "—"
    ],
    [
-    "Heap com índice",
-    "2",
-    "272",
-    "10.348"
+    "Heap com índice hash em DRE",
+    "2 (2)",
+    "—",
+    "—"
+   ],
+   [
+    "B+ por CR",
+    "—",
+    "15 (15)",
+    "664 (664)"
+   ],
+   [
+    "Hash por CR, scan",
+    "—",
+    "1.701 (1.701)",
+    "1.701 (1.701)"
+   ],
+   [
+    "Heap com índice B+ em CR",
+    "—",
+    "272 (276)",
+    "10.348 (10.541)"
    ],
    [
     "B+ por DRE com índice em CR",
     "—",
-    "343",
-    "12.896"
+    "343 (660)",
+    "12.896 (30.660)"
    ],
    [
     "Hash por DRE com índice em CR",
     "—",
-    "273",
-    "10.389"
+    "273 (276)",
+    "10.389 (10.541)"
    ]
   ]
  },
@@ -223,81 +280,53 @@
   "columns": [
    "Estrutura",
    "Após a carga",
-   "Após a manutenção",
-   "Overflow (carga → manut.)"
+   "Após a manutenção"
   ],
   "rows": [
    [
-    "aluno.heap",
+    "Heap",
     "907",
-    "907",
-    "0 → 0"
+    "907"
    ],
    [
-    "aluno.heap.idx.cod_curso",
-    "63",
-    "73",
-    "0 → 0"
-   ],
-   [
-    "aluno.heap.idx.dre",
+    "Heap, índice em DRE",
     "101",
-    "101",
-    "0 → 0"
+    "101"
    ],
    [
-    "aluno.heap.idx.cr",
+    "Heap, índice em CR",
     "968",
-    "956",
-    "0 → 0"
+    "956"
    ],
    [
-    "aluno.bplus.cod_curso",
-    "1.304",
-    "1.460",
-    "0 → 0"
-   ],
-   [
-    "aluno.hash.cod_curso",
-    "912",
-    "917",
-    "891 → 896"
-   ],
-   [
-    "aluno.bplus.dre",
+    "B+ por DRE",
     "1.320",
-    "1.458",
-    "0 → 0"
+    "1.458"
    ],
    [
-    "aluno.bplus.dre.idx.cr",
+    "B+ por DRE, índice em CR",
     "968",
-    "956",
-    "0 → 0"
+    "956"
    ],
    [
-    "aluno.hash.dre",
-    "1.278",
-    "1.328",
-    "188 → 238"
+    "Hash por DRE",
+    "1.278 (188 de overflow)",
+    "1.328 (238 de overflow)"
    ],
    [
-    "aluno.hash.dre.idx.cr",
+    "Hash por DRE, índice em CR",
     "968",
-    "956",
-    "0 → 0"
+    "956"
    ],
    [
-    "aluno.bplus.cr",
+    "B+ por CR",
     "1.308",
-    "1.339",
-    "0 → 0"
+    "1.339"
    ],
    [
-    "aluno.hash.cr",
-    "1.702",
-    "1.722",
-    "612 → 632"
+    "Hash por CR",
+    "1.702 (612 de overflow)",
+    "1.722 (632 de overflow)"
    ]
   ]
  },
@@ -310,98 +339,98 @@
   ],
   "rows": [
    [
-    "hash-reparticiona",
+    "Hash join que reparticiona",
     "construção maior que (M-1)² blocos",
     "6.039",
     "3.726"
    ],
    [
-    "hash-chave-frequente",
+    "Hash join com chave frequente",
     "10 valores de cod_curso na construção",
     "1.580",
     "1.669"
    ],
    [
-    "hash-chaves-iguais",
+    "Hash join com chaves iguais",
     "um único valor de cod_curso",
     "1.353",
     "1.353"
    ],
    [
-    "ordenacao-multipassada",
-    "inscricao com M = 4",
+    "Ordenação em várias passadas",
+    "Inscrição com M = 4",
     "4.984",
     "4.984"
    ],
    [
-    "sort-merge-m3",
+    "Sort-merge com M = 3",
     "menor área de trabalho possível",
     "4.758",
     "4.755"
    ],
    [
-    "hash-overflow-longo",
+    "Hash com overflow longo",
     "4 buckets para todos os alunos",
     "453",
     "112"
    ],
    [
-    "selecao-bplus",
+    "Igualdade na árvore B+",
     "igualdade sobre a B+ primária",
     "659",
     "3"
    ],
    [
-    "nested-loop-chave-nula",
+    "Nested-loop com chave nula",
     "orientador NULL nos dois lados",
     "225, incorreto",
     "225"
    ],
    [
-    "sort-merge-chave-nula",
+    "Sort-merge com chave nula",
     "orientador NULL na detalhe",
     "falhou",
     "170"
    ],
    [
-    "hash-chave-nula",
+    "Hash join com chave nula",
     "orientador NULL nos dois lados",
     "564",
     "132"
    ],
    [
-    "faixa-cr-nulo",
+    "Faixa com CR nulo",
     "CR NULL em 10% dos alunos",
     "falhou",
     "450"
    ],
    [
-    "igualdade-para-no-registro",
+    "Igualdade que para no registro",
     "DRE no meio do heap, sem índice",
     "450",
     "226"
    ],
    [
-    "ordenacao-cr-nulo",
+    "Ordenação com CR nulo",
     "CR NULL em 10% dos alunos",
     "falhou",
     "1.839"
    ],
    [
-    "ordenacao-tamanho-variavel",
+    "Ordenação de tamanho variável",
     "aluno por nome, registros de tamanho variável",
     "3.294, incorreto",
     "3.307"
    ],
    [
-    "hash-particoes-em-listas",
-    "turma com inscricao, M = 16",
+    "Hash join com partições em listas",
+    "Turma ⋈ Inscrição, M = 16",
     "2.208",
     "1.501"
    ],
    [
-    "ordenacao-entrada-em-listas",
-    "inscricao com M = 4",
+    "Ordenação com entrada em listas",
+    "Inscrição com M = 4",
     "4.984",
     "4.984"
    ]

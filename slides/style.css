@@ -108,6 +108,11 @@
   margin-top: 0.4rem;
 }
 
+/* tópicos são texto do slide, na mesma cor dos tópicos fora de legenda; só a frase solta fica cinza */
+.slidev-layout .legend:has(ul) {
+  color: inherit;
+}
+
 .two-cols {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -326,3 +331,136 @@
 .slidev-layout.default.top > .lead + * {
   margin-top: 0.6rem;
 }
+
+/* a pergunta: configuração → operação → medida */
+.flow {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto 1fr;
+  align-items: stretch;
+  column-gap: 0.8rem;
+}
+
+.flow > div {
+  border: 1px solid var(--c-line);
+  border-top: 0.32rem solid var(--c-blue);
+  padding: 0.9rem 1rem;
+}
+
+.flow > div:last-child {
+  border-top-color: var(--c-orange);
+  background: var(--c-soft);
+}
+
+.flow b {
+  display: block;
+  color: var(--c-navy);
+  font-size: 1.35rem;
+  margin-bottom: 0.4rem;
+}
+
+.flow span {
+  color: #475569;
+  font-size: 1.1rem;
+  line-height: 1.4;
+}
+
+.flow > i {
+  align-self: center;
+  color: var(--c-blue);
+  font-size: 2rem;
+  font-style: normal;
+}
+
+/* número do slide claro sobre o fundo escuro de Perguntas; v-show esconde os outros slides com display: none */
+body:has(.slidev-layout.end):not(:has([style*='display: none'] .slidev-layout.end)) .absolute.p-2.text-xs {
+  color: white;
+}
+
+/* tópicos mais espaçados nos slides com lista ao lado da figura */
+.two-cols.schema li,
+.two-cols.config li {
+  margin-bottom: 0.7rem;
+}
+
+/* capa: os nomes com o DRE alinhado e a instituição */
+.slidev-layout table.autores {
+  width: auto;
+  margin-top: 1.6rem;
+  border: 2px solid var(--c-navy);
+  font-size: 0.95rem;
+}
+
+.autores caption {
+  caption-side: top;
+  padding: 0.3rem 0.75rem;
+  background: var(--c-navy);
+  color: white;
+  font-weight: 700;
+  text-align: left;
+}
+
+.slidev-layout .autores th {
+  background: var(--c-soft);
+  color: var(--c-navy);
+  font-family: var(--slidev-code-font-family, monospace);
+  font-weight: 400;
+}
+
+.slidev-layout .autores th,
+.slidev-layout .autores td {
+  padding: 0.2rem 0.75rem;
+}
+
+.autores td:last-child {
+  font-family: var(--slidev-code-font-family, monospace);
+  color: #475569;
+}
+
+.instituicao {
+  margin-top: 1.2rem;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  color: #475569;
+}
+
+/* apêndice: tabela sem subtítulo, com um respiro abaixo do título */
+.slidev-layout.default:not(:has(> .lead)) > table {
+  margin-top: 1rem;
+}
+
+/* código ao lado de um gráfico */
+.two-cols.side-chart pre {
+  font-size: 1.05rem;
+}
+
+/* tópicos: um respiro entre um item e o seguinte */
+.slidev-layout.default li + li {
+  margin-top: 0.6rem;
+}
+
+/* texto logo abaixo de um gráfico de barras: afastado da legenda do gráfico */
+.slidev-layout .barras + .legend {
+  margin-top: 1.4rem;
+}
+
+/* um commit da IA e a correção que aponta para ele */
+.commits {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  column-gap: 1rem;
+  margin-top: 0.6rem;
+}
+.commits > i { font-style: normal; font-size: 2rem; color: var(--c-blue); }
+.commit {
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--c-line);
+  border-top: 0.3rem solid var(--c-blue);
+  font-size: 1rem;
+  color: var(--c-navy);
+}
+.commit.review { border-top-color: var(--c-orange); }
+.commit b { font-family: var(--slidev-code-font-family, monospace); }
+.commit .trailer { display: block; color: #475569; font-size: 0.95rem; }
+.commit p { font-size: 1rem !important; margin: 0.2rem 0; }
+.commit pre { margin-top: 0.5rem; font-size: 0.85rem; }

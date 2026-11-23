@@ -12,8 +12,13 @@ const mapa = (graficos as Record<string, Mapa>)[props.nome]
 const todos = mapa.tamanhos.flatMap((t) => t.valores.flat())
 const [menor, maior] = [Math.log(Math.min(...todos)), Math.log(Math.max(...todos))]
 const intensidade = (v: number) => (Math.log(v) - menor) / (maior - menor)
-const fundo = (v: number) =>
-  `color-mix(in srgb, var(--c-navy) ${Math.round(100 * intensidade(v))}%, var(--c-soft))`
+// do creme ao laranja na primeira metade e do laranja ao marrom na segunda: escuro é mais custo
+const escala = (t: number) =>
+  t < 0.5
+    ? `color-mix(in srgb, var(--c-orange) ${Math.round(200 * t)}%, #fdf6ee)`
+    : `color-mix(in srgb, #6b2a0c ${Math.round(200 * (t - 0.5))}%, var(--c-orange))`
+const fundo = (v: number) => escala(intensidade(v))
+const gradiente = `linear-gradient(to right, ${[0, 0.25, 0.5, 0.75, 1].map(escala).join(', ')})`
 const curto = (v: number) =>
   v >= 10000 ? `${Math.round(v / 1000)} mil` : v.toLocaleString('pt-BR')
 </script>
@@ -35,11 +40,16 @@ const curto = (v: number) =>
           v-for="(v, j) in linha"
           :key="j"
           class="celula"
-          :class="{ escura: intensidade(v) > 0.55 }"
+          :class="{ escura: intensidade(v) > 0.45 }"
           :style="{ background: fundo(v) }"
         >{{ curto(v) }}</span>
       </div>
     </div>
+  </div>
+  <div class="escala">
+    <span>{{ curto(Math.min(...todos)) }} blocos</span>
+    <i :style="{ background: gradiente }" />
+    <span>{{ curto(Math.max(...todos)) }} blocos, em escala logarítmica</span>
   </div>
 </template>
 
@@ -52,4 +62,6 @@ const curto = (v: number) =>
 .cabecalho span { color: #64748b; text-align: center; font-size: 0.72rem; align-self: end; white-space: nowrap; }
 .celula { display: flex; align-items: center; justify-content: center; color: var(--c-navy); }
 .celula.escura { color: white; }
+.escala { display: flex; align-items: center; justify-content: flex-end; gap: 0.6rem; margin-top: 0.7rem; color: #64748b; font-size: 0.85rem; }
+.escala i { width: 14rem; height: 0.8rem; }
 </style>
