@@ -583,7 +583,7 @@ while item := self.source.scan():
 
 <div class="legend">
 
-São 21 commits com o código bruto da IA e 96 correções. Aqui, a igualdade em DRE continuava o scan depois de achar o único aluno; no caso de estresse com o DRE no meio do heap, a correção leva de 450 a 226 leituras de blocos.
+A igualdade em DRE continuava o scan depois de achar o único aluno; com o DRE no meio do heap, a correção leva de 450 a 226 leituras de blocos.
 
 </div>
 
