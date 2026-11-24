@@ -1,0 +1,47 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazil]{babel}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{setspace,booktabs,longtable,hyperref,microtype}
+\microtypesetup{expansion=false}
+\setstretch{1.15}
+\title{\large Universidade Federal do Rio de Janeiro\\Instituto de Matemática\\Construção de Bancos de Dados\\[1.4cm]
+\LARGE\textbf{Relatório de IA --- Avaliação 2}}
+\author{Daniel Rebouças de Sousa Barros --- DRE 123273542\\Hugo Leandro Antunes --- DRE 123143543\\Jeson Wen Chen --- DRE 123051893\\João Batista Brasil Junior --- DRE 121091172\\Pedro Cintra Silveira --- DRE 123419342\\[1cm]Prof. Milton Ramirez}
+\date{Novembro de 2026}
+\begin{document}
+\begin{titlepage}\maketitle\thispagestyle{empty}\end{titlepage}
+\tableofcontents\newpage
+\section{Introdução}
+Este relatório registra como ferramentas de IA foram usadas no desenvolvimento da bancada, quais resultados brutos exigiram revisão e como testes e medições orientaram as refatorações. O histórico preservado em \texttt{ia-log/} associa sessões, prompts, decisões e commits. O critério adotado foi tratar a saída da IA como hipótese de implementação: mudanças só foram mantidas depois de revisão do código, comparação com a especificação e execução de testes.
+\section{Linha do tempo do uso de IA}
+\subsection{03--09/11 --- Fundação}
+As primeiras sessões apoiaram a definição do gerente de arquivos, buffer pool e esquema da base. A revisão concentrou-se em manter toda E/S física passando pelo pool, representar registros variáveis dentro das páginas e construir dados capazes de produzir relações pequenas e grandes e seletividades controladas.
+\subsection{10--16/11 --- Organizações, índices e seleção}
+As sessões seguintes produziram e revisaram heap, B+, hash, índices secundários, ordenação externa, seleções e os três algoritmos de junção. A revisão humana verificou invariantes como encadeamento das folhas, overflow do hash, limites de memória e tratamento de NULL.
+\subsection{17--20/11 --- Junções e orquestração}
+O foco passou para a matriz de experimentos, fórmulas de custo e execução reproduzível. Revisões específicas confrontaram B+, hash e algoritmos de junção com a proposta e com os contadores reais do buffer pool. O histórico registra correções para uso indevido de memória da linguagem e para casos em que a implementação produzia resultado lógico incorreto.
+\subsection{21--29/11 --- Experimentos e documentação}
+Na fase final, a IA foi usada para revisar a bancada, simplificar a declaração dos experimentos e organizar evidências. Uma refatoração de \texttt{experiments.py} foi validada executando a matriz em escala de 5\% antes e depois. Os quatro CSVs permaneceram idênticos, exceto pelo tempo de relógio, indicando preservação do comportamento medido.
+\section{Log de prompts e código bruto gerado}
+Os registros literais estão versionados em \texttt{ia-log/}, separados por data e tema. Eles cobrem arquivos e buffer, base de dados, catálogo e heap, B+/hash, ordenação externa, seleções, junções, bancada de custos, experimentos e refatorações. Quando uma sessão originou código bruto, o log referencia os commits marcados como \texttt{ai-raw}, permitindo recuperar a versão anterior à intervenção manual com \texttt{git log --grep}. Assim, os prompts e o código bruto permanecem auditáveis sem duplicar grandes fragmentos neste PDF.
+\section{Code review do código gerado}
+A revisão procurou explicitamente os defeitos previstos no enunciado e problemas encontrados durante os experimentos. Entre os casos comprovados, o nested-loop tratava chaves NULL como iguais e chegou a produzir 473.978 linhas quando a referência esperava 634. A correção passou a excluir NULL do predicado de igualdade. Também foram detectadas estruturas auxiliares da linguagem que ultrapassavam a área de trabalho no partition-hash e na ordenação externa. Em outra revisão, \texttt{HeapFile.scan} conservava uma cópia do último bloco após o fim do scan; em intercalação com $M=4$, várias runs abertas acumulavam registros fora do pool. O cursor passou a liberar essa cópia ao terminar.
+
+As revisões também removeram código morto no caminho do hash join sem partições, adicionaram teste para garantir a liberação do bloco pelo scan e corrigiram documentação de fórmulas. Mudanças de organização interna da bancada foram aceitas apenas depois de comparar os CSVs antes e depois.
+\section{Bateria de testes}
+A bateria combina testes unitários, invariantes das estruturas, comparação de resultados com SQLite e casos de estresse. As consultas experimentais verificam quantidade de linhas e checksum contra a referência. B+ e hash têm testes para busca, inserção, remoção, overflow e manutenção. Os operadores relacionais são exercitados com memória restrita e entradas que forçam múltiplas passadas ou reparticionamento. Na revisão de integração registrada no relatório técnico, a suíte completa passou com 151 testes.
+\section{Casos de estresse}
+O arquivo \texttt{results/estresse.csv} preserva condição, primitiva, versão anterior, commit corrigido, linhas esperadas e obtidas, E/S, memória retida e tempo. Há casos para reparticionamento do hash, chave frequente, todas as chaves iguais, ordenação multipassada, sort-merge com $M=3$, overflow longo, NULL, registros variáveis e uso de listas fora da área de trabalho.
+
+Um exemplo de melhoria mensurável é \texttt{hash-reparticiona}: a versão anterior transferia 11.396 blocos (6.039 leituras e 5.357 gravações) e a versão final 6.770 (3.726 leituras e 3.044 gravações), além de reduzir a memória retida de 1226 KiB para 712 KiB. O caso de NULL do nested-loop é evidência de correção lógica: 473.978 linhas na versão anterior passaram para as 634 esperadas. Esses pares antes/depois demonstram tanto ganhos de eficiência quanto correções que não poderiam ser justificadas apenas pelo tempo de execução.
+\section{Análise crítica do uso de IA}
+A IA acelerou a exploração de alternativas, a implementação inicial e a revisão cruzada de módulos, mas não substituiu a validação física. Os defeitos mais relevantes surgiram justamente em propriedades que exigem raciocinar sobre limites globais: memória mantida entre iteradores, semântica de NULL, custo real de materialização e invariantes de estruturas externas. Testes pequenos podiam passar mesmo quando a implementação violava a área de buffer ou produzia custos incompatíveis com o modelo.
+
+O processo mais confiável foi combinar revisão estática, casos adversos e uma referência independente. Quando a IA propôs refatorações sem mudança funcional, a comparação coluna a coluna dos CSVs serviu como teste de regressão. Quando a mudança afetava algoritmos, o critério foi simultaneamente resultado lógico correto, respeito ao limite de memória e contadores de E/S coerentes com as fórmulas.
+\section{Post-mortem}
+O desenvolvimento mostrou que uma bancada de armazenamento precisa testar propriedades invisíveis no resultado SQL. Os principais retrabalhos vieram de memória usada fora do pool, tratamento incorreto de NULL e caminhos físicos cujo custo só aparece em escala. A resposta foi transformar esses problemas em testes de regressão e preservar no histórico as versões anteriores que permitem demonstrar a evolução. O post-mortem completo está em \texttt{docs/POST\_MORTEM.md}.
+\section{Conclusão}
+O uso de IA foi produtivo quando acompanhado de rastreabilidade e validação independente. O histórico de prompts permite reconstruir as decisões, os commits brutos preservam o material gerado e a bateria de testes mostra onde a primeira solução falhou. As refatorações finais foram guiadas por correção, limites de memória e contagem de blocos, que são os critérios centrais da proposta.
+\end{document}

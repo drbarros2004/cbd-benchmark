@@ -1,0 +1,41 @@
+\babel@toc {brazil}{}\relax 
+\contentsline {section}{Resumo}{3}{section*.2}%
+\contentsline {section}{\numberline {1}Introdução e objetivo}{3}{section.1}%
+\contentsline {section}{\numberline {2}Etapa 1 --- Fundação da bancada (03--09/11)}{3}{section.2}%
+\contentsline {subsection}{\numberline {2.1}Arquitetura e interfaces entre camadas}{3}{subsection.2.1}%
+\contentsline {subsection}{\numberline {2.2}Gerente de arquivos}{3}{subsection.2.2}%
+\contentsline {subsection}{\numberline {2.3}Operações de arquivo}{4}{subsection.2.3}%
+\contentsline {subsection}{\numberline {2.4}Formato de registros e blocagem}{4}{subsection.2.4}%
+\contentsline {subsection}{\numberline {2.5}Buffer pool}{4}{subsection.2.5}%
+\contentsline {subsection}{\numberline {2.6}Heap e catálogo}{4}{subsection.2.6}%
+\contentsline {subsection}{\numberline {2.7}Base de dados}{5}{subsection.2.7}%
+\contentsline {subsection}{\numberline {2.8}Esquema físico das relações}{5}{subsection.2.8}%
+\contentsline {section}{\numberline {3}Etapa 2 --- Organizações, índices e seleção (10--16/11)}{5}{section.3}%
+\contentsline {subsection}{\numberline {3.1}Árvore B+}{5}{subsection.3.1}%
+\contentsline {subsection}{\numberline {3.2}Capacidade e ocupação dos nós}{5}{subsection.3.2}%
+\contentsline {subsection}{\numberline {3.3}Hash estático}{6}{subsection.3.3}%
+\contentsline {subsection}{\numberline {3.4}Função de hash e dimensionamento dos buckets}{6}{subsection.3.4}%
+\contentsline {subsection}{\numberline {3.5}Índices secundários}{6}{subsection.3.5}%
+\contentsline {subsection}{\numberline {3.6}Ordenação externa}{6}{subsection.3.6}%
+\contentsline {subsection}{\numberline {3.7}Seleções}{6}{subsection.3.7}%
+\contentsline {section}{\numberline {4}Etapa 3 --- Junções e orquestração (17--20/11)}{7}{section.4}%
+\contentsline {subsection}{\numberline {4.1}Nested-loop em blocos}{7}{subsection.4.1}%
+\contentsline {subsection}{\numberline {4.2}Sort-merge join}{7}{subsection.4.2}%
+\contentsline {subsection}{\numberline {4.3}Partition-hash join}{7}{subsection.4.3}%
+\contentsline {subsection}{\numberline {4.4}Matriz de experimentos}{7}{subsection.4.4}%
+\contentsline {section}{\numberline {5}Etapa 4 --- Experimentos e resultados (21--29/11)}{7}{section.5}%
+\contentsline {subsection}{\numberline {5.1}Metodologia}{7}{subsection.5.1}%
+\contentsline {subsection}{\numberline {5.2}Junções: medido versus estimado}{8}{subsection.5.2}%
+\contentsline {subsection}{\numberline {5.3}Seleções: medido versus estimado}{9}{subsection.5.3}%
+\contentsline {subsection}{\numberline {5.4}Políticas do buffer pool}{10}{subsection.5.4}%
+\contentsline {subsection}{\numberline {5.5}Ocupação e manutenção}{10}{subsection.5.5}%
+\contentsline {subsection}{\numberline {5.6}Testes de estresse e correções}{11}{subsection.5.6}%
+\contentsline {section}{\numberline {6}Decisões de projeto consolidadas}{11}{section.6}%
+\contentsline {section}{\numberline {7}Validação}{12}{section.7}%
+\contentsline {section}{\numberline {8}Análise dos resultados e recomendações}{12}{section.8}%
+\contentsline {subsection}{\numberline {8.1}Organização primária}{12}{subsection.8.1}%
+\contentsline {subsection}{\numberline {8.2}Índices}{12}{subsection.8.2}%
+\contentsline {subsection}{\numberline {8.3}Buffer pool}{13}{subsection.8.3}%
+\contentsline {subsection}{\numberline {8.4}Síntese por carga de trabalho}{13}{subsection.8.4}%
+\contentsline {section}{\numberline {9}Conclusão}{13}{section.9}%
+\contentsline {section}{\numberline {A}Rastreabilidade dos artefatos}{13}{appendix.A}%
