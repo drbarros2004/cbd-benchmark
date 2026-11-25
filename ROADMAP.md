@@ -11,12 +11,12 @@ Ordem de trabalho e entregáveis. Tarefas granulares ficam nas **issues**; este 
   - [ ] (a) decisões de projeto, cada uma justificada contra as opções preteridas: blocos, blocagem, base, campos, chaves, estruturas e cabeçalhos, campos de ordenação, funções de hash, ordem das árvores, configurações do buffer pool
   - [ ] (b) tabelas e gráficos: medido × estimado
   - [ ] (c) conclusão: recomendações de organização, índices e buffer pool por tipo de carga
-- [ ] **Relatório de IA (PDF)**
-  - [ ] (a) log de prompts + código bruto (`ia-log/` + commits `Origem: ai-raw`)
-  - [ ] (b) code review do código da IA (commits `Origem: review`)
-  - [ ] (c) bateria de testes, incluindo estresse
-  - [ ] (d) análise crítica e post-mortem
-- [ ] **`POST_MORTEM.md`** na raiz: prompts-chave e código bruto; justificativa da refatoração; estresse mostrando refatorado > ingênuo
+- [x] **Relatório de IA (PDF)**
+  - [x] (a) log de prompts + código bruto (`ia-log/` + commits `Origem: ai-raw`)
+  - [x] (b) code review do código da IA (commits `Origem: review`)
+  - [x] (c) bateria de testes, incluindo estresse
+  - [x] (d) análise crítica e post-mortem
+- [x] **`POST_MORTEM.md`** na raiz: prompts-chave e código bruto; justificativa da refatoração; estresse mostrando refatorado > ingênuo
 - [ ] **Slides** postados no AVA + apresentação oral
 - [ ] **Folha de rosto (PDF)** com nomes e DRE; **todos** os integrantes postam
 
