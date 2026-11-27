@@ -451,31 +451,31 @@ O mesmo cuidado apareceu em outras revisões. Todas passaram pelo CI do PR (`ruf
 
 O script [`bench/stress.py`](bench/stress.py) executa 16 casos, comparando a versão anterior a cada correção (`antes`, extraída do Git com `git archive <commit> minidb`) com a versão corrigida (`depois`). Cada execução compara a contagem e a soma dos checksums das linhas com o resultado da mesma consulta no SQLite e, nos casos de ordenação, verifica também a ordem das chaves. Os dados de entrada e o número de frames são os mesmos nos dois lados de cada par.
 
-| Caso de estresse | Primitiva | Condição / carga | Commit antes → depois | Correto antes → depois? | Leituras (antes → depois) | Gravações (antes → depois) | Memória `held_kib` (antes → depois) | Tempo em s (antes → depois) |
-|---|---|---|---|---|---|---|---|---|
-| `selecao-bplus` | `seleção` | Igualdade sobre a árvore B+ primária (`scale=0.5`) | `549affe` → `3f409c5`¹ | Sim → Sim | **659 → 3** (-99,5%) | 0 → 0 | 15 → 0 | 2,7 → 0,0 |
-| `hash-overflow-longo` | `seleção` | 4 buckets para 10.000 alunos (`scale=0.5`) | `549affe` → `3f409c5`¹ | Sim → Sim | **453 → 112** (-75,3%) | 0 → 0 | 0 → 0 | 1,5 → 0,5 |
-| `igualdade-para-no-registro` | `seleção` | DRE no meio do heap, sem índice (`scale=0.5`) | `0873e6e^` → `0873e6e` | Sim → Sim | **450 → 226** (-49,8%) | 0 → 0 | 0 → 0 | 1,9 → 1,2 |
-| `faixa-cr-nulo` | `seleção` | `CR NULL` em 10% dos alunos (`scale=0.5`) | `ce6a089^` → `ce6a089` | **Não (`TypeError`)** → Sim | **Falhou → 450** | — → 0 | — → 214 | — → 3,0 |
-| `nested-loop-chave-nula` | `nested-loop` | `orientador NULL` nos dois lados (`scale=0.05`) | `9b7f1ba^` → `9b7f1ba` | **Não (473.978 vs 634 linhas)** → Sim | 225 → 225 | 0 → 0 | 622 → 462 | **210,8 → 0,9** |
-| `sort-merge-chave-nula` | `sort-merge` | `orientador NULL` na detalhe (`scale=0.05`) | `9b7f1ba^` → `9b7f1ba` | **Não (`TypeError`)** → Sim | **Falhou → 170** | — → 114 | — → 384 | — → 1,8 |
-| `hash-chave-nula` | `partition-hash` | `orientador NULL` nos dois lados (`scale=0.05`) | `d7fbf6b^` → `d7fbf6b` | Sim → Sim | **564 → 132** (-76,6%) | **532 → 72** (-86,5%) | 292 → 276 | 4,8 → 1,4 |
-| `hash-reparticiona` | `partition-hash` | Construção $> (M-1)^2$ blocos (`M=16, scale=0.5`) | `69a4cbd` → `3f409c5`¹ | Sim → Sim | **6.039 → 3.726** (-38,3%) | **5.357 → 3.044** (-43,2%) | 1.226 → 712 | 204,7 → 143,0 |
-| `hash-particoes-em-listas` | `partition-hash` | `Turma ⋈ Inscrição` (`M=16, scale=0.5`) | `1ae47ae^` → `1ae47ae` | Sim → Sim | **2.208 → 1.501** (-32,0%) | **1.494 → 787** (-47,3%) | 670 → 723 | 93,1 → 71,0 |
-| `hash-chave-frequente` | `partition-hash` | 10 valores de `cod_curso` na construção (`M=16`) | `69a4cbd` → `3f409c5`¹ | Sim → Sim | 1.580 → 1.669 (+5,6%)* | 1.519 → 1.638 | 710 → 914 | 25,2 → 21,4 |
-| `hash-chaves-iguais` | `partition-hash` | Um único valor de `cod_curso` (*skew* extremo) | `69a4cbd` → `3f409c5`¹ | Sim → Sim | 1.353 → 1.353 | 962 → 962 | 593 → 668 | 19,2 → 15,2 |
-| `ordenacao-multipassada` | `ordenação` | `Inscrição` com `M = 4` (`scale=0.5`, 712 blocos) | `26d74d9` → `3f409c5`¹ | Sim → Sim | 4.984 → 4.984 | 4.541 → 4.541 | **5.327 → 328** (-93,8%) | 351,9 → 230,9 |
-| `ordenacao-entrada-em-listas` | `ordenação` | `Inscrição` com `M = 4` (`17e52c2^` vs `17e52c2`) | `17e52c2^` → `17e52c2` | Sim → Sim | 4.984 → 4.984 | 4.541 → 4.541 | **5.328 → 4.120** (-22,7%)** | 316,8 → 215,9 |
-| `ordenacao-cr-nulo` | `ordenação` | `CR NULL` em 10% dos alunos (`scale=0.5`) | `290b1ed^` → `290b1ed` | **Não (`TypeError`)** → Sim | **Falhou → 1.839** | — → 1.421 | — → 368 | — → 19,1 |
-| `ordenacao-tamanho-variavel` | `ordenação` | `Aluno` por `nome`, tamanho variável (`M = 4`) | `253e7cd^` → `253e7cd` | **Não (ordem quebrada)** → Sim | 3.294 → 3.307 | 3.016 → 3.029 | 655 → 419 | 41,6 → 37,2 |
-| `sort-merge-m3` | `sort-merge` | Menor área de trabalho possível (`M = 3`) | `fed0252` → `3f409c5`¹ | Sim → Sim | 4.758 → 4.755 | 4.611 → 4.608 | 588 → 441 | 60,7 → 50,5 |
+| Caso de estresse | Primitiva | Condição / carga | Commit antes → depois | Correto antes → depois? | Leituras (antes → depois) | Gravações (antes → depois) | Memória `held_kib` (antes → depois) |
+|---|---|---|---|---|---|---|---|
+| `selecao-bplus` | `seleção` | Igualdade sobre a árvore B+ primária (`scale=0.5`) | `549affe` → `3f409c5`¹ | Sim → Sim | **659 → 3** (-99,5%) | 0 → 0 | 15 → 0 |
+| `hash-overflow-longo` | `seleção` | 4 buckets para 10.000 alunos (`scale=0.5`) | `549affe` → `3f409c5`¹ | Sim → Sim | **453 → 112** (-75,3%) | 0 → 0 | 0 → 0 |
+| `igualdade-para-no-registro` | `seleção` | DRE no meio do heap, sem índice (`scale=0.5`) | `0873e6e^` → `0873e6e` | Sim → Sim | **450 → 226** (-49,8%) | 0 → 0 | 0 → 0 |
+| `faixa-cr-nulo` | `seleção` | `CR NULL` em 10% dos alunos (`scale=0.5`) | `ce6a089^` → `ce6a089` | **Não (`TypeError`)** → Sim | **Falhou → 450** | — → 0 | — → 214 |
+| `nested-loop-chave-nula` | `nested-loop` | `orientador NULL` nos dois lados (`scale=0.05`) | `9b7f1ba^` → `9b7f1ba` | **Não (473.978 vs 634 linhas)** → Sim | 225 → 225 | 0 → 0 | 622 → 462 |
+| `sort-merge-chave-nula` | `sort-merge` | `orientador NULL` na detalhe (`scale=0.05`) | `9b7f1ba^` → `9b7f1ba` | **Não (`TypeError`)** → Sim | **Falhou → 170** | — → 114 | — → 384 |
+| `hash-chave-nula` | `partition-hash` | `orientador NULL` nos dois lados (`scale=0.05`) | `d7fbf6b^` → `d7fbf6b` | Sim → Sim | **564 → 132** (-76,6%) | **532 → 72** (-86,5%) | 292 → 276 |
+| `hash-reparticiona` | `partition-hash` | Construção $> (M-1)^2$ blocos (`M=16, scale=0.5`) | `69a4cbd` → `3f409c5`¹ | Sim → Sim | **6.039 → 3.726** (-38,3%) | **5.357 → 3.044** (-43,2%) | 1.226 → 712 |
+| `hash-particoes-em-listas` | `partition-hash` | `Turma ⋈ Inscrição` (`M=16, scale=0.5`) | `1ae47ae^` → `1ae47ae` | Sim → Sim | **2.208 → 1.501** (-32,0%) | **1.494 → 787** (-47,3%) | 670 → 723 |
+| `hash-chave-frequente` | `partition-hash` | 10 valores de `cod_curso` na construção (`M=16`) | `69a4cbd` → `3f409c5`¹ | Sim → Sim | 1.580 → 1.669 (+5,6%)* | 1.519 → 1.638 | 710 → 914 |
+| `hash-chaves-iguais` | `partition-hash` | Um único valor de `cod_curso` (*skew* extremo) | `69a4cbd` → `3f409c5`¹ | Sim → Sim | 1.353 → 1.353 | 962 → 962 | 593 → 668 |
+| `ordenacao-multipassada` | `ordenação` | `Inscrição` com `M = 4` (`scale=0.5`, 712 blocos) | `26d74d9` → `3f409c5`¹ | Sim → Sim | 4.984 → 4.984 | 4.541 → 4.541 | **5.327 → 328** (-93,8%) |
+| `ordenacao-entrada-em-listas` | `ordenação` | `Inscrição` com `M = 4` (`17e52c2^` vs `17e52c2`) | `17e52c2^` → `17e52c2` | Sim → Sim | 4.984 → 4.984 | 4.541 → 4.541 | **5.328 → 4.120** (-22,7%)** |
+| `ordenacao-cr-nulo` | `ordenação` | `CR NULL` em 10% dos alunos (`scale=0.5`) | `290b1ed^` → `290b1ed` | **Não (`TypeError`)** → Sim | **Falhou → 1.839** | — → 1.421 | — → 368 |
+| `ordenacao-tamanho-variavel` | `ordenação` | `Aluno` por `nome`, tamanho variável (`M = 4`) | `253e7cd^` → `253e7cd` | **Não (ordem quebrada)** → Sim | 3.294 → 3.307 | 3.016 → 3.029 | 655 → 419 |
+| `sort-merge-m3` | `sort-merge` | Menor área de trabalho possível (`M = 3`) | `fed0252` → `3f409c5`¹ | Sim → Sim | 4.758 → 4.755 | 4.611 → 4.608 | 588 → 441 |
 
-*\*`hash-chave-frequente`:* em `69a4cbd`, `insert()` reaproveitava lacunas de blocos anteriores das partições pelo mapa `_free_space`. Na versão posterior, cada partição usa `appender()` só no último bloco, pinado em `Area.WORK`, e termina em menos tempo (21,4 s contra 25,2 s).  
+*\*`hash-chave-frequente`:* em `69a4cbd`, `insert()` reaproveitava lacunas de blocos anteriores das partições pelo mapa `_free_space`. Na versão posterior, cada partição usa `appender()` só no último bloco, pinado em `Area.WORK`, e não reaproveita essas lacunas, por isso lê e grava alguns blocos a mais.  
 *\*\*Memória amostrada:* `held_kib` é o maior total amostrado de alocações rastreadas pelo `tracemalloc` com origem em `minidb/monitor` ou `minidb/storage`. `work_area_kib` é a capacidade dos frames de trabalho. Em `ordenacao-entrada-em-listas`, o par isola `17e52c2`. A referência de `ordenacao-multipassada` inclui a correção posterior `3bb2f1d`.
 
 ¹ O CSV histórico registra `HEAD` nesses sete resultados. `3f409c5` identifica o código versionado imediatamente anterior ao commit `59026cf`, que adicionou os números da revisão, e os dois têm o mesmo código em `minidb/` e `bench/`. Como o programa usa a árvore de trabalho para `HEAD`, o CSV não prova que a execução histórica rodou numa árvore limpa. A referência fixa identifica o código versionado para reexecução.
 
-Os 16 casos posteriores satisfizeram o critério de correção, contra 11 dos anteriores. Sete pares comparam diretamente com a geração bruta, e os outros nove isolam uma correção diante do seu commit pai. A seleção na árvore B+ cai de 659 para 3 leituras com a mesma resposta, e a ordenação multipassada cai de 5.327 para 328 KiB em `held_kib` com a mesma E/S. A ordenação de registros variáveis recupera a ordem correta com 13 leituras e 13 gravações a mais. Em `hash-chave-frequente`, a E/S e a memória amostrada aumentam, apesar do tempo menor. Por isso os casos medem correção, E/S e memória de forma independente.
+Os 16 casos posteriores satisfizeram o critério de correção, contra 11 dos anteriores. Sete pares comparam diretamente com a geração bruta, e os outros nove isolam uma correção diante do seu commit pai. A seleção na árvore B+ cai de 659 para 3 leituras com a mesma resposta, e a ordenação multipassada cai de 5.327 para 328 KiB em `held_kib` com a mesma E/S. A ordenação de registros variáveis recupera a ordem correta com 13 leituras e 13 gravações a mais. Em `hash-chave-frequente`, a E/S e a memória amostrada aumentam. Por isso os casos medem correção, E/S e memória de forma independente.
 
 ## 5. Lições
 
