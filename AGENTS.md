@@ -24,7 +24,7 @@ Cada camada usa apenas a interface da camada imediatamente abaixo:
 
 A exceção é a montagem: a bancada instancia cada configuração, então cria as tabelas, os índices e o catálogo e carrega a base direto pelo armazenamento (`minidb/storage/`), sem medir. As operações medidas ela executa só pelo Monitor.
 
-Demais pastas: `tests/` (espelha `minidb/` e `bench/`), `base/` (a base de teste em CSV, versionada; quem muda o gerador ou o esquema roda `uv run python -m bench.export` e commita os CSVs junto), `results/` (CSVs versionados), `ia-log/`, `relatorios/` (fontes LaTeX), `slides/` (apresentação em Slidev; gráficos gerados por `bench.plots`) e `docs/adr/`.
+Demais pastas: `tests/` (espelha `minidb/` e `bench/`), `base/` (a base de teste em CSV, versionada; quem muda o gerador ou o esquema roda `uv run python -m bench.export` e commita os CSVs junto), `results/` (CSVs versionados), `ia-log/`, `docs/relatorio/` e `docs/relatorio-ia/` (fontes LaTeX dos relatórios), `slides/` (apresentação em Slidev; gráficos gerados por `bench.plots`) e `docs/adr/`.
 
 **Regra central:** todo acesso a bloco passa pelo `BufferPool`. Apenas `minidb/files/` abre arquivos de dados, e só o `BufferPool` chama o `FileManager`. O catálogo também é um arquivo do disco simulado, lido pelo pool. É isso que torna as contagens comparáveis entre configurações.
 
