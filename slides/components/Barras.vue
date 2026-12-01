@@ -17,7 +17,7 @@ const numero = (valor: number) => valor.toLocaleString('pt-BR', { maximumFractio
 
 <template>
   <div class="barras">
-    <div v-for="b in barras" :key="b.label" class="linha">
+    <div v-for="(b, i) in barras" :key="i" class="linha">
       <span class="rotulo">{{ b.label }}</span>
       <div class="trilho">
         <div class="barra" :class="b.series ?? 'a'" :style="{ width: largura(b.measured) }" />
@@ -37,14 +37,18 @@ const numero = (valor: number) => valor.toLocaleString('pt-BR', { maximumFractio
 </template>
 
 <style scoped>
-.barras { margin-top: 0.6rem; }
-.linha {
+/* a coluna dos rótulos tem a largura do maior rótulo, e o gráfico fica centrado no slide */
+.barras {
   display: grid;
-  grid-template-columns: 18rem 1fr 7rem;
+  grid-template-columns: max-content 1fr max-content;
   align-items: center;
   column-gap: 0.8rem;
-  margin: 0.55rem 0;
+  row-gap: 1.1rem;
+  width: 100%;
+  max-width: 46rem;
+  margin: 0.6rem auto 0;
 }
+.linha { display: contents; }
 .rotulo { font-size: 1.15rem; color: var(--c-navy); text-align: right; }
 .trilho { position: relative; height: 2rem; background: var(--c-soft); }
 .barra { height: 100%; }
@@ -63,8 +67,8 @@ const numero = (valor: number) => valor.toLocaleString('pt-BR', { maximumFractio
   display: flex;
   gap: 1.4rem;
   align-items: center;
-  margin-top: 0.5rem;
-  margin-left: 18.8rem;
+  grid-column: 2 / -1;
+  margin-top: -0.4rem;
   font-size: 0.95rem;
   color: #64748b;
 }

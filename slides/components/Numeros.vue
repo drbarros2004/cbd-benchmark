@@ -27,7 +27,8 @@ const numero = (valor: number) => valor.toLocaleString('pt-BR', { maximumFractio
 }
 .numeros > div { padding: 1.2rem 1.2rem; }
 .numeros > div + div { border-left: 1px solid var(--c-line); }
-.rotulo { display: block; color: var(--c-navy); font-size: 1.2rem; }
+/* rótulos de até duas linhas: os números ficam alinhados entre as colunas */
+.rotulo { display: block; min-height: 2.9rem; color: var(--c-navy); font-size: 1.2rem; line-height: 1.2; }
 b { display: block; color: var(--c-blue); font-size: 3rem; font-weight: 700; line-height: 1.2; }
 .formula { display: inline-flex; align-items: center; gap: 0.4rem; color: #64748b; font-size: 1rem; }
 .marca { display: inline-block; width: 3px; height: 1.1rem; background: var(--c-orange); }

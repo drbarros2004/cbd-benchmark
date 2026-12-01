@@ -1,47 +1,605 @@
+% Versão LaTeX de RELATORIO_IA.md, com POST_MORTEM.md em apêndice. Compilar com pdfLaTeX.
 \documentclass[11pt,a4paper]{article}
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
-\usepackage[brazil]{babel}
+\usepackage{lmodern}
+\input{glyphtounicode}
+\pdfgentounicode=1
+\usepackage[brazilian]{babel}
 \usepackage[a4paper,margin=2.5cm]{geometry}
-\usepackage{setspace,booktabs,longtable,hyperref,microtype}
+\usepackage{setspace,amsmath,amssymb,booktabs,longtable,array,pdflscape,fancyvrb,microtype}
+\usepackage[colorlinks=true,allcolors=black,breaklinks=true]{hyperref}
 \microtypesetup{expansion=false}
 \setstretch{1.15}
+\setlength{\emergencystretch}{4em}
+\hyphenation{ar-ma-ze-na-men-to di-men-si-o-na-men-to}
+\setlength{\parskip}{4pt}
+\setcounter{tocdepth}{2}
+\pdfstringdefDisableCommands{\def\allowbreak{}\def\texttt#1{#1}\def\ensuremath#1{#1}}
 \title{\large Universidade Federal do Rio de Janeiro\\Instituto de Matemática\\Construção de Bancos de Dados\\[1.4cm]
 \LARGE\textbf{Relatório de IA --- Avaliação 2}}
 \author{Daniel Rebouças de Sousa Barros --- DRE 123273542\\Hugo Leandro Antunes --- DRE 123143543\\Jeson Wen Chen --- DRE 123051893\\João Batista Brasil Junior --- DRE 121091172\\Pedro Cintra Silveira --- DRE 123419342\\[1cm]Prof. Milton Ramirez}
 \date{Novembro de 2026}
-\begin{document}
-\begin{titlepage}\maketitle\thispagestyle{empty}\end{titlepage}
+\begin{document}\hypersetup{pageanchor=false}
+\begin{titlepage}\maketitle\thispagestyle{empty}\end{titlepage}\hypersetup{pageanchor=true}
 \tableofcontents\newpage
-\section{Introdução}
-Este relatório registra como ferramentas de IA foram usadas no desenvolvimento da bancada, quais resultados brutos exigiram revisão e como testes e medições orientaram as refatorações. O histórico preservado em \texttt{ia-log/} associa sessões, prompts, decisões e commits. O critério adotado foi tratar a saída da IA como hipótese de implementação: mudanças só foram mantidas depois de revisão do código, comparação com a especificação e execução de testes.
-\section{Linha do tempo do uso de IA}
-\subsection{03--09/11 --- Fundação}
-As primeiras sessões apoiaram a definição do gerente de arquivos, buffer pool e esquema da base. A revisão concentrou-se em manter toda E/S física passando pelo pool, representar registros variáveis dentro das páginas e construir dados capazes de produzir relações pequenas e grandes e seletividades controladas.
-\subsection{10--16/11 --- Organizações, índices e seleção}
-As sessões seguintes produziram e revisaram heap, B+, hash, índices secundários, ordenação externa, seleções e os três algoritmos de junção. A revisão humana verificou invariantes como encadeamento das folhas, overflow do hash, limites de memória e tratamento de NULL.
-\subsection{17--20/11 --- Junções e orquestração}
-O foco passou para a matriz de experimentos, fórmulas de custo e execução reproduzível. Revisões específicas confrontaram B+, hash e algoritmos de junção com a proposta e com os contadores reais do buffer pool. O histórico registra correções para uso indevido de memória da linguagem e para casos em que a implementação produzia resultado lógico incorreto.
-\subsection{21--29/11 --- Experimentos e documentação}
-Na fase final, a IA foi usada para revisar a bancada, simplificar a declaração dos experimentos e organizar evidências. Uma refatoração de \texttt{experiments.py} foi validada executando a matriz em escala de 5\% antes e depois. Os quatro CSVs permaneceram idênticos, exceto pelo tempo de relógio, indicando preservação do comportamento medido.
-\section{Log de prompts e código bruto gerado}
-Os registros literais estão versionados em \texttt{ia-log/}, separados por data e tema. Eles cobrem arquivos e buffer, base de dados, catálogo e heap, B+/hash, ordenação externa, seleções, junções, bancada de custos, experimentos e refatorações. Quando uma sessão originou código bruto, o log referencia os commits marcados como \texttt{ai-raw}, permitindo recuperar a versão anterior à intervenção manual com \texttt{git log --grep}. Assim, os prompts e o código bruto permanecem auditáveis sem duplicar grandes fragmentos neste PDF.
-\section{Code review do código gerado}
-A revisão procurou explicitamente os defeitos previstos no enunciado e problemas encontrados durante os experimentos. Entre os casos comprovados, o nested-loop tratava chaves NULL como iguais e chegou a produzir 473.978 linhas quando a referência esperava 634. A correção passou a excluir NULL do predicado de igualdade. Também foram detectadas estruturas auxiliares da linguagem que ultrapassavam a área de trabalho no partition-hash e na ordenação externa. Em outra revisão, \texttt{HeapFile.scan} conservava uma cópia do último bloco após o fim do scan; em intercalação com $M=4$, várias runs abertas acumulavam registros fora do pool. O cursor passou a liberar essa cópia ao terminar.
+\section{Sumário Executivo}
+\label{sec:relatorio}
+Este relatório documenta integralmente o ciclo de geração assistida por Inteligência Artificial, auditoria humana (\emph{Code Review}), bateria de testes (unitários, propriedades com Hypothesis, conformidade com SQLite e testes de estresse) e análise crítica de autoria da bancada \texttt{cbd-\allowbreak{}benchmark}, em cumprimento à \textbf{Seção 7.2 (item 3)} do enunciado da Avaliação 2.
 
-As revisões também removeram código morto no caminho do hash join sem partições, adicionaram teste para garantir a liberação do bloco pelo scan e corrigiram documentação de fórmulas. Mudanças de organização interna da bancada foram aceitas apenas depois de comparar os CSVs antes e depois.
-\section{Bateria de testes}
-A bateria combina testes unitários, invariantes das estruturas, comparação de resultados com SQLite e casos de estresse. As consultas experimentais verificam quantidade de linhas e checksum contra a referência. B+ e hash têm testes para busca, inserção, remoção, overflow e manutenção. Os operadores relacionais são exercitados com memória restrita e entradas que forçam múltiplas passadas ou reparticionamento. Na revisão de integração registrada no relatório técnico, a suíte completa passou com 151 testes.
-\section{Casos de estresse}
-O arquivo \texttt{results/estresse.csv} preserva condição, primitiva, versão anterior, commit corrigido, linhas esperadas e obtidas, E/S, memória retida e tempo. Há casos para reparticionamento do hash, chave frequente, todas as chaves iguais, ordenação multipassada, sort-merge com $M=3$, overflow longo, NULL, registros variáveis e uso de listas fora da área de trabalho.
+Para garantir rastreabilidade auditável linha a linha no Git:
 
-Um exemplo de melhoria mensurável é \texttt{hash-reparticiona}: a versão anterior transferia 11.396 blocos (6.039 leituras e 5.357 gravações) e a versão final 6.770 (3.726 leituras e 3.044 gravações), além de reduzir a memória retida de 1226 KiB para 712 KiB. O caso de NULL do nested-loop é evidência de correção lógica: 473.978 linhas na versão anterior passaram para as 634 esperadas. Esses pares antes/depois demonstram tanto ganhos de eficiência quanto correções que não poderiam ser justificadas apenas pelo tempo de execução.
-\section{Análise crítica do uso de IA}
-A IA acelerou a exploração de alternativas, a implementação inicial e a revisão cruzada de módulos, mas não substituiu a validação física. Os defeitos mais relevantes surgiram justamente em propriedades que exigem raciocinar sobre limites globais: memória mantida entre iteradores, semântica de NULL, custo real de materialização e invariantes de estruturas externas. Testes pequenos podiam passar mesmo quando a implementação violava a área de buffer ou produzia custos incompatíveis com o modelo.
+\begin{itemize}
+\item
+\textbf{16 arquivos de log de prompts} foram registrados em \href{https://github.com/drbarros2004/cbd-benchmark/tree/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/ia-log/}{\texttt{ia-\allowbreak{}log/\allowbreak{}}}, contendo ferramenta, modelo, data, issue/PR vinculado e o prompt literal enviado à IA.
+\item
+\textbf{21 commits brutos (\texttt{Origem:\allowbreak{} ai-\allowbreak{}raw})} registram no histórico do Git o código exatamente como devolvido pela IA, antes de qualquer intervenção manual (\texttt{git log -\allowbreak{}-\allowbreak{}grep="\textasciicircum{}Origem:\allowbreak{} ai-\allowbreak{}raw"}).
+\item
+\textbf{96 commits de revisão (\texttt{Origem:\allowbreak{} review})} registram correções, verificações e refinamentos. O trailer \texttt{Corrige:\allowbreak{}} liga a revisão aos commits afetados, inclusive revisões intermediárias (\texttt{git log -\allowbreak{}-\allowbreak{}grep="\textasciicircum{}Origem:\allowbreak{} review"}).
+\item
+\textbf{Squash merge foi desativado} nos Pull Requests para preservar o grafo de commits entre o código bruto e as refatorações.
+\item
+O arquivo \href{https://github.com/drbarros2004/cbd-benchmark/blob/main/POST_MORTEM.md}{\texttt{POST\_\allowbreak{}MORTEM.\allowbreak{}md}} encontra-se na raiz do repositório.
+\end{itemize}
 
-O processo mais confiável foi combinar revisão estática, casos adversos e uma referência independente. Quando a IA propôs refatorações sem mudança funcional, a comparação coluna a coluna dos CSVs serviu como teste de regressão. Quando a mudança afetava algoritmos, o critério foi simultaneamente resultado lógico correto, respeito ao limite de memória e contadores de E/S coerentes com as fórmulas.
-\section{Post-mortem}
-O desenvolvimento mostrou que uma bancada de armazenamento precisa testar propriedades invisíveis no resultado SQL. Os principais retrabalhos vieram de memória usada fora do pool, tratamento incorreto de NULL e caminhos físicos cujo custo só aparece em escala. A resposta foi transformar esses problemas em testes de regressão e preservar no histórico as versões anteriores que permitem demonstrar a evolução. O post-mortem completo está em \texttt{docs/POST\_MORTEM.md}.
-\section{Conclusão}
-O uso de IA foi produtivo quando acompanhado de rastreabilidade e validação independente. O histórico de prompts permite reconstruir as decisões, os commits brutos preservam o material gerado e a bateria de testes mostra onde a primeira solução falhou. As refatorações finais foram guiadas por correção, limites de memória e contagem de blocos, que são os critérios centrais da proposta.
+\textbf{Resultados da revisão.} Os 16 casos de estresse passaram após as correções, ante 11 na versão anterior. Na seleção B+, as leituras caíram de 659 para 3, com a mesma resposta. Na ordenação multipassada, a memória amostrada caiu de 5.327 para 328 KiB, com as mesmas contagens de leituras e gravações.
+
+\section{Log dos Prompts Utilizados e Código Bruto Gerado (\texttt{§7.2, item 3.a})}
+\subsection{Índice Cronológico de Sessões, Prompts e Pull Requests (\texttt{ia-log/})}
+\begingroup
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\renewcommand{\arraystretch}{1.16}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.0324\textwidth}>{\raggedright\arraybackslash}p{0.0879\textwidth}>{\raggedright\arraybackslash}p{0.1804\textwidth}>{\raggedright\arraybackslash}p{0.1480\textwidth}>{\raggedright\arraybackslash}p{0.0648\textwidth}>{\raggedright\arraybackslash}p{0.2544\textwidth}>{\raggedright\arraybackslash}p{0.1573\textwidth}@{}}
+\toprule
+\# & Data & Arquivo em \texttt{ia-\allowbreak{}log/\allowbreak{}} & Ferramenta / Modelo & PR & Escopo / Componente & Commits \texttt{Origem:\allowbreak{} ai-\allowbreak{}raw} (21 total) \\
+\midrule
+\endfirsthead
+\toprule
+\# & Data & Arquivo em \texttt{ia-\allowbreak{}log/\allowbreak{}} & Ferramenta / Modelo & PR & Escopo / Componente & Commits \texttt{Origem:\allowbreak{} ai-\allowbreak{}raw} (21 total) \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+1 & 2026-11-02 & \href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/ia-log/2026-11-02-arquivos-buffer.md}{\texttt{2026-\allowbreak{}11-\allowbreak{}02-\allowbreak{}arquivos-\allowbreak{}buffer.\allowbreak{}md}} & Claude Code / Claude Opus 5.5 & \#26, \#32 & Interface \texttt{Block\allowbreak{}Id}, \texttt{File\allowbreak{}Manager} (blocos de tamanho fixo, cabeçalho, lista livre, seeks) e \texttt{Buffer\allowbreak{}Pool} (áreas \texttt{DATA}, \texttt{INDEX}, \texttt{CATALOG}, \texttt{WORK}, pin/unpin/dirty, políticas LRU e MRU). & \texttt{8725a31}, \texttt{9ab42b8}, \texttt{ac00da0}, \texttt{a34acfd} \\ \addlinespace[3pt]
+2 & 2026-11-07 & \href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/ia-log/2026-11-07-base-de-dados.md}{\texttt{2026-\allowbreak{}11-\allowbreak{}07-\allowbreak{}base-\allowbreak{}de-\allowbreak{}dados.\allowbreak{}md}} & Claude Code / Claude Opus 5.5 & \#37 & Vocabulário de esquema (\texttt{INT}, \texttt{REAL}, \texttt{DATE}, \texttt{CHAR}, \texttt{VARCHAR}, multivalorados), gerador determinístico Faker \texttt{pt\_\allowbreak{}BR} (\texttt{seed=1}), exportação CSV em \texttt{base/\allowbreak{}} e referência SQLite. & \texttt{a4975d6}, \texttt{c64330c}, \texttt{fa9f016} \\ \addlinespace[3pt]
+3 & 2026-11-12 & \href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/ia-log/2026-11-12-registro-heap.md}{\texttt{2026-\allowbreak{}11-\allowbreak{}12-\allowbreak{}registro-\allowbreak{}heap.\allowbreak{}md}} & ChatGPT Codex Native2 / GPT-5.6 Sol & \#40 & \texttt{Record\allowbreak{}Id}, serialização binária com \emph{null bitmap}, \texttt{Slotted\allowbreak{}Page} e primeiro \texttt{Heap\allowbreak{}File} com \texttt{insert} e \texttt{scan}. & \texttt{c792f3a} \\ \addlinespace[3pt]
+4 & 2026-11-12 & \href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/ia-log/2026-11-12-heap-remocao.md}{\texttt{2026-\allowbreak{}11-\allowbreak{}12-\allowbreak{}heap-\allowbreak{}remocao.\allowbreak{}md}} & ChatGPT Codex Native2 / GPT-5.6 Sol & \#40 & Remoção com compactação imediata da slotted page preservando \texttt{Record\allowbreak{}Id}, e mapa de espaço livre (\texttt{\_\allowbreak{}free\_\allowbreak{}space}) reconstruído via \texttt{Buffer\allowbreak{}Pool}. & \texttt{63e477a} \\ \addlinespace[3pt]
+5 & 2026-11-12 & \href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/ia-log/2026-11-12-catalogo.md}{\texttt{2026-\allowbreak{}11-\allowbreak{}12-\allowbreak{}catalogo.\allowbreak{}md}} & Codex & \#40 & Mini catálogo persistente (\texttt{Catalog}) armazenado em slotted pages no disco simulado e acessado exclusivamente pela área \texttt{Area.\allowbreak{}CATALOG}. & \texttt{884e257} \\ \addlinespace[3pt]
+6 & 2026-11-15 & \href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/ia-log/2026-11-15-bancada-custos-runner.md}{\texttt{2026-\allowbreak{}11-\allowbreak{}15-\allowbreak{}bancada-\allowbreak{}custos-\allowbreak{}runner.\allowbreak{}md}} & Antigravity / Claude Opus 4.6 \& Gemini 2.5 Pro & \#58 & Fórmulas analíticas de custo (\texttt{bench/\allowbreak{}costs.\allowbreak{}py}) com citações de Silberschatz e Elmasri, e orquestrador de medição (\texttt{bench/\allowbreak{}runner.\allowbreak{}py}). & \texttt{f06753f} \\ \addlinespace[3pt]
+7 & 2026-11-15 & \href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/ia-log/2026-11-15-bplus-hash.md}{\texttt{2026-\allowbreak{}11-\allowbreak{}15-\allowbreak{}bplus-\allowbreak{}hash.\allowbreak{}md}} & Codex / GPT-6 & \#57 & Árvore B+ primária (\texttt{BPlus\allowbreak{}File}) e índice secundário (\texttt{BPlus\allowbreak{}Index}), Hash estático primário (\texttt{Hash\allowbreak{}File}) e índice secundário (\texttt{Hash\allowbreak{}Index}). & \texttt{1a39251} \\ \addlinespace[3pt]
+8 & 2026-11-15 & \href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/ia-log/2026-11-15-ordenacao-externa.md}{\texttt{2026-\allowbreak{}11-\allowbreak{}15-\allowbreak{}ordenacao-\allowbreak{}externa.\allowbreak{}md}} & Antigravity & \#66 & Ordenação externa (\texttt{External\allowbreak{}Sort}) em runs de $M$ blocos e intercalação de ordem $M-1$ em \texttt{Area.\allowbreak{}WORK}. & \texttt{26d74d9} \\ \addlinespace[3pt]
+9 & 2026-11-15 & \href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/ia-log/2026-11-15-joins-nested-sort.md}{\texttt{2026-\allowbreak{}11-\allowbreak{}15-\allowbreak{}joins-\allowbreak{}nested-\allowbreak{}sort.\allowbreak{}md}} & Antigravity & \#66 & \texttt{Block\allowbreak{}Nested\allowbreak{}Loop\allowbreak{}Join} (grupos de $M-2$ blocos) e \texttt{Sort\allowbreak{}Merge\allowbreak{}Join} mestre-detalhe como iteradores \texttt{open/\allowbreak{}next/\allowbreak{}close}. & \texttt{fed0252} \\ \addlinespace[3pt]
+10 & 2026-11-15 & \href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/ia-log/2026-11-15-partition-hash-join.md}{\texttt{2026-\allowbreak{}11-\allowbreak{}15-\allowbreak{}partition-\allowbreak{}hash-\allowbreak{}join.\allowbreak{}md}} & Antigravity & \#66 & \texttt{Partition\allowbreak{}Hash\allowbreak{}Join} com $M-1$ partições em \texttt{Area.\allowbreak{}WORK}, reparticionamento recursivo e \emph{fallback} para nested-loop em caso de \emph{skew}. & \texttt{69a4cbd} \\ \addlinespace[3pt]
+11 & 2026-11-15 & \href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/ia-log/2026-11-15-selecoes-monitor.md}{\texttt{2026-\allowbreak{}11-\allowbreak{}15-\allowbreak{}selecoes-\allowbreak{}monitor.\allowbreak{}md}} & Antigravity & \#66 & \texttt{Equality\allowbreak{}Selection} e \texttt{Range\allowbreak{}Selection}, resolução de ponteiros físicos/lógicos e reuso de organização primária em \texttt{Sort\allowbreak{}Merge\allowbreak{}Join} e \texttt{Partition\allowbreak{}Hash\allowbreak{}Join}. & \texttt{549affe} \\ \addlinespace[3pt]
+12 & 2026-11-17 & \href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/ia-log/2026-11-17-cabecalho-em-memoria.md}{\texttt{2026-\allowbreak{}11-\allowbreak{}17-\allowbreak{}cabecalho-\allowbreak{}em-\allowbreak{}memoria.\allowbreak{}md}} & Claude Code / Claude Opus 5.5 & \#64 & Descritor/cabeçalho (bloco 0) do arquivo aberto mantido em memória no \texttt{Buffer\allowbreak{}Pool} (\texttt{self.\allowbreak{}\_\allowbreak{}headers}) fora dos frames de dados/trabalho (Issue \#60). & \texttt{e01df57} \\ \addlinespace[3pt]
+13 & 2026-11-18 & \href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/ia-log/2026-11-18-revisao-bplus-hash.md}{\texttt{2026-\allowbreak{}11-\allowbreak{}18-\allowbreak{}revisao-\allowbreak{}bplus-\allowbreak{}hash.\allowbreak{}md}} & Codex / GPT-6 & \#57 & Sessão de revisão do PR \#57 da árvore B+ e hash estático: documentação e renumeração do ADR 0012 (as 4 correções de código entraram com \texttt{Origem:\allowbreak{} review}). & \texttt{afbdaa6} \\ \addlinespace[3pt]
+14 & 2026-11-20 & \href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/ia-log/2026-11-20-experimentos.md}{\texttt{2026-\allowbreak{}11-\allowbreak{}20-\allowbreak{}experimentos.\allowbreak{}md}} & Claude Code / Claude Opus 5.5 & \#69 & Script da matriz de experimentos (\texttt{bench/\allowbreak{}experiments.\allowbreak{}py}), gráficos (\texttt{bench/\allowbreak{}plots.\allowbreak{}py}) e bateria de estresse (\texttt{bench/\allowbreak{}stress.\allowbreak{}py}). & \texttt{378fe40} \\ \addlinespace[3pt]
+15 & 2026-11-20 & \href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/ia-log/2026-11-20-revisao-experimentos.md}{\texttt{2026-\allowbreak{}11-\allowbreak{}20-\allowbreak{}revisao-\allowbreak{}experimentos.\allowbreak{}md}} & Claude Code / Claude Opus 5.5 \& Sonnet 5.5 & \#69 & Sort-merge lendo pelo índice secundário em \texttt{d} e \texttt{e}, hash join em memória quando a construção cabe em $M-1$ blocos ($n_h = 0$), termo $4n_h$, manutenção completa e perfil de memória \texttt{tracemalloc}. & \texttt{d7282e4} \\ \addlinespace[3pt]
+16 & 2026-11-21 & \href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/ia-log/2026-11-21-refatoracao-bancada.md}{\texttt{2026-\allowbreak{}11-\allowbreak{}21-\allowbreak{}refatoracao-\allowbreak{}bancada.\allowbreak{}md}} & Claude Code / Claude Opus 5.5 & \#69 & Refatoração declarativa de \texttt{experiments.\allowbreak{}py}, \texttt{Buffer\allowbreak{}Pool.\allowbreak{}set\_\allowbreak{}policy}, \texttt{Hash\allowbreak{}Index.\allowbreak{}entry\_\allowbreak{}schema} e teste automatizado do \texttt{stress.\allowbreak{}py}. & \texttt{dd20090} \\ \addlinespace[3pt]
+\end{longtable}
+\endgroup
+
+\subsection{Excertos dos Prompts e Amostras do Código Bruto (\texttt{Origem: ai-raw})}
+Os excertos a seguir resumem as solicitações por camada. Nos parágrafos editados, as reticências, a junção de mensagens e os resumos indicam recortes. O índice acima liga cada sessão ao registro integral em \texttt{ia-\allowbreak{}log/\allowbreak{}} e aos commits \texttt{Origem:\allowbreak{} ai-\allowbreak{}raw}. Para recuperar o código bruto, use \texttt{git show \textless{}commit\textgreater{}:\allowbreak{}\textless{}arquivo\textgreater{}}. As amostras desta seção e os fragmentos do \href{https://github.com/drbarros2004/cbd-benchmark/blob/main/POST_MORTEM.md}{post-mortem} exemplificam esse histórico.
+
+\subsubsection{A. Camada 4 — Gerente de Arquivos e Buffer Pool}
+{\small \texttt{ia-\allowbreak{}log/\allowbreak{}2026-\allowbreak{}11-\allowbreak{}02-\allowbreak{}arquivos-\allowbreak{}buffer.\allowbreak{}md} e \texttt{2026-\allowbreak{}11-\allowbreak{}17-\allowbreak{}cabecalho-\allowbreak{}em-\allowbreak{}memoria.\allowbreak{}md}\par}
+\begin{itemize}
+\item
+\textbf{Excerto 1 — Interface e Gerente de Arquivos (\texttt{2026-\allowbreak{}11-\allowbreak{}02-\allowbreak{}arquivos-\allowbreak{}buffer.\allowbreak{}md}, Etapa 1 e 2):}
+
+\begin{quote}
+\emph{"Implementar a parte 1 da bancada: gerente de arquivos (\texttt{minidb/\allowbreak{}files/\allowbreak{}}) e buffer pool (\texttt{minidb/\allowbreak{}buffer/\allowbreak{}}), junto com o usuário e com tom didático: ele quer aprender a matéria enquanto faz. Antes de tudo, leia \texttt{AGENTS.\allowbreak{}md}, \texttt{CONTEXT.\allowbreak{}md}, \texttt{ROADMAP.\allowbreak{}md}, \texttt{docs/\allowbreak{}adr/\allowbreak{}0002-\allowbreak{}um-\allowbreak{}arquivo-\allowbreak{}do-\allowbreak{}so-\allowbreak{}por-\allowbreak{}estrutura.\allowbreak{}md} e \texttt{docs/\allowbreak{}notas/\allowbreak{}pesquisa-\allowbreak{}padroes-\allowbreak{}python.\allowbreak{}md}.} \emph{Ordem sugerida:} \emph{1. Esqueleto do projeto (ainda não existe código): \texttt{pyproject.\allowbreak{}toml} para Python 3.12+ com uv, ruff e pytest (Hypothesis como dependência de teste), e um workflow do GitHub Actions com \texttt{ruff check}, \texttt{ruff format -\allowbreak{}-\allowbreak{}check} e \texttt{pytest}. São commits do grupo, sem trailer \texttt{Origem:\allowbreak{}}.} \emph{2. Interface primeiro, num PR pequeno, para o resto do grupo já programar em cima dela: \texttt{Block\allowbreak{}Id(\allowbreak{}file\_\allowbreak{}id,\allowbreak{} block\_\allowbreak{}no)}, criar e abrir arquivo, alocar e liberar bloco, e \texttt{pool.\allowbreak{}page(\allowbreak{}block\_\allowbreak{}id,\allowbreak{} write=False)} como context manager que entrega um \texttt{bytearray} do tamanho do bloco. O tamanho do bloco é parâmetro, nunca uma constante espalhada pelo código: o grupo ainda vai escolher entre 2, 4 e 8 KB.} \emph{3. Gerente de arquivos, conforme o ADR 0002: um arquivo do SO por estrutura, bloco n na posição \texttt{n \ensuremath{\times} tamanho\_\allowbreak{}do\_\allowbreak{}bloco}, bloco 0 como cabeçalho, blocos livres em lista encadeada a partir dele. Contadores de leituras e gravações físicas, por arquivo e globais, separando acesso sequencial de seek (as definições estão em \texttt{CONTEXT.\allowbreak{}md}: o acesso anterior é o último do disco inteiro).} \emph{4. Buffer pool: número de páginas, blocos por página e áreas (dados, índices, catálogo, trabalho), pin/unpin pelo \texttt{with}, dirty ligado por \texttt{write=True}, write-back na expulsão e gravação forçada. Duas políticas de substituição atrás de um \texttt{Protocol} (o ROADMAP sugere LRU \ensuremath{\times} MRU, pelo Silberschatz, seção 13.5.2, p. 608–609). Métricas: requisições, acertos, faltas, taxa de acerto, gravações na expulsão e gravações forçadas..."}
+
+\end{quote}
+\item
+\textbf{Excerto 2 — Buffer Pool e Cabeçalho (\texttt{2026-\allowbreak{}11-\allowbreak{}02-\allowbreak{}arquivos-\allowbreak{}buffer.\allowbreak{}md}, Etapa 3):}
+
+\begin{quote}
+\emph{"Implemente o buffer pool da bancada (\texttt{minidb/\allowbreak{}buffer/\allowbreak{}}) e o formato do cabeçalho e da lista de blocos livres (\texttt{minidb/\allowbreak{}files/\allowbreak{}}). Antes de escrever código, leia \texttt{AGENTS.\allowbreak{}md}, \texttt{CONTEXT.\allowbreak{}md}, \texttt{docs/\allowbreak{}adr/\allowbreak{}0006-\allowbreak{}gerente-\allowbreak{}de-\allowbreak{}arquivos.\allowbreak{}md}, \texttt{docs/\allowbreak{}adr/\allowbreak{}0007-\allowbreak{}gerente-\allowbreak{}de-\allowbreak{}buffer-\allowbreak{}pool.\allowbreak{}md}, \texttt{docs/\allowbreak{}adr/\allowbreak{}0003-\allowbreak{}operacoes-\allowbreak{}de-\allowbreak{}arquivo-\allowbreak{}do-\allowbreak{}enunciado.\allowbreak{}md}, \texttt{docs/\allowbreak{}adr/\allowbreak{}0005-\allowbreak{}primitivas-\allowbreak{}do-\allowbreak{}monitor-\allowbreak{}como-\allowbreak{}iteradores.\allowbreak{}md}, \texttt{minidb/\allowbreak{}files/\allowbreak{}file\_\allowbreak{}manager.\allowbreak{}py} e \texttt{minidb/\allowbreak{}buffer/\allowbreak{}pool.\allowbreak{}py}. As decisões estão nos dois primeiros ADRs; o código segue o que eles dizem, inclusive os exemplos numéricos, que devem sair iguais da implementação.} \emph{O que implementar:} \emph{1. Em \texttt{minidb/\allowbreak{}files/\allowbreak{}}, as funções que leem e escrevem os quatro campos do cabeçalho e o ponteiro para o próximo bloco livre dentro de um bloco. Todo deslocamento é checado contra o tamanho do bloco.} \emph{2. Em \texttt{minidb/\allowbreak{}buffer/\allowbreak{}}, as políticas LRU e MRU, implementando o \texttt{Replacement\allowbreak{}Policy} de \texttt{pool.\allowbreak{}py}.} \emph{3. O \texttt{Buffer\allowbreak{}Pool}, com a interface de \texttt{pool.\allowbreak{}py} exatamente como está: mesmos nomes, parâmetros e docstrings..."}
+
+\end{quote}
+\item
+\textbf{Excerto 3 — Cabeçalho do Arquivo Aberto em Memória (\texttt{2026-\allowbreak{}11-\allowbreak{}17-\allowbreak{}cabecalho-\allowbreak{}em-\allowbreak{}memoria.\allowbreak{}md}, Issue \#60):}
+
+\begin{quote}
+\emph{"Não podemos fazer a implementação agora? como aquele pR ja vai ter mudancas, sinto que nao tem problema ter conflito de merge. por mim, fariamos agora, a nao ser que estejamos dependendo deles."}
+
+\end{quote}
+\item
+\textbf{Commits \texttt{Origem:\allowbreak{} ai-\allowbreak{}raw}:} \texttt{8725a31} (interface), \texttt{9ab42b8} (\texttt{File\allowbreak{}Manager}), \texttt{ac00da0} (testes de arquivos), \texttt{a34acfd} (\texttt{Buffer\allowbreak{}Pool}, \texttt{LRU}, \texttt{MRU}, \texttt{header.\allowbreak{}py}), \texttt{e01df57} (cabeçalho em memória).
+
+\item
+\textbf{Código bruto gerado (\texttt{git show a34acfd:\allowbreak{}minidb/\allowbreak{}buffer/\allowbreak{}pool.\allowbreak{}py} — \texttt{allocate} carregando o bloco 0 como página do pool, o que disputava frames com páginas de dados/trabalho):}
+
+\end{itemize}
+\begin{Verbatim}[fontsize=\scriptsize]
+    def allocate(self, file_id: int) -> BlockId:
+        """Aloca um bloco zerado, reaproveitando a lista de blocos livres."""
+        with self.page(BlockId(file_id, 0), write=True) as view:
+            header = read_header(view)
+            if header.first_free:
+                # o bloco reaproveitado guarda o próximo livre: é pedido como qualquer página
+                block = BlockId(file_id, header.first_free)
+                with self.page(block, write=True) as free_view:
+                    next_free = read_next_free(free_view)
+                    free_view[:] = bytes(self.block_size)
+                header = header._replace(first_free=next_free, free_count=header.free_count - 1)
+            else:
+                block = BlockId(file_id, header.num_blocks)
+                self._new_block(block)
+                header = header._replace(num_blocks=header.num_blocks + 1)
+                self._num_blocks[file_id] = header.num_blocks
+            write_header(view, header)
+        return block
+\end{Verbatim}
+\subsubsection{B. Camada 3 — Registro, Slotted Page, Heap, Catálogo, Árvore B+ e Hash Estático}
+{\small \texttt{ia-\allowbreak{}log/\allowbreak{}2026-\allowbreak{}11-\allowbreak{}12-\allowbreak{}*.\allowbreak{}md}, \texttt{2026-\allowbreak{}11-\allowbreak{}15-\allowbreak{}bplus-\allowbreak{}hash.\allowbreak{}md} e \texttt{2026-\allowbreak{}11-\allowbreak{}18-\allowbreak{}revisao-\allowbreak{}bplus-\allowbreak{}hash.\allowbreak{}md}\par}
+\begin{itemize}
+\item
+\textbf{Excerto 4 — Formato de Registro e Scan do Heap (\texttt{2026-\allowbreak{}11-\allowbreak{}12-\allowbreak{}registro-\allowbreak{}heap.\allowbreak{}md}):}
+
+\begin{quote}
+\emph{"Implemente o primeiro recorte da issue \#28. Antes de escrever código, leia \texttt{AGENTS.\allowbreak{}md}, \texttt{CONTEXT.\allowbreak{}md}, \texttt{ROADMAP.\allowbreak{}md}, \texttt{docs/\allowbreak{}adr/\allowbreak{}0003-\allowbreak{}operacoes-\allowbreak{}de-\allowbreak{}arquivo-\allowbreak{}do-\allowbreak{}enunciado.\allowbreak{}md}, \texttt{docs/\allowbreak{}adr/\allowbreak{}0004-\allowbreak{}slotted-\allowbreak{}page-\allowbreak{}para-\allowbreak{}todos-\allowbreak{}os-\allowbreak{}registros.\allowbreak{}md}, \texttt{minidb/\allowbreak{}storage/\allowbreak{}schema.\allowbreak{}py} e a interface atual do \texttt{Buffer\allowbreak{}Pool}.} \emph{O recorte deve entregar \texttt{Record\allowbreak{}Id} como o par número do bloco e número do slot, a codificação e decodificação de todos os tipos usados pela base, uma slotted page e um heap mínimo capaz de carregar registros e fazer \texttt{scan} registro a registro. O cursor não pode manter página pinada entre chamadas. Cada bloco do scan deve gerar uma única requisição ao pool, copiando os registros do bloco antes do unpin.} \emph{Decisões de formato: registros \texttt{unspanned}; inteiros e datas com 4 bytes, \texttt{REAL} com 8, \texttt{CHAR(\allowbreak{}n)} fixo com preenchimento zero, \texttt{VARCHAR} com par \texttt{(\allowbreak{}deslocamento,\allowbreak{} tamanho)} de 16 bits; null bitmap com um bit por campo; campo multivalorado como quantidade seguida por \texttt{(\allowbreak{}tamanho,\allowbreak{} bytes)} de cada item. A slotted page tem cabeçalho \texttt{(\allowbreak{}quantidade de slots,\allowbreak{} início dos registros)} e slots \texttt{(\allowbreak{}posição,\allowbreak{} tamanho)}, todos com inteiros de 16 bits. Registros crescem do fim do bloco para o início e o diretório de slots cresce do início para o fim. Todo deslocamento lido deve ser validado contra os limites do registro ou do bloco..."}
+
+\end{quote}
+\item
+\textbf{Excerto 5 — Remoção, Compactação e Espaço Livre do Heap (\texttt{2026-\allowbreak{}11-\allowbreak{}12-\allowbreak{}heap-\allowbreak{}remocao.\allowbreak{}md}):}
+
+\begin{quote}
+\emph{"Continue a issue \#28 a partir do primeiro scan de heap já implementado. Implemente remoção, compactação e gerência de espaço livre sem antecipar o catálogo.} \emph{Escolha um free-space map em memória, indexado pelo número do bloco e contendo quantos bytes cabem na próxima inserção. Atualize-o em insert/delete e reconstrua-o ao abrir o heap lendo cada slotted page pelo BufferPool. A reconstrução pertence à montagem da configuração, fora da medição.} \emph{Ao remover, mantenha o número dos slots dos registros vivos, marque o slot removido como livre e compacte imediatamente os bytes dos registros vivos para o fim da página. Inserções devem reaproveitar slots removidos e procurar primeiro um bloco existente que comporte o registro. Aloque novo bloco só quando nenhum bloco do mapa tiver espaço..."}
+
+\end{quote}
+\item
+\textbf{Excerto 6 — Catálogo Persistente (\texttt{2026-\allowbreak{}11-\allowbreak{}12-\allowbreak{}catalogo.\allowbreak{}md}):}
+
+\begin{quote}
+\emph{"Continue a issue \#28 depois da implementação de registro, heap, remoção, compactação e mapa de espaço livre. Implemente o mini catálogo como arquivo do disco simulado e garanta que toda leitura e gravação de metadados passe pelo BufferPool na área CATALOG.} \emph{O catálogo deve persistir o Schema completo da tabela, a organização primária, os campos e parâmetros da organização e a descrição dos índices secundários. Mantenha a implementação pequena e legível. Use slotted pages já existentes para os registros do catálogo e uma serialização determinística em JSON UTF-8..."}
+
+\end{quote}
+\item
+\textbf{Excerto 7 — Árvore B+, Hash Estático e Índices Secundários (\texttt{2026-\allowbreak{}11-\allowbreak{}15-\allowbreak{}bplus-\allowbreak{}hash.\allowbreak{}md}):}
+
+\begin{quote}
+\emph{"Trabalhe nessa issue e crie testes unitários para conferir se o que criamos está adequado. Crie numa branch desginada com nome apropriado para tal issue."}
+
+\end{quote}
+\item
+\textbf{Excerto 8 — Revisão do PR \#57 da Árvore B+ e Hash (\texttt{2026-\allowbreak{}11-\allowbreak{}18-\allowbreak{}revisao-\allowbreak{}bplus-\allowbreak{}hash.\allowbreak{}md}):}
+
+\begin{quote}
+\emph{"Acho que fizeram um comentário no meu PR, quero que você resolva e atualize o PR, caso esteja tudo certo, dê o merge de acordo com outros PRs que foram feitos e mergeados (se é merge rebase etc, utilize o padrão já adotado)"}
+
+\end{quote}
+\item
+\textbf{Commits \texttt{Origem:\allowbreak{} ai-\allowbreak{}raw}:} \texttt{c792f3a} (\texttt{record.\allowbreak{}py}, \texttt{page.\allowbreak{}py}, \texttt{heap.\allowbreak{}py}), \texttt{63e477a} (remoção e \texttt{\_\allowbreak{}free\_\allowbreak{}space} no heap), \texttt{884e257} (\texttt{catalog.\allowbreak{}py}), \texttt{1a39251} (\texttt{bplus.\allowbreak{}py}, \texttt{static\_\allowbreak{}hash.\allowbreak{}py}), \texttt{afbdaa6} (documentação da validação no ADR 0012).
+
+\item
+\textbf{Código bruto gerado (\texttt{git show c792f3a:\allowbreak{}minidb/\allowbreak{}storage/\allowbreak{}heap.\allowbreak{}py} — \texttt{scan} que retinha \texttt{self.\allowbreak{}\_\allowbreak{}pending} após o fim do arquivo):}
+
+\end{itemize}
+\begin{Verbatim}[fontsize=\scriptsize]
+    def scan(self) -> tuple[RecordId, tuple] | None:
+        """Devolve o próximo registro do scan, ou None ao chegar ao fim."""
+        file_id = self._require_open()
+        while True:
+            if self._pending_index < len(self._pending):
+                record_id, encoded = self._pending[self._pending_index]
+                self._pending_index += 1
+                return record_id, decode_record(self.schema, encoded)
+
+            if self._next_block >= self.pool.num_blocks(file_id):
+                return None
+
+            block_no = self._next_block
+            self._next_block += 1
+            with self.pool.page(BlockId(file_id, block_no)) as page:
+                copied = records(page)
+            self._pending = [(RecordId(block_no, slot_no), data) for slot_no, data in copied]
+            self._pending_index = 0
+\end{Verbatim}
+\subsubsection{C. Camada 2 — Mini Monitor: Ordenação Externa, Junções e Seleções}
+{\small \texttt{ia-\allowbreak{}log/\allowbreak{}2026-\allowbreak{}11-\allowbreak{}15-\allowbreak{}*.\allowbreak{}md}\par}
+\begin{itemize}
+\item
+\textbf{Excerto 9 — Ordenação Externa (\texttt{2026-\allowbreak{}11-\allowbreak{}15-\allowbreak{}ordenacao-\allowbreak{}externa.\allowbreak{}md}):}
+
+\begin{quote}
+\emph{"Inicie a issue \#30 pela ordenação externa usada pelo sort-merge. Implemente uma primitiva open/next/close que receba uma fonte do armazenamento e campos de ordenação.} \emph{Cada run inicial pode manter em memória no máximo os registros de M blocos da entrada, onde M é o número de frames da área WORK. Grave runs como arquivos do disco simulado usando HeapFile configurado para Area.WORK. Intercale no máximo M-1 runs por vez, materializando passadas adicionais quando necessário.} \emph{Force a gravação e esvazie a área WORK entre fases para que a passada seguinte leia as runs do disco. Registre snapshots separados dos contadores para geração de runs e intercalação. O next deve devolver uma linha por vez da run final e o resultado não deve ser materializado em uma lista pelo operador..."}
+
+\end{quote}
+\item
+\textbf{Excerto 10 — Nested-Loop e Sort-Merge (\texttt{2026-\allowbreak{}11-\allowbreak{}15-\allowbreak{}joins-\allowbreak{}nested-\allowbreak{}sort.\allowbreak{}md}):}
+
+\begin{quote}
+\emph{"Continue a issue \#30 implementando as junções nested-loop em blocos e sort-merge para o caso obrigatório mestre-detalhe.} \emph{O nested-loop deve receber explicitamente relação externa e interna, copiar no máximo M-2 blocos da externa por grupo, reler a interna por grupo e devolver uma linha por next sem materializar o resultado.} \emph{O sort-merge deve reutilizar a ordenação externa já implementada. Para o caso obrigatório, considere a relação mestre no lado esquerdo com chave UNIQUE e faça streaming sobre todas as linhas repetidas da relação detalhe. Separe contadores das fases sort e join.} \emph{Quando os nomes dos campos de junção forem iguais, omita a segunda cópia da coluna no resultado, como em JOIN ... USING/NATURAL JOIN. Compare os resultados como multiconjunto com SQLite e teste o limite M-2 do nested-loop."}
+
+\end{quote}
+\item
+\textbf{Excerto 11 — Partition-Hash Join (\texttt{2026-\allowbreak{}11-\allowbreak{}15-\allowbreak{}partition-\allowbreak{}hash-\allowbreak{}join.\allowbreak{}md}):}
+
+\begin{quote}
+\emph{"Continue a issue \#30 com o partition-hash join. Use M-1 partições por nível, materializadas como HeapFile em Area.WORK e acessadas apenas pelo BufferPool.} \emph{A bancada deve escolher explicitamente qual lado é a relação de construção. Quando uma partição da construção tiver no máximo M-1 blocos, carregue somente essa partição em uma tabela hash em memória e sonde a partição correspondente do outro lado. Quando não couber, reparticione recursivamente com outro nível de hash.} \emph{Detecte skew quando o reparticionamento não reduz a maior partição e use nested-loop em blocos naquele par para garantir término sem exceder M frames. Separe contadores de partition e join, e não materialize o resultado..."}
+
+\end{quote}
+\item
+\textbf{Excerto 12 — Seleções e Reuso (\texttt{2026-\allowbreak{}11-\allowbreak{}15-\allowbreak{}selecoes-\allowbreak{}monitor.\allowbreak{}md}):}
+
+\begin{quote}
+\emph{"Conclua a issue \#30 implementando as seleções do Mini Monitor (\texttt{Equality\allowbreak{}Selection} e \texttt{Range\allowbreak{}Selection}) com \texttt{open/\allowbreak{}next/\allowbreak{}close} e o reuso da organização primária nas junções (\texttt{Sort\allowbreak{}Merge\allowbreak{}Join} e \texttt{Partition\allowbreak{}Hash\allowbreak{}Join}).} \emph{Nas seleções, cubra igualdade em campo UNIQUE e faixa em campos UNIQUE e NOT UNIQUE. Exercite os cenários sem índice (scan), com organização primária apropriada e com índice secundário (resolvendo postings físicos \texttt{Record\allowbreak{}Id} e lógicos). Hash acelera igualdade e cai para scan em faixa; B+ fornece faixa ordenada via \texttt{iter\_\allowbreak{}range}.} \emph{No \texttt{Sort\allowbreak{}Merge\allowbreak{}Join}, permita marcar explicitamente uma entrada B+ já organizada pelo campo da junção (\texttt{left\_\allowbreak{}ordered}, \texttt{right\_\allowbreak{}ordered}) e pule a ordenação desse lado. No \texttt{Partition\allowbreak{}Hash\allowbreak{}Join}, permita reaproveitar dois hashes primários compatíveis (\texttt{reuse\_\allowbreak{}primary\_\allowbreak{}hash=True}), juntando buckets correspondentes sem a partição inicial e reparticionando em \texttt{WORK} apenas se um bucket de build exceder \texttt{M -\allowbreak{} 1} blocos..."}
+
+\end{quote}
+\item
+\textbf{Commits \texttt{Origem:\allowbreak{} ai-\allowbreak{}raw}:} \texttt{26d74d9} (\texttt{sort.\allowbreak{}py}), \texttt{fed0252} (\texttt{Block\allowbreak{}Nested\allowbreak{}Loop\allowbreak{}Join} e \texttt{Sort\allowbreak{}Merge\allowbreak{}Join}), \texttt{69a4cbd} (\texttt{Partition\allowbreak{}Hash\allowbreak{}Join}), \texttt{549affe} (\texttt{selection.\allowbreak{}py} e reuso em \texttt{join.\allowbreak{}py}).
+
+\item
+\textbf{Fragmentos brutos completos:} ver a seção de code review crítico do \href{https://github.com/drbarros2004/cbd-benchmark/blob/main/POST_MORTEM.md}{\texttt{POST\_\allowbreak{}MORTEM.\allowbreak{}md}} (casos 1 a 4), onde estão reproduzidos os trechos exatos extraídos de \texttt{549affe:\allowbreak{}minidb/\allowbreak{}monitor/\allowbreak{}selection.\allowbreak{}py}, \texttt{69a4cbd:\allowbreak{}minidb/\allowbreak{}monitor/\allowbreak{}join.\allowbreak{}py}, \texttt{fed0252:\allowbreak{}minidb/\allowbreak{}monitor/\allowbreak{}join.\allowbreak{}py} e \texttt{26d74d9:\allowbreak{}minidb/\allowbreak{}monitor/\allowbreak{}sort.\allowbreak{}py}.
+
+\end{itemize}
+\subsubsection{D. Camada 1 — Bancada: Base, Custos, Orquestrador, Experimentos e Estresse}
+{\small \texttt{ia-\allowbreak{}log/\allowbreak{}2026-\allowbreak{}11-\allowbreak{}07-\allowbreak{}*.\allowbreak{}md}, \texttt{2026-\allowbreak{}11-\allowbreak{}15-\allowbreak{}bancada-\allowbreak{}*.\allowbreak{}md}, \texttt{2026-\allowbreak{}11-\allowbreak{}20-\allowbreak{}*.\allowbreak{}md}, \texttt{2026-\allowbreak{}11-\allowbreak{}21-\allowbreak{}*.\allowbreak{}md}\par}
+\begin{itemize}
+\item
+\textbf{Excerto 13 — Base de Dados, Disciplinas e Versionamento (\texttt{2026-\allowbreak{}11-\allowbreak{}07-\allowbreak{}base-\allowbreak{}de-\allowbreak{}dados.\allowbreak{}md}, Etapas 1, 2 e 3):}
+
+\begin{itemize}
+\item
+\emph{Etapa 1:}
+\begin{quote}
+\emph{"Implemente a base de dados de teste da issue \#34: o vocabulário de tipos de campo, o esquema das tabelas, o gerador e a carga no SQLite como implementação de referência. Antes de escrever código, leia \texttt{AGENTS.\allowbreak{}md}, \texttt{CONTEXT.\allowbreak{}md}, \texttt{PROPOSTA.\allowbreak{}md} (seções 3.1, 5 e 6.4) e \texttt{docs/\allowbreak{}adr/\allowbreak{}0004-\allowbreak{}slotted-\allowbreak{}page-\allowbreak{}para-\allowbreak{}todos-\allowbreak{}os-\allowbreak{}registros.\allowbreak{}md}. Arquivos: \texttt{minidb/\allowbreak{}storage/\allowbreak{}schema.\allowbreak{}py}... \texttt{bench/\allowbreak{}schema.\allowbreak{}py}: as sete tabelas. \texttt{bench/\allowbreak{}generate.\allowbreak{}py}: \texttt{generate(\allowbreak{}seed,\allowbreak{} scale)}... \texttt{bench/\allowbreak{}reference.\allowbreak{}py}: gera o DDL do SQLite a partir do esquema... Tabelas e campos: Curso (10, fixo)... Professor (500, fixo)... Disciplina (25 por curso, 250, fixo)... Turma (5.000 \ensuremath{\times} scale)... Aluno (20.000 \ensuremath{\times} scale)... Detalhes\_do\_Aluno (um por aluno)... Inscrição (cerca de 200.000 \ensuremath{\times} scale)..."} (texto integral de 40 linhas em \href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/ia-log/2026-11-07-base-de-dados.md}{\texttt{ia-\allowbreak{}log/\allowbreak{}2026-\allowbreak{}11-\allowbreak{}07-\allowbreak{}base-\allowbreak{}de-\allowbreak{}dados.\allowbreak{}md}}).
+
+\end{quote}
+\item
+\emph{Etapa 2:}
+\begin{quote}
+\emph{"Duas mudanças no gerador da base: 1. Cada curso tem as suas 25 disciplinas, com nomes reais da área, em ordem de currículo: as engenharias compartilham um ciclo básico de 15 (Cálculo, Física, Álgebra Linear\ldots{}) e têm 10 específicas; os cursos do Instituto de Matemática, de Computação, de Física, de Química e do Observatório compartilham um básico de exatas de 10 e têm 15 específicas. A ementa é uma frase em português montada a partir do nome da disciplina, com até 80 bytes, no lugar do texto em latim do Faker. 2. Um comando \texttt{python -\allowbreak{}m bench.\allowbreak{}export -\allowbreak{}-\allowbreak{}seed 1 -\allowbreak{}-\allowbreak{}scale 1 -\allowbreak{}-\allowbreak{}out data} grava um CSV por tabela..."}
+
+\end{quote}
+\item
+\emph{Etapa 3:}
+\begin{quote}
+\emph{"Versione a base gerada com a seed 1 e \texttt{scale} = 1 em CSV, numa pasta \texttt{base/\allowbreak{}} na raiz, e deixe bem documentado como reproduzi-la, num lugar que apareça logo no README. O arquivo SQLite não é versionado: é binário e sai dos CSVs. Os CSVs usam fim de linha \texttt{\textbackslash{}n}, para o diff ser estável entre Windows e macOS..."}
+
+\end{quote}
+\end{itemize}
+\item
+\textbf{Excerto 14 — Fórmulas de Custo e Orquestrador (\texttt{2026-\allowbreak{}11-\allowbreak{}15-\allowbreak{}bancada-\allowbreak{}custos-\allowbreak{}runner.\allowbreak{}md}, Issue \#31):}
+
+\begin{quote}
+\emph{"Boa, então vamos fazer essa issue \#31. Vamos planejar-lo"} \newline \emph{"Beleza, vamos dar sequência para a issue, crie uma nova branch para essa tarefa."} \newline (Acompanhado do plano aprovado com as 12 fórmulas de \texttt{bench/\allowbreak{}costs.\allowbreak{}py} e o protocolo \texttt{Operator} / \texttt{measure} de \texttt{bench/\allowbreak{}runner.\allowbreak{}py}, transcrito integralmente em \href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/ia-log/2026-11-15-bancada-custos-runner.md}{\texttt{ia-\allowbreak{}log/\allowbreak{}2026-\allowbreak{}11-\allowbreak{}15-\allowbreak{}bancada-\allowbreak{}custos-\allowbreak{}runner.\allowbreak{}md}}).
+
+\end{quote}
+\item
+\textbf{Excerto 15 — Matriz de Experimentos, Gráficos e Estresse (\texttt{2026-\allowbreak{}11-\allowbreak{}20-\allowbreak{}experimentos.\allowbreak{}md}, PR \#69):}
+
+\begin{quote}
+\emph{"Prazo: o professor adiou a entrega para 29/11/2026. Troque 22/11 por 29/11 em toda a documentação (procure com grep "22 de novembro|22/11").} \emph{Tarefa: fechar o código da bancada. As camadas de arquivos, buffer, armazenamento e o Mini Monitor estão prontas e testadas. Faltam três partes, todas guiadas pela PROPOSTA.md e pelas fórmulas e algoritmos dos livros em livros/ (Elmasri \& Navathe; Silberschatz, Korth \& Sudarshan):} \emph{1. Script dos experimentos em bench/, reusando make\_base\_pool, measure, measure\_occupancy, write\_results e bench/costs.py. Ele monta as configurações dos cenários a–e da junção e a–c da seleção sobre as cinco organizações primárias, cobre os três tamanhos de junção e as seletividades de 1\% e 50\%, repete cada medição até a variação ficar abaixo de 5\% (mínimo de três vezes), mede a ocupação antes e depois de uma carga de manutenção e grava os CSVs em results/, com o custo estimado ao lado do medido.} \emph{2. Gráficos de medido \ensuremath{\times} estimado a partir desses CSVs.} \emph{3. Evidência de estresse de que o código refatorado supera o código bruto da IA (commits "Origem: ai-raw"), como pede o POST\_MORTEM..."}
+
+\end{quote}
+\item
+\textbf{Excerto 16 — Revisão e Refatoração da Matriz de Experimentos (\texttt{2026-\allowbreak{}11-\allowbreak{}20-\allowbreak{}revisao-\allowbreak{}experimentos.\allowbreak{}md} e \texttt{2026-\allowbreak{}11-\allowbreak{}21-\allowbreak{}refatoracao-\allowbreak{}bancada.\allowbreak{}md}, PR \#69):}
+
+\begin{quote}
+\emph{"Faça todas as correções, de 1 a 8. / faça no repositorio normal. pode ignorar o que estava em proposta.md."} (e na segunda rodada: \emph{"Sim, aplique"}) \newline \emph{"Essas mudanças mudariam a matriz e as rodadas que duram bastante tempo? se não eu faria elas? pensaria se o código de definir cada experimento não pode ficar mais organizado, talvez. / Fazer as três / o teste de estresse vai pro CI? acho que nao pecisa. ele nao é longo?"}
+
+\end{quote}
+\item
+\textbf{Commits \texttt{Origem:\allowbreak{} ai-\allowbreak{}raw}:} \texttt{a4975d6}, \texttt{c64330c}, \texttt{fa9f016}, \texttt{f06753f}, \texttt{378fe40}, \texttt{d7282e4}, \texttt{dd20090}.
+
+\textbf{Código bruto da bancada.} Recorte literal de \texttt{external\_sort()} em \texttt{bench/costs.py}. Para recuperar o arquivo completo, use \texttt{git show f06753f:bench/costs.py}.
+
+\begin{Verbatim}[fontsize=\scriptsize]
+def external_sort(blocks: int, work_frames: int) -> EstimatedCost:
+    """Ordenação externa multi-passadas em runs (Silberschatz 7ª ed., seção 15.4.2, p. 702-703)."""
+    blocks = _nonnegative(blocks, "blocks")
+    frames = _min_work_frames(work_frames)
+    if blocks == 0:
+        return EstimatedCost(0, 0)
+    runs = ceil(blocks / frames)
+    merge_passes = 0
+    while runs > 1:
+        runs = ceil(runs / (frames - 1))
+        merge_passes += 1
+    passes = 1 + merge_passes
+    return EstimatedCost(blocks * passes, blocks * passes)
+\end{Verbatim}
+
+A versão bruta cobra a gravação em todas as passadas. A revisão \texttt{30d9453} distingue a materialização da última run do consumo direto da saída pela junção.
+
+\end{itemize}
+\section{Code Review do Código da IA (\texttt{§7.2, item 3.b})}
+O histórico registra \textbf{96 commits \texttt{Origem:\allowbreak{} review}} e 21 commits \texttt{Origem:\allowbreak{} ai-\allowbreak{}raw}. A revisão inclui correções diretas da geração inicial e refinamentos de revisões anteriores. Os trailers indicam a etapa do fluxo, e os logs documentam a participação do grupo e da IA nas decisões. A auditoria foi guiada pelos sete pontos de atenção da \textbf{Seção 7.1 do enunciado} e pela comparação sistemática entre as contagens medidas no \texttt{Buffer\allowbreak{}Pool} e as fórmulas analíticas dos livros-texto.
+
+\subsection{Auditoria Direta dos 7 Pontos de Atenção da Seção 7.1}
+\begingroup
+\small
+\setlength{\tabcolsep}{2.5pt}
+\renewcommand{\arraystretch}{1.16}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.1900\textwidth}>{\raggedright\arraybackslash}p{0.3420\textwidth}>{\raggedright\arraybackslash}p{0.1615\textwidth}>{\raggedright\arraybackslash}p{0.2565\textwidth}@{}}
+\toprule
+Ponto de Atenção do Enunciado (§7.1) & O que foi encontrado no Código da IA & Commits \texttt{Origem:\allowbreak{} review} que trataram & Como está garantido na versão final \\
+\midrule
+\endfirsthead
+\toprule
+Ponto de Atenção do Enunciado (§7.1) & O que foi encontrado no Código da IA & Commits \texttt{Origem:\allowbreak{} review} que trataram & Como está garantido na versão final \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+\textbf{1. Leitura de blocos fora do Gerente de Buffer Pool} & No commit \texttt{a34acfd}, os testes gerados pela IA só conferiam \texttt{io.\allowbreak{}reads == pool.\allowbreak{}misses} em chamadas a \texttt{page(\allowbreak{})}, deixando de fora a leitura do cabeçalho em \texttt{open\_\allowbreak{}file} e a da lista livre em \texttt{allocate}. No commit \texttt{f06753f}, \texttt{runner.\allowbreak{}py} importava \texttt{Heap\allowbreak{}File} diretamente. & \texttt{751313e}, \texttt{903e342}, \texttt{430fb65} & \texttt{File\allowbreak{}Manager} é instanciado exclusivamente dentro de \texttt{Buffer\allowbreak{}Pool.\allowbreak{}\_\allowbreak{}\_\allowbreak{}init\_\allowbreak{}\_\allowbreak{}} (\texttt{minidb/\allowbreak{}buffer/\allowbreak{}pool.\allowbreak{}py:\allowbreak{}94}). Catálogo, tabelas, índices, runs de ordenação e partições de hash são todos arquivos do disco simulado lidos pelo \texttt{Buffer\allowbreak{}Pool}. A leitura do cabeçalho em \texttt{open\_\allowbreak{}file(\allowbreak{})} incrementa requisição e falta da área do arquivo. \\ \addlinespace[3pt]
+\textbf{2. Pin sem unpin correspondente, ou página alterada sem ligar o dirty bit} & Em \texttt{8725a31} / \texttt{a34acfd}, o \texttt{memoryview} entregue por \texttt{pool.\allowbreak{}page(\allowbreak{})} continuava válido após o fim do \texttt{with}, e o uso para LRU/MRU era registrado no \texttt{pin} em vez do \texttt{unpin}. Em \texttt{c792f3a} / \texttt{63e477a}, tentar inserir em página cheia ou remover registro ausente abria a página com \texttt{write=True}, ligando indevidamente o \emph{dirty bit}. & \texttt{5921dd7}, \texttt{147952b}, \texttt{8429a4c}, \texttt{a3ced6b}, \texttt{eb3b824} & \texttt{pool.\allowbreak{}page(\allowbreak{})} é um \texttt{@contextmanager} que faz \texttt{unpin} no \texttt{finally}, invalida o \texttt{memoryview} com \texttt{view.\allowbreak{}release(\allowbreak{})} (\texttt{5921dd7}), atualiza a política LRU/MRU no \texttt{unpin} (\texttt{147952b}) e evita sujar páginas sem modificação. \\ \addlinespace[3pt]
+\textbf{3. Busca binária sobre registros em vez de sobre blocos} & Na árvore B+ (\texttt{1a39251}), a descida da árvore lê um bloco de nó por nível (\texttt{\_\allowbreak{}read\_\allowbreak{}node}) e aplica \texttt{bisect\_\allowbreak{}left}/\texttt{bisect\_\allowbreak{}right} apenas sobre as chaves decodificadas \textbf{dentro daquele único bloco carregado}. Porém, em chaves \texttt{NOT UNIQUE}, \texttt{read(\allowbreak{}reference)} percorria linearmente todas as folhas com a chave repetida para filtrar a PK. & \texttt{9be02eb} & A organização B+ \texttt{NOT UNIQUE} desempata internamente pela chave primária (\texttt{reference\_\allowbreak{}schema}), de modo que a descida com \texttt{bisect} nos nós localiza a referência em uma descida de $h$ nós, com leituras físicas dependentes dos acertos no pool. O teste de regressão verifica a descida única pela chave completa. \\ \addlinespace[3pt]
+\textbf{4. Árvores B+ sem ocupação mínima, sem folhas encadeadas ou sem propagar divisões até a raiz} & Em \texttt{1a39251}, a IA calculava a capacidade das folhas como número fixo de registros pelo pior caso de \texttt{VARCHAR} (\texttt{space /\allowbreak{}/\allowbreak{} (\allowbreak{}max\_\allowbreak{}encoded\_\allowbreak{}size(\allowbreak{}schema) + 4)}), dividindo folhas com menos da metade dos bytes reais ocupados, e mantinha um ramo morto que dividia folhas em 3 ou mais nós. & \texttt{ed51b4c}, \texttt{25c40ce} & \texttt{BPlus\allowbreak{}File} e \texttt{BPlus\allowbreak{}Index} dividem (sempre em duas metades equilibradas, \texttt{25c40ce}), redistribuem e fundem folhas pela ocupação real em bytes (\texttt{self.\allowbreak{}\_\allowbreak{}used(\allowbreak{}node) \textless{} self.\allowbreak{}\_\allowbreak{}minimum(\allowbreak{}node)}, \texttt{ed51b4c}), encadeiam folhas pelo ponteiro \texttt{node.\allowbreak{}link} no cabeçalho \texttt{\_\allowbreak{}HEADER} e propagam divisões e fusões até \texttt{\_\allowbreak{}ROOT}. Validado com Hypothesis. \\ \addlinespace[3pt]
+\textbf{5. Hash que ignora a cadeia de overflow na busca ou na remoção} & Em \texttt{1a39251}, \texttt{Hash\allowbreak{}File} tinha um padrão fixo de 16 buckets. Em \texttt{549affe}, a seleção por igualdade sobre \texttt{Hash\allowbreak{}File} verificava um atributo inexistente \texttt{source.\allowbreak{}fields} (caindo em scan completo) e chamava \texttt{find(\allowbreak{})} em vez de \texttt{find\_\allowbreak{}all(\allowbreak{})}. & \texttt{76cc00f}, \texttt{251309d}, \texttt{14eaf25} & \texttt{Hash\allowbreak{}File} exige número explícito de \texttt{buckets} (\texttt{76cc00f}), expõe \texttt{bucket(\allowbreak{})} percorrendo toda a cadeia \texttt{\_\allowbreak{}chain} (\texttt{251309d}), e \texttt{Equality\allowbreak{}Selection} usa \texttt{find\_\allowbreak{}all(\allowbreak{})} percorrendo toda a cadeia de overflow (\texttt{14eaf25}). No caso de estresse \texttt{hash-\allowbreak{}overflow-\allowbreak{}longo}, as leituras caíram de 453 (scan) para 112 (cadeia do bucket). \\ \addlinespace[3pt]
+\textbf{6. Junções com estruturas da linguagem maiores que a área de buffer reservada} & Três problemas encontrados: (a) em \texttt{69a4cbd}, \texttt{Partition\allowbreak{}Hash\allowbreak{}Join} gravava linha a linha com \texttt{insert(\allowbreak{})} sem manter os fins de partição pinados, e a revisão \texttt{964d348} tentou contornar criando listas Python \texttt{buffers:\allowbreak{} list[\allowbreak{}list[\allowbreak{}tuple]]} fora do pool; (b) \texttt{External\allowbreak{}Sort} (\texttt{26d74d9}) lia a entrada pela \texttt{Area.\allowbreak{}DATA} enquanto guardava $M$ blocos em lista Python fora de \texttt{WORK}; (c) \texttt{Heap\allowbreak{}File.\allowbreak{}scan} (\texttt{c792f3a}) retinha \texttt{self.\allowbreak{}\_\allowbreak{}pending} após o EOF (113 runs abertas na intercalação = 5.327 KiB retidos). & \texttt{251309d}, \texttt{1ae47ae}, \texttt{17e52c2}, \texttt{3bb2f1d} & \texttt{Heap\allowbreak{}File.\allowbreak{}appender(\allowbreak{})} mantém o último bloco de cada run ou partição pinado nos próprios frames de \texttt{Area.\allowbreak{}WORK}; a entrada da ordenação é lida por \texttt{Area.\allowbreak{}WORK}; \texttt{Heap\allowbreak{}File.\allowbreak{}scan} limpa \texttt{self.\allowbreak{}\_\allowbreak{}pending = [\allowbreak{}]} no EOF (\texttt{held\_\allowbreak{}kib} caiu de 5.327 para 328 KiB); \texttt{Block\allowbreak{}Nested\allowbreak{}Loop\allowbreak{}Join} agrupa no máximo $M-2$ blocos e \texttt{Partition\allowbreak{}Hash\allowbreak{}Join} constrói tabela hash de no máximo $M-1$ blocos. \\ \addlinespace[3pt]
+\textbf{7. Deslocamentos e tamanhos de campos variáveis fora da faixa} & Em \texttt{c792f3a}, o código bruto de \texttt{decode\_\allowbreak{}record(\allowbreak{})} já verificava o início da área variável e o limite \texttt{offset + size} contra o tamanho do registro. A revisão verificou a proteção no codec. A portabilidade binária de \texttt{File\allowbreak{}Manager} (\texttt{dd32b15}) e a rejeição de tipo desconhecido (\texttt{c59ae07}) foram achados distintos. & Invariante preservado em \texttt{a32df1c} & \texttt{test\_\allowbreak{}record\_\allowbreak{}rejects\_\allowbreak{}variable\_\allowbreak{}field\_\allowbreak{}outside\_\allowbreak{}record} altera o deslocamento de um campo variável e verifica o \texttt{Value\allowbreak{}Error}. Os testes de cabeçalho e de arquivos verificam, respectivamente, os limites do bloco e a rejeição de tamanho de buffer ou bloco inválido. \\ \addlinespace[3pt]
+\end{longtable}
+\endgroup
+
+\subsection{Catálogo dos 96 Commits de Revisão (\texttt{Origem: review}) por Camada}
+A contagem exata dos 96 commits \texttt{Origem:\allowbreak{} review} no histórico do Git distribui-se em: \textbf{27 commits} na Camada 4 (\texttt{files} e \texttt{buffer}), \textbf{23 commits} na Camada 3 (\texttt{storage}), \textbf{15 commits} na Camada 2 (\texttt{monitor}, \texttt{sort}, \texttt{join}, \texttt{selection}) e \textbf{31 commits} na Camada 1 (\texttt{bench}, \texttt{ia} e \texttt{docs}).
+
+\subsubsection{Camada 4: Gerente de Arquivos e Buffer Pool}
+{\small 27 commits \texttt{review} — PRs \#26, \#32, \#36, \#64, \#66, \#69\par}
+\begingroup
+\small
+\setlength{\tabcolsep}{2.5pt}
+\renewcommand{\arraystretch}{1.16}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.1995\textwidth}>{\raggedright\arraybackslash}p{0.1425\textwidth}>{\raggedright\arraybackslash}p{0.1805\textwidth}>{\raggedright\arraybackslash}p{0.4275\textwidth}@{}}
+\toprule
+Commits \texttt{review} & Corrige (alvos agrupados) & Categoria & Descrição do Defeito no Código da IA e Correção Aplicada \\
+\midrule
+\endfirsthead
+\toprule
+Commits \texttt{review} & Corrige (alvos agrupados) & Categoria & Descrição do Defeito no Código da IA e Correção Aplicada \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+\texttt{dd32b15}, \texttt{a429a3c}, \texttt{96bc92e}, \texttt{2307a04}, \texttt{53b413e} & \texttt{8725a31}, \texttt{9ab42b8} & Portabilidade binária e Contadores de Arquivos & \texttt{File\allowbreak{}Manager} usava \texttt{os.\allowbreak{}pread}/\texttt{os.\allowbreak{}pwrite} e abria arquivos sem \texttt{O\_\allowbreak{}BINARY}, corrompendo bytes \texttt{0x0A}/\texttt{0x1A} no Windows (\texttt{dd32b15}); seeks não separavam \texttt{read\_\allowbreak{}seeks} de \texttt{write\_\allowbreak{}seeks} (\texttt{a429a3c}); \texttt{close(\allowbreak{})} fechava todos os arquivos e reutilizava \texttt{file\_\allowbreak{}id} zerando \texttt{per\_\allowbreak{}file} (\texttt{96bc92e}, \texttt{2307a04}). \\ \addlinespace[3pt]
+\texttt{5921dd7}, \texttt{147952b}, \texttt{f30df74}, \texttt{3eb5ede}, \texttt{f33a9de} & \texttt{8725a31} & Semântica de Pin/Unpin e Áreas do Pool & \texttt{page(\allowbreak{})} não invalidava o \texttt{memoryview} no \texttt{unpin} (\texttt{5921dd7}); o instante de uso para LRU/MRU era marcado no \texttt{pin} em vez do \texttt{unpin} (\texttt{147952b}); a interface tinha uma única política global e não expunha a área por operação, métricas por área nem o número de frames $M$ (\texttt{f30df74}, \texttt{3eb5ede}, \texttt{f33a9de}). \\ \addlinespace[3pt]
+\texttt{751313e}, \texttt{643dabf}, \texttt{c06f13a}, \texttt{abe8335}, \texttt{ac41012}, \texttt{40a96b6}, \texttt{7b9f09f} & \texttt{a34acfd}, \texttt{9ab42b8} & Invariantes e Legibilidade do Pool & Testes de \texttt{io.\allowbreak{}reads == pool.\allowbreak{}misses} estendidos para abertura de cabeçalho e lista livre (\texttt{751313e}); \texttt{MRU} herdava de \texttt{LRU} fazendo \texttt{isinstance(\allowbreak{}MRU(\allowbreak{}),\allowbreak{} LRU)} dar \texttt{True} (\texttt{643dabf}); área sem política só falhava no primeiro \texttt{unpin} em vez do construtor (\texttt{c06f13a}); unificação de \texttt{\_\allowbreak{}count\_\allowbreak{}request} (\texttt{abe8335}). \\ \addlinespace[3pt]
+\texttt{353ced5}, \texttt{33ac7fa}, \texttt{3660631}, \texttt{a1dbb4e} & \texttt{e01df57} & Cabeçalhos em Memória (PR \#64) & Ajustes sobre o commit \texttt{e01df57} (que moveu o cabeçalho do arquivo aberto para \texttt{self.\allowbreak{}\_\allowbreak{}headers} fora dos frames): formatação de limite de linha (\texttt{353ced5}), filtro uniforme de \texttt{\_\allowbreak{}dirty\_\allowbreak{}headers} no \texttt{force\_\allowbreak{}write} (\texttt{33ac7fa}), campos nomeados em \texttt{Header} via \texttt{\_\allowbreak{}set\_\allowbreak{}header} (\texttt{3660631}) e remoção de retorno sem uso em \texttt{\_\allowbreak{}new\_\allowbreak{}block} (\texttt{a1dbb4e}). \\ \addlinespace[3pt]
+\texttt{211e2d1}, \texttt{c34ffcf}, \texttt{6369d53}, \texttt{a005ab2}, \texttt{dfe8956}, \texttt{310adfb} & \texttt{8725a31}, \texttt{4e306f3}, \texttt{378fe40} & Vocabulário e Encapsulamento & Alinhamento com \texttt{CONTEXT.\allowbreak{}md} (\texttt{force\_\allowbreak{}write} em vez de \texttt{flush}, \texttt{evict} em vez de \texttt{victim}), remoção de atribuição duplicada de \texttt{blocks\_\allowbreak{}per\_\allowbreak{}page} (\texttt{dfe8956}) e criação de \texttt{Buffer\allowbreak{}Pool.\allowbreak{}set\_\allowbreak{}policy(\allowbreak{})} para trocar a política de \texttt{Area.\allowbreak{}DATA} sem acessar atributos internos (\texttt{310adfb}). \\ \addlinespace[3pt]
+\end{longtable}
+\endgroup
+
+\subsubsection{Camada 3: Armazenamento — Registro, Heap, Catálogo, B+ e Hash}
+{\small 23 commits \texttt{review} — PRs \#37, \#40, \#57, \#66, \#67, \#68, \#69\par}
+\begingroup
+\small
+\setlength{\tabcolsep}{2.5pt}
+\renewcommand{\arraystretch}{1.16}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.1995\textwidth}>{\raggedright\arraybackslash}p{0.1425\textwidth}>{\raggedright\arraybackslash}p{0.1805\textwidth}>{\raggedright\arraybackslash}p{0.4275\textwidth}@{}}
+\toprule
+Commits \texttt{review} & Corrige (alvos agrupados) & Categoria & Descrição do Defeito no Código da IA e Correção Aplicada \\
+\midrule
+\endfirsthead
+\toprule
+Commits \texttt{review} & Corrige (alvos agrupados) & Categoria & Descrição do Defeito no Código da IA e Correção Aplicada \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+\texttt{3bb2f1d} & \texttt{c792f3a} & Retenção de memória fora do Pool & \texttt{Heap\allowbreak{}File.\allowbreak{}scan(\allowbreak{})} mantinha em \texttt{self.\allowbreak{}\_\allowbreak{}pending} a cópia do último bloco lido mesmo após atingir o fim do arquivo; na intercalação com $M=4$, 113 runs esgotadas seguravam 9.865 registros (5.327 KiB). Limpar \texttt{self.\allowbreak{}\_\allowbreak{}pending} no EOF reduziu \texttt{held\_\allowbreak{}kib} para 328 KiB. \\ \addlinespace[3pt]
+\texttt{ed51b4c}, \texttt{25c40ce} & \texttt{1a39251} & Ocupação de Folhas e Splits na B+ & A árvore B+ calculava a capacidade das folhas pelo tamanho máximo teórico do esquema (\texttt{max\_\allowbreak{}encoded\_\allowbreak{}size}), dividindo folhas com menos de 50\% dos bytes ocupados (\texttt{ed51b4c}), e continha um segundo algoritmo morto que dividia folhas em 3+ nós (\texttt{25c40ce}). Passou a dividir sempre em duas metades equilibradas pelos bytes reais codificados. \\ \addlinespace[3pt]
+\texttt{9be02eb}, \texttt{fd137ed} & \texttt{1a39251}, \texttt{549affe} & Complexidade de Busca em B+ \texttt{NOT UNIQUE} & O índice secundário percorria linearmente todas as folhas de uma chave \texttt{NOT UNIQUE} para filtrar a PK. \texttt{BPlus\allowbreak{}File} passou a desempatar internamente pela PK completa (\texttt{reference\_\allowbreak{}schema}), localizando a referência em uma descida de $h$ nós. No teste com a área de dados vazia, a descida produz $h$ faltas. Em outras condições, as leituras físicas dependem dos acertos no buffer pool (\texttt{9be02eb}). O \texttt{BPlus\allowbreak{}Index.\allowbreak{}find\_\allowbreak{}ordered} passou a devolver chaves sempre em tupla (\texttt{fd137ed}). \\ \addlinespace[3pt]
+\texttt{76cc00f}, \texttt{adc1324} & \texttt{1a39251} & Dimensionamento de Hash e Modularização & \texttt{Hash\allowbreak{}File} e \texttt{Hash\allowbreak{}Index} aceitavam um padrão fixo de 16 buckets que alongava cadeias de overflow; passaram a exigir \texttt{buckets} explícito (\texttt{76cc00f}). \texttt{Record\allowbreak{}Id} foi centralizado em \texttt{page.\allowbreak{}py} (\texttt{adc1324}). \\ \addlinespace[3pt]
+\texttt{251309d} & \texttt{26d74d9}, \texttt{4e306f3} & Escritor Pinado e Caminhos de Acesso & Criado \texttt{Heap\allowbreak{}File.\allowbreak{}appender(\allowbreak{})} mantendo o último bloco pinado até encher (eliminando expulsões de fins de partição e runs); \texttt{scan(\allowbreak{}area=.\allowbreak{}.\allowbreak{}.\allowbreak{})} em B+ e Hash; \texttt{Hash\allowbreak{}File.\allowbreak{}bucket(\allowbreak{})} público percorrendo a cadeia de overflow. \\ \addlinespace[3pt]
+\texttt{8429a4c}, \texttt{a3ced6b}, \texttt{eb3b824}, \texttt{a3c5b1e}, \texttt{ab549fe} & \texttt{c792f3a}, \texttt{63e477a} & Dirty Bit e Requisições no Heap & Evita ligar \emph{dirty bit} ao tentar inserir em página cheia (\texttt{8429a4c}) ou remover registro ausente (\texttt{a3ced6b}); unifica \texttt{delete(\allowbreak{})} em um único \texttt{pin} para não inflar a taxa de acerto (\texttt{eb3b824}); completa \texttt{find}, \texttt{find\_\allowbreak{}next} e \texttt{find\_\allowbreak{}all} no heap (\texttt{a3c5b1e}). \\ \addlinespace[3pt]
+\texttt{b12b6cc}, \texttt{9abe267}, \texttt{adc503b}, \texttt{9d67b1e}, \texttt{f29fc9c}, \texttt{6cc5838} & \texttt{884e257} & Retenção do Catálogo em 1 Bloco & O catálogo era \emph{append-only} e repetia chaves JSON por campo, crescendo para 4 blocos e sofrendo faltas nos 2 frames de \texttt{Area.\allowbreak{}CATALOG}. Refatorado para substituir entradas no primeiro bloco livre e serializar campos em lista (2,8 KB para as 7 tabelas, 0 faltas durante as medições). \\ \addlinespace[3pt]
+\texttt{c59ae07}, \texttt{a0310a9}, \texttt{430fb65}, \texttt{a32df1c} & \texttt{a4975d6}, \texttt{c792f3a}, \texttt{63e477a}, \texttt{884e257}, \texttt{1a39251} & Validação e Simplificação & \texttt{Value\allowbreak{}Error} para tipo desconhecido (\texttt{c59ae07}), remoção de checagens duplicadas com o pool (\texttt{430fb65}) e unificação da codificação binária por tipo de campo (\texttt{a32df1c}). \\ \addlinespace[3pt]
+\end{longtable}
+\endgroup
+
+\subsubsection{Camada 2: Mini Monitor — Ordenação, Junções e Seleções}
+{\small 15 commits \texttt{review} — PRs \#66, \#69\par}
+\begingroup
+\small
+\setlength{\tabcolsep}{2.5pt}
+\renewcommand{\arraystretch}{1.16}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.1995\textwidth}>{\raggedright\arraybackslash}p{0.1425\textwidth}>{\raggedright\arraybackslash}p{0.1805\textwidth}>{\raggedright\arraybackslash}p{0.4275\textwidth}@{}}
+\toprule
+Commits \texttt{review} & Corrige (alvos agrupados) & Categoria & Descrição do Defeito no Código da IA e Correção Aplicada \\
+\midrule
+\endfirsthead
+\toprule
+Commits \texttt{review} & Corrige (alvos agrupados) & Categoria & Descrição do Defeito no Código da IA e Correção Aplicada \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+\texttt{14eaf25}, \texttt{4b47e01} & \texttt{549affe}, \texttt{4b47e01} & Queda Silenciosa para Scan (\emph{Mock mismatch}) & \texttt{Equality\allowbreak{}Selection} e \texttt{Range\allowbreak{}Selection} verificavam \texttt{getattr(\allowbreak{}source,\allowbreak{} "fields",\allowbreak{} None)} e \texttt{iter\_\allowbreak{}range}, que só existiam nos \emph{stubs} dos testes. Com \texttt{BPlus\allowbreak{}File} e \texttt{Hash\allowbreak{}File} reais, toda seleção caía em scan completo ($b_r$ leituras). Corrigido para reconhecer as classes reais, usar \texttt{find\_\allowbreak{}all} (percorrendo toda a cadeia de overflow do hash) e \texttt{find\_\allowbreak{}ordered}. \\ \addlinespace[3pt]
+\texttt{1ae47ae}, \texttt{964d348} & \texttt{fed0252}, \texttt{69a4cbd}, \texttt{964d348} & Particionamento na \texttt{Area.\allowbreak{}WORK} e Classes Reais & \texttt{964d348} tentou reduzir expulsões do \texttt{69a4cbd} guardando partições em listas Python \texttt{buffers} fora do pool; \texttt{1ae47ae} substituiu as listas por \texttt{Heap\allowbreak{}File.\allowbreak{}appender(\allowbreak{})} pinado nos frames de \texttt{Area.\allowbreak{}WORK}, alinhou \texttt{Sort\allowbreak{}Merge\allowbreak{}Join} e o reuso de hash primário às classes reais (\texttt{BPlus\allowbreak{}File}, \texttt{Hash\allowbreak{}File}) e moveu a primeira leitura do sort-merge de \texttt{open(\allowbreak{})} para \texttt{next(\allowbreak{})}. \\ \addlinespace[3pt]
+\texttt{17e52c2}, \texttt{4e306f3} & \texttt{26d74d9}, \texttt{4e306f3} & Entrada da Ordenação na \texttt{Area.\allowbreak{}WORK} & \texttt{External\allowbreak{}Sort} lia a entrada pela \texttt{Area.\allowbreak{}DATA} e guardava $M$ blocos em listas fora de \texttt{Area.\allowbreak{}WORK}, além de gravar runs sem pin no bloco final. Corrigido com \texttt{block\_\allowbreak{}groups(\allowbreak{}.\allowbreak{}.\allowbreak{}.\allowbreak{},\allowbreak{} Area.\allowbreak{}WORK)} e \texttt{run.\allowbreak{}appender(\allowbreak{})}. \\ \addlinespace[3pt]
+\texttt{253e7cd} & \texttt{26d74d9} & Corrupção da Ordem Física das Runs & \texttt{External\allowbreak{}Sort.\allowbreak{}\_\allowbreak{}write\_\allowbreak{}run} usava \texttt{run.\allowbreak{}insert(\allowbreak{}row)}, que encaixava registros \texttt{VARCHAR} curtos em lacunas de blocos anteriores da run, quebrando a ordem lida pelo \texttt{scan(\allowbreak{})}. Corrigido para gravar sempre no fim da run. \\ \addlinespace[3pt]
+\texttt{9b7f1ba}, \texttt{d7fbf6b}, \texttt{ce6a089}, \texttt{290b1ed} & \texttt{fed0252}, \texttt{69a4cbd}, \texttt{549affe}, \texttt{26d74d9} & Semântica SQL de \texttt{NULL} & \texttt{Block\allowbreak{}Nested\allowbreak{}Loop\allowbreak{}Join} casava \texttt{None == None} (473.978 linhas espúrias vs. 634 reais); \texttt{Partition\allowbreak{}Hash\allowbreak{}Join} particionava chaves \texttt{NULL} em disco; \texttt{Sort\allowbreak{}Merge\allowbreak{}Join}, \texttt{Range\allowbreak{}Selection} e \texttt{External\allowbreak{}Sort} abortavam com \texttt{Type\allowbreak{}Error} ao comparar \texttt{None} com \texttt{int}/\texttt{float}. \\ \addlinespace[3pt]
+\texttt{0873e6e} & \texttt{549affe} & Scan Linear em Igualdade \texttt{UNIQUE} & \texttt{Equality\allowbreak{}Selection.\allowbreak{}\_\allowbreak{}scan(\allowbreak{})} não encerrava a varredura após encontrar o único registro do campo \texttt{UNIQUE} (\texttt{DRE}), lendo 450 blocos em vez de 226. \\ \addlinespace[3pt]
+\texttt{74ea456}, \texttt{3132d68}, \texttt{0963389} & \texttt{fed0252}, \texttt{69a4cbd}, \texttt{d7282e4}, \texttt{7279e98} & Indexação do Grupo Externo, Skew e Limpeza & Indexação em memória por chave do grupo de $M-2$ blocos no nested-loop (\texttt{74ea456}), ajuste de volume para forçar reparticionamento e fallback de \emph{skew} no teste (\texttt{3132d68}) e remoção de ramo morto no hash join sem partições (\texttt{0963389}). \\ \addlinespace[3pt]
+\end{longtable}
+\endgroup
+
+\subsubsection{Camada 1: Bancada — Gerador, Fórmulas de Custo, Experimentos e Docs}
+{\small 31 commits \texttt{review} — PRs \#37, \#41, \#58, \#67, \#68, \#69\par}
+\begingroup
+\small
+\setlength{\tabcolsep}{2.5pt}
+\renewcommand{\arraystretch}{1.16}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.1995\textwidth}>{\raggedright\arraybackslash}p{0.1425\textwidth}>{\raggedright\arraybackslash}p{0.1805\textwidth}>{\raggedright\arraybackslash}p{0.4275\textwidth}@{}}
+\toprule
+Commits \texttt{review} & Corrige (alvos agrupados) & Categoria & Descrição do Defeito no Código da IA e Correção Aplicada \\
+\midrule
+\endfirsthead
+\toprule
+Commits \texttt{review} & Corrige (alvos agrupados) & Categoria & Descrição do Defeito no Código da IA e Correção Aplicada \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+\texttt{8aff7fb}, \texttt{4c2824e}, \texttt{31e60ed}, \texttt{42f6784}, \texttt{c7bdf08}, \texttt{04714e6} & \texttt{a4975d6} & Determinismo e Coerência da Base (\texttt{base/\allowbreak{}}) & \texttt{fake.\allowbreak{}date\_\allowbreak{}of\_\allowbreak{}birth(\allowbreak{})} dependia da data de hoje (\texttt{date.\allowbreak{}today(\allowbreak{})}), quebrando o determinismo da \texttt{seed=1} no dia seguinte (\texttt{8aff7fb}); alunos repetiam disciplinas já aprovadas (\texttt{4c2824e}); turmas tinham tamanhos desbalanceados entre 1 e 345 alunos (\texttt{31e60ed}); cidades do Faker não batiam com a UF (\texttt{42f6784}); nomes vinham com títulos \texttt{"Sr.\allowbreak{}"/\allowbreak{}"Dr.\allowbreak{}"} (\texttt{c7bdf08}); calibração da faixa de 1\% no DRE (\texttt{04714e6}). \\ \addlinespace[3pt]
+\texttt{30d9453}, \texttt{5f1d70f}, \texttt{220e01c}, \texttt{0d7de7a}, \texttt{4eda4fe}, \texttt{bc96d8a}, \texttt{903e342} & \texttt{f06753f} & Fórmulas de Custo e Orquestrador (PR \#58) & Separação da fórmula de \texttt{external\_\allowbreak{}sort} com e sem gravação da run final (\texttt{30d9453}); obrigatoriedade de \texttt{work\_\allowbreak{}frames} em \texttt{partition\_\allowbreak{}hash\_\allowbreak{}join} e revisão das páginas citadas de Silberschatz e Elmasri (\texttt{5f1d70f}, \texttt{220e01c}); registro de métricas do pool por área e configuração na linha do CSV (\texttt{0d7de7a}, \texttt{4eda4fe}); proteção de \texttt{open(\allowbreak{})} com \texttt{try/\allowbreak{}finally} (\texttt{bc96d8a}). \\ \addlinespace[3pt]
+\texttt{7279e98}, \texttt{e73511b}, \texttt{fe5c2b6}, \texttt{3f409c5}, \texttt{7dd98b8}, \texttt{48b719d} & \texttt{378fe40}, \texttt{fe5c2b6}, \texttt{7279e98} & Matriz de Experimentos e Estresse (PR \#69) & Uso dos limiares \texttt{CR \textgreater{} 9} e \texttt{CR \textless{} 5} do ADR 0008 (\texttt{fe5c2b6}); sort-merge pelo índice secundário em \texttt{d} e \texttt{e}, estimativa da faixa secundária com blocos reais (\texttt{BPlus\allowbreak{}Index.\allowbreak{}range\_\allowbreak{}blocks}) e manutenção completa nas 24 estruturas separando níveis da B+ (\texttt{7279e98}); estresse isolando o commit pai de cada revisão e medindo \texttt{held\_\allowbreak{}kib} de \texttt{monitor}+\texttt{storage} (\texttt{e73511b}); cálculo de buckets por \texttt{Hash\allowbreak{}Index.\allowbreak{}entry\_\allowbreak{}schema} (\texttt{7dd98b8}) e declaração tabular dos cenários (\texttt{48b719d}). \\ \addlinespace[3pt]
+\texttt{fc1897b}, \texttt{79787a6}, \texttt{9873ade}, \texttt{fd6e70e}, \texttt{23e361b}, \texttt{bda6367}, \texttt{74e5972}, \texttt{669a1ab}, \texttt{62da035}, \texttt{5aa0c3f}, \texttt{9d17a0d}, \texttt{c20ba82} & \texttt{a4975d6}, \texttt{f06753f} & Legibilidade, Logs de IA e Simplificação & Desempacotamento seguro de \texttt{Field\allowbreak{}Type} pelo nome (\texttt{23e361b}), divisão do gerador em uma função por tabela (\texttt{74e5972}), eliminação de \texttt{Counter\allowbreak{}Snapshot} duplicado com \texttt{IOStats}/\texttt{Pool\allowbreak{}Stats} (\texttt{5aa0c3f}), remoção de \texttt{data\_\allowbreak{}blocks} ambíguo em \texttt{Occupancy\allowbreak{}Record} (\texttt{c20ba82}) e registro literal de prompts e modelos no \texttt{ia-\allowbreak{}log/\allowbreak{}} (\texttt{669a1ab}, \texttt{62da035}). \\ \addlinespace[3pt]
+\end{longtable}
+\endgroup
+
+Os alvos na coluna \texttt{Corrige} estão agrupados por linha. Para os registros com alvos adicionais ou intermediários, a associação exata é:
+
+\begingroup
+\small
+\setlength{\tabcolsep}{2.5pt}
+\renewcommand{\arraystretch}{1.16}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.2470\textwidth}>{\raggedright\arraybackslash}p{0.7030\textwidth}@{}}
+\toprule
+Revisão & Valor do trailer \texttt{Corrige:\allowbreak{}} \\
+\midrule
+\endfirsthead
+\toprule
+Revisão & Valor do trailer \texttt{Corrige:\allowbreak{}} \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+\texttt{14eaf25} & \texttt{549affe}, \texttt{4b47e01} \\ \addlinespace[3pt]
+\texttt{1ae47ae} & \texttt{fed0252}, \texttt{69a4cbd}, \texttt{964d348} \\ \addlinespace[3pt]
+\texttt{17e52c2} & \texttt{26d74d9}, \texttt{4e306f3} \\ \addlinespace[3pt]
+\texttt{0963389} & \texttt{d7282e4}, \texttt{7279e98} \\ \addlinespace[3pt]
+\texttt{3f409c5} & \texttt{378fe40}, \texttt{fe5c2b6} \\ \addlinespace[3pt]
+\texttt{48b719d} & \texttt{378fe40}, \texttt{7279e98} \\ \addlinespace[3pt]
+\end{longtable}
+\endgroup
+
+\section{Bateria de Testes e Testes de Estresse (\texttt{§7.2, item 3.c})}
+A suíte automatizada conta com \textbf{86 funções de teste (\texttt{def test\_\allowbreak{}*}) distribuídas em 15 arquivos}. O \texttt{pytest} coleta \textbf{151 casos}, incluindo parametrizações. A suíte completa passou, assim como \texttt{ruff check} e \texttt{ruff format -\allowbreak{}-\allowbreak{}check}.
+
+\subsection{Suíte de Testes Automatizados (\texttt{tests/})}
+\begingroup
+\footnotesize
+\setlength{\tabcolsep}{2.5pt}
+\renewcommand{\arraystretch}{1.16}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.2220\textwidth}>{\raggedright\arraybackslash}p{0.1480\textwidth}>{\raggedright\arraybackslash}p{0.0833\textwidth}>{\raggedright\arraybackslash}p{0.0833\textwidth}>{\raggedright\arraybackslash}p{0.3885\textwidth}@{}}
+\toprule
+Arquivo de Teste & Camada & Funções \texttt{test\_\allowbreak{}*} & Casos Executados (\texttt{pytest}) & Invariantes, Propriedades (Hypothesis) e Oráculos Verificados \\
+\midrule
+\endfirsthead
+\toprule
+Arquivo de Teste & Camada & Funções \texttt{test\_\allowbreak{}*} & Casos Executados (\texttt{pytest}) & Invariantes, Propriedades (Hypothesis) e Oráculos Verificados \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+\href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/tests/files/test_file_manager.py}{\texttt{tests/\allowbreak{}files/\allowbreak{}test\_\allowbreak{}file\_\allowbreak{}manager.\allowbreak{}py}} & Arquivos & 4 & 4 & Ida e volta binária de blocos (protegendo contra corrupção de \texttt{0x0A}/\texttt{0x1A} no Windows), contadores \texttt{reads}, \texttt{writes}, \texttt{read\_\allowbreak{}seeks} e \texttt{write\_\allowbreak{}seeks} por arquivo e globais, rejeição de leitura além do fim, fora da faixa do bloco ou em arquivo já fechado. \\ \addlinespace[3pt]
+\href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/tests/files/test_header.py}{\texttt{tests/\allowbreak{}files/\allowbreak{}test\_\allowbreak{}header.\allowbreak{}py}} & Arquivos & 1 & 1 & Ida e volta dos quatro campos do cabeçalho do bloco 0 e do ponteiro da lista encadeada de blocos livres, e recusa de deslocamentos fora do bloco. \\ \addlinespace[3pt]
+\href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/tests/buffer/test_pool.py}{\texttt{tests/\allowbreak{}buffer/\allowbreak{}test\_\allowbreak{}pool.\allowbreak{}py}} & Buffer Pool & 14 & 19 & Scan frio com $k=1$ e $k=2$ blocos por página; invariante \texttt{io.\allowbreak{}reads == pool.\allowbreak{}misses * blocks\_\allowbreak{}per\_\allowbreak{}page} (incluindo leitura de cabeçalho em \texttt{open\_\allowbreak{}file} e lista livre em \texttt{allocate}); gravação de página \emph{dirty} na expulsão e em \texttt{force\_\allowbreak{}write(\allowbreak{})}; liberação de \texttt{memoryview} no \texttt{unpin} e \texttt{Runtime\allowbreak{}Error} quando todos os frames da área estão pinados; \textbf{propriedade Hypothesis} comparando \texttt{LRU} e \texttt{MRU} contra modelo de referência; reprodução exata dos exemplos numéricos do ADR 0007 (13/11/10 faltas e 35 vs. 25 leituras no nested-loop); \texttt{set\_\allowbreak{}policy(\allowbreak{})}. \\ \addlinespace[3pt]
+\href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/tests/storage/test_record_heap.py}{\texttt{tests/\allowbreak{}storage/\allowbreak{}test\_\allowbreak{}record\_\allowbreak{}heap.\allowbreak{}py}} & Armazenamento & 6 & 6 & \emph{Round-trip} binário de todos os tipos (\texttt{INT}, \texttt{REAL}, \texttt{DATE}, \texttt{CHAR}, \texttt{VARCHAR}, \emph{null bitmap} e listas multivaloradas); rejeição de deslocamento variável fora do registro e de registro maior que um bloco (\emph{unspanned}); confirmação de que \texttt{Heap\allowbreak{}File.\allowbreak{}scan} lê cada bloco uma vez, não mantém página pinada e solta a cópia do último bloco (\texttt{\_\allowbreak{}pending == [\allowbreak{}]}) ao terminar (\texttt{0963389} / \texttt{3bb2f1d}). \\ \addlinespace[3pt]
+\href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/tests/storage/test_heap_delete.py}{\texttt{tests/\allowbreak{}storage/\allowbreak{}test\_\allowbreak{}heap\_\allowbreak{}delete.\allowbreak{}py}} & Armazenamento & 4 & 4 & Compactação imediata da slotted page preservando \texttt{Record\allowbreak{}Id} dos registros vizinhos; reaproveitamento de slot e bloco removido; reconstrução do mapa \texttt{\_\allowbreak{}free\_\allowbreak{}space} ao reabrir; confirmação de que \texttt{delete(\allowbreak{})} faz uma única requisição ao pool (\texttt{eb3b824}). \\ \addlinespace[3pt]
+\href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/tests/storage/test_catalog.py}{\texttt{tests/\allowbreak{}storage/\allowbreak{}test\_\allowbreak{}catalog.\allowbreak{}py}} & Armazenamento & 5 & 5 & Persistência de \texttt{Schema}, organização e índices usando exclusivamente \texttt{Area.\allowbreak{}CATALOG}; substituição de entradas sem crescimento de blocos; confirmação de que o catálogo completo das 7 tabelas da universidade cabe em 1 único bloco de 4 KB e não sofre faltas após carregado. \\ \addlinespace[3pt]
+\href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/tests/storage/test_access_methods.py}{\texttt{tests/\allowbreak{}storage/\allowbreak{}test\_\allowbreak{}access\_\allowbreak{}methods.\allowbreak{}py}} & Armazenamento & 16 & 19 & \textbf{Propriedades Hypothesis} de inserção, busca e remoção com registros de tamanho variável mantendo ocupação mínima em bytes, folhas encadeadas e propagação de divisões/fusões na B+; regressão comprovando exatamente $h$ requisições e faltas para ler referência lógica entre 150 valores repetidos em B+ \texttt{NOT UNIQUE} (\texttt{9be02eb}); desempate por PK composta; liberação de cadeia de ponteiros vazia em \texttt{BPlus\allowbreak{}Index}; resolução de ponteiros sobre \texttt{Hash\allowbreak{}File} com overflow; equivalência contra SQLite nas 5 organizações primárias + índices sobre 600 alunos reais. \\ \addlinespace[3pt]
+\href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/tests/monitor/test_sort.py}{\texttt{tests/\allowbreak{}monitor/\allowbreak{}test\_\allowbreak{}sort.\allowbreak{}py}} & Mini Monitor & 2 & 3 & Equivalência de multiconjunto e ordenação contra SQLite (incluindo \texttt{CR} e \texttt{siape\_\allowbreak{}orientador} com \texttt{NULL}, e registros de tamanho variável por \texttt{nome}); batimento exato de leituras e gravações com \texttt{costs.\allowbreak{}external\_\allowbreak{}sort(\allowbreak{}materialize\_\allowbreak{}output=True)} mais os cabeçalhos das runs, confirmando que 100\% da operação usa \texttt{Area.\allowbreak{}WORK}. \\ \addlinespace[3pt]
+\href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/tests/monitor/test_join.py}{\texttt{tests/\allowbreak{}monitor/\allowbreak{}test\_\allowbreak{}join.\allowbreak{}py}} & Mini Monitor & 9 & 12 & Equivalência contra SQLite e batimento de custos dos 3 algoritmos (\texttt{Block\allowbreak{}Nested\allowbreak{}Loop\allowbreak{}Join}, \texttt{Sort\allowbreak{}Merge\allowbreak{}Join}, \texttt{Partition\allowbreak{}Hash\allowbreak{}Join}); reuso de \texttt{BPlus\allowbreak{}File} ordenada e de \texttt{Hash\allowbreak{}File} com mesmo número de buckets; leitura ordenada pelo índice secundário (\texttt{right\_\allowbreak{}index}); hash join em memória ($n_h = 0$) quando a construção cabe em $M-1$ blocos; reparticionamento recursivo e fallback para nested-loop em \emph{skew} extremo; descarte de chaves \texttt{NULL}; validação de erros de configuração. \\ \addlinespace[3pt]
+\href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/tests/monitor/test_selection.py}{\texttt{tests/\allowbreak{}monitor/\allowbreak{}test\_\allowbreak{}selection.\allowbreak{}py}} & Mini Monitor & 3 & 39 & Parametrização exaustiva (39 combinações) de \texttt{Equality\allowbreak{}Selection} e \texttt{Range\allowbreak{}Selection} sobre \texttt{Heap\allowbreak{}File}, \texttt{BPlus\allowbreak{}File} (\texttt{UNIQUE} e \texttt{NOT UNIQUE}) e \texttt{Hash\allowbreak{}File} (\texttt{UNIQUE} e \texttt{NOT UNIQUE}), com e sem \texttt{Hash\allowbreak{}Index} e \texttt{BPlus\allowbreak{}Index}, incluindo valores \texttt{NULL} e chaves ausentes, conferindo resultado contra SQLite e custo medido ($h$ blocos na B+, cadeia inteira do bucket no hash e parada imediata no bloco do registro no scan \texttt{UNIQUE}). \\ \addlinespace[3pt]
+\href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/tests/bench/test_base.py}{\texttt{tests/\allowbreak{}bench/\allowbreak{}test\_\allowbreak{}base.\allowbreak{}py}} & Bancada & 8 & 14 & Determinismo da \texttt{seed=1}; seletividades no SQLite (\texttt{CR \textgreater{} 9} em $1\% \pm 0,3\%$, \texttt{CR \textless{} 5} em $50\% \pm 2\%$, \texttt{DRE \textless{} 126000000} em $50\% \pm 2\%$); \texttt{PRAGMA foreign\_\allowbreak{}key\_\allowbreak{}check} vazio; média ponderada do CR; igualdade exata com os CSVs versionados em \texttt{base/\allowbreak{}}; categorias de tamanho das 7 tabelas carregadas no heap (\texttt{ab549fe}). \\ \addlinespace[3pt]
+\href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/tests/bench/test_costs.py}{\texttt{tests/\allowbreak{}bench/\allowbreak{}test\_\allowbreak{}costs.\allowbreak{}py}} & Bancada & 6 & 17 & Validação de todas as 12 funções analíticas de \texttt{bench/\allowbreak{}costs.\allowbreak{}py} (leituras, gravações e \texttt{transfers}), casos com e sem gravação final na ordenação, $n_h = 0$ e múltiplas passadas com termo $4n_h$ no hash join, sort-merge pelo índice secundário e rejeição de parâmetros inválidos. \\ \addlinespace[3pt]
+\href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/tests/bench/test_runner.py}{\texttt{tests/\allowbreak{}bench/\allowbreak{}test\_\allowbreak{}runner.\allowbreak{}py}} & Bancada & 4 & 4 & Configuração-base do pool (\texttt{data\_\allowbreak{}policy} restrita à \texttt{Area.\allowbreak{}DATA}), medição de \texttt{open} e \texttt{next} com exportação CSV, medição de ocupação (\texttt{measure\_\allowbreak{}occupancy}) e limpeza de \texttt{close(\allowbreak{})} mesmo se \texttt{open(\allowbreak{})} levantar exceção. \\ \addlinespace[3pt]
+\href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/tests/bench/test_experiments.py}{\texttt{tests/\allowbreak{}bench/\allowbreak{}test\_\allowbreak{}experiments.\allowbreak{}py}} & Bancada & 2 & 2 & Execução integrada da matriz completa em escala reduzida (\texttt{scale=0.\allowbreak{}05}), conferindo as 72 linhas de \texttt{juncoes.\allowbreak{}csv}, 52 de \texttt{selecoes.\allowbreak{}csv}, 4 de \texttt{politica.\allowbreak{}csv} e 38 de \texttt{ocupacao.\allowbreak{}csv}, e verificando após a manutenção de 20\% que todas as estruturas primárias e todos os índices secundários devolvem o mesmo conjunto de DREs que o SQLite. \\ \addlinespace[3pt]
+\href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/tests/bench/test_stress.py}{\texttt{tests/\allowbreak{}bench/\allowbreak{}test\_\allowbreak{}stress.\allowbreak{}py}} & Bancada & 2 & 2 & Executa \texttt{measure\_\allowbreak{}case} de \texttt{bench/\allowbreak{}stress.\allowbreak{}py} extraindo commits reais do Git (\texttt{sort-\allowbreak{}merge-\allowbreak{}chave-\allowbreak{}nula} em \texttt{9b7f1ba\textasciicircum{}} vs \texttt{9b7f1ba}, e \texttt{igualdade-\allowbreak{}para-\allowbreak{}no-\allowbreak{}registro} em \texttt{0873e6e\textasciicircum{}} vs \texttt{0873e6e}) e verifica que o arquivo \texttt{results/\allowbreak{}estresse.\allowbreak{}csv} versionado cobre todos os 16 casos sem regressão. \\ \addlinespace[3pt]
+\textbf{Total} & \textbf{4 Camadas} & \textbf{86 funções} & \textbf{151 testes} & \textbf{100\% aprovados (\texttt{pytest -\allowbreak{}q})} \\ \addlinespace[3pt]
+\end{longtable}
+\endgroup
+
+\subsection{Resultados da Bateria de Estresse (\texttt{results/estresse.csv})}
+A tabela completa dos \textbf{16 cenários de estresse} executados por \href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/bench/stress.py}{\texttt{bench/\allowbreak{}stress.\allowbreak{}py}} — confrontando o código anterior à correção (\texttt{antes}, extraído via \texttt{git archive}) contra o código refatorado (\texttt{depois}) sob condições extremas ($M = 3$, $M = 4$, construção maior que $(M-1)^2$ blocos, 10.000 registros em 4 buckets de hash, \emph{skew} com 100\% das chaves iguais, registros de tamanho variável e chaves \texttt{NULL}) — encontra-se detalhada na \href{https://github.com/drbarros2004/cbd-benchmark/blob/main/POST_MORTEM.md}{seção de evidências de estresse do post-mortem}.
+
+Resumo quantitativo dos 16 casos de estresse:
+
+\begin{itemize}
+\item
+\textbf{5 casos que falhavam com exceção (\texttt{Type\allowbreak{}Error}) ou davam resultado incorreto} antes da revisão (\texttt{faixa-\allowbreak{}cr-\allowbreak{}nulo}, \texttt{sort-\allowbreak{}merge-\allowbreak{}chave-\allowbreak{}nula}, \texttt{ordenacao-\allowbreak{}cr-\allowbreak{}nulo}, \texttt{nested-\allowbreak{}loop-\allowbreak{}chave-\allowbreak{}nula} que produzia 473.978 linhas em vez de 634, e \texttt{ordenacao-\allowbreak{}tamanho-\allowbreak{}variavel} que corrompia a ordem física das runs) passaram a satisfazer os critérios do programa de estresse (\texttt{correct = True}). Todos os 16 casos posteriores passaram.
+\item
+\textbf{6 casos de estresse de E/S} tiveram reduções drásticas de transferências de blocos:
+\begin{itemize}
+\item
+\texttt{selecao-\allowbreak{}bplus}: \textbf{659 \ensuremath{\rightarrow} 3 leituras} (-99,5\%)
+\item
+\texttt{hash-\allowbreak{}chave-\allowbreak{}nula}: \textbf{564 \ensuremath{\rightarrow} 132 leituras} (-76,6\%) e \textbf{532 \ensuremath{\rightarrow} 72 gravações} (-86,5\%)
+\item
+\texttt{hash-\allowbreak{}overflow-\allowbreak{}longo}: \textbf{453 \ensuremath{\rightarrow} 112 leituras} (-75,3\%)
+\item
+\texttt{igualdade-\allowbreak{}para-\allowbreak{}no-\allowbreak{}registro}: \textbf{450 \ensuremath{\rightarrow} 226 leituras} (-49,8\%)
+\item
+\texttt{hash-\allowbreak{}reparticiona}: \textbf{6.039 \ensuremath{\rightarrow} 3.726 leituras} (-38,3\%) e \textbf{5.357 \ensuremath{\rightarrow} 3.044 gravações} (-43,2\%)
+\item
+\texttt{hash-\allowbreak{}particoes-\allowbreak{}em-\allowbreak{}listas}: \textbf{2.208 \ensuremath{\rightarrow} 1.501 leituras} (-32,0\%) e \textbf{1.494 \ensuremath{\rightarrow} 787 gravações} (-47,3\%)
+\end{itemize}
+\item
+\textbf{Retenção de memória em \texttt{ordenacao-\allowbreak{}multipassada} ($M = 4$):} caiu de \textbf{5.327 KiB para 328 KiB} (-93,8\%).
+\end{itemize}
+\section{Análise Crítica e Post-Mortem (\texttt{§7.2, item 3.d})}
+O documento \href{https://github.com/drbarros2004/cbd-benchmark/blob/main/POST_MORTEM.md}{\texttt{POST\_\allowbreak{}MORTEM.\allowbreak{}md}} na raiz do repositório apresenta os prompts-chave, os fragmentos de código brutos antes de qualquer modificação e as justificativas detalhadas das refatorações. A seguir, consolidamos os três pontos metodológicos e analíticos fundamentais para a interpretação dos resultados da bancada e do estresse.
+
+\subsection{Interpretação da Métrica de Memória \texttt{held\_kib} vs. \texttt{work\_area\_kib}}
+Em \href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/results/estresse.csv}{\texttt{results/\allowbreak{}estresse.\allowbreak{}csv}}, observa-se a coluna \texttt{held\_\allowbreak{}kib} ao lado de \texttt{work\_\allowbreak{}area\_\allowbreak{}kib} ($M \times 4\text{ KiB}$, isto é, 12 KiB para $M = 3$, 16 KiB para $M = 4$ e 64 KiB para $M = 16$). É importante esclarecer o que \texttt{held\_\allowbreak{}kib} mede para que não seja confundido com o uso de páginas do Buffer Pool:
+
+\begin{enumerate}
+\item
+\textbf{Limites de trabalho.} Na bateria de estresse, cada página contém um bloco de 4 KiB e a área de trabalho tem $M$ frames. O buffer pool sinaliza erro se precisar carregar uma página e todos os frames da área estiverem pinados. O nested-loop e a ordenação externa usam \texttt{block\_groups()} para limitar os grupos de entrada a $M-2$ e $M$ blocos, respectivamente. No partition-hash, \texttt{\_table()} conta os blocos distintos da relação de construção que forneceram registros e interrompe a construção se a contagem ultrapassar $M-1$.
+\item
+\textbf{O que mede \texttt{held\_\allowbreak{}kib}.} O script usa \texttt{tracemalloc} para somar, em cada amostra, os tamanhos das alocações rastreadas por arquivo de origem em \texttt{minidb/\allowbreak{}monitor} e \texttt{minidb/\allowbreak{}storage}. Registra o maior total amostrado. Há amostras a cada 500 requisições ao pool ou linhas de saída e após a abertura do operador. Os objetos Python têm representação própria, distinta dos registros serializados em páginas. A métrica cobre as alocações rastreadas nesses módulos durante a operação.
+\item
+\textbf{Finalidade de \texttt{held\_\allowbreak{}kib}:} portanto, \texttt{held\_\allowbreak{}kib} serve para \textbf{comparar a versão \texttt{antes} e a versão \texttt{depois} sob a mesma carga}, e não para ser comparado diretamente com \texttt{work\_\allowbreak{}area\_\allowbreak{}kib}. O perfil por arquivo e a inspeção do cursor permitiram diagnosticar e corrigir o defeito \texttt{3bb2f1d} (\texttt{Heap\allowbreak{}File.\allowbreak{}\_\allowbreak{}pending} retendo o último bloco das 113 runs já esgotadas na intercalação), reduzindo \texttt{held\_\allowbreak{}kib} de \textbf{5.327 KiB para 328 KiB} (-93,8\%).
+\end{enumerate}
+\subsection{Análise das Diferenças entre Custo Medido e Custo Estimado}
+{\small \texttt{results/\allowbreak{}juncoes.\allowbreak{}csv} e \texttt{selecoes.\allowbreak{}csv}\par}
+Das \textbf{84 medições} desse recorte, 72 vêm de \texttt{results/\allowbreak{}juncoes.\allowbreak{}csv} e 12 são seleções por faixa de CR em \texttt{results/\allowbreak{}selecoes.\allowbreak{}csv} (\texttt{operation=faixa}, \texttt{algorithm=cr}). As 40 consultas de igualdade por DRE ficam fora do recorte. A diferença percentual é $100 \times |\mathrm{transfers} - \mathrm{estimated\_transfers}| / \mathrm{estimated\_transfers}$, em que transferências somam leituras e gravações. \textbf{58 medições} ficam a até 5\% do estimado. Das 26 acima do limiar, 20 ficaram abaixo do custo previsto e seis ficaram acima. As causas e os exemplos abaixo seguem o recorte dos \href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/slides/slides.md}{slides}.
+
+\begingroup
+\small
+\setlength{\tabcolsep}{2.5pt}
+\renewcommand{\arraystretch}{1.16}
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{0.2185\textwidth}>{\raggedright\arraybackslash}p{0.2565\textwidth}>{\raggedright\arraybackslash}p{0.4750\textwidth}@{}}
+\toprule
+Grupo de Medições & Exemplo (Medido vs. Estimado) & Causa Física da Diferença \\
+\midrule
+\endfirsthead
+\toprule
+Grupo de Medições & Exemplo (Medido vs. Estimado) & Causa Física da Diferença \\
+\midrule
+\endhead
+\midrule
+\endfoot
+\bottomrule
+\endlastfoot
+\textbf{6 medições:} Sort-Merge lendo pelo índice secundário (\texttt{d} e \texttt{e}) & \texttt{Curso \ensuremath{\bowtie} Aluno}: \textbf{8.202 vs. 20.064} em \texttt{d-\allowbreak{}B+} e \textbf{8.205 vs. 20.066} em \texttt{e} & A fórmula analítica (Elmasri S6, p. 715) soma 1 leitura de bloco de dados por registro de \texttt{Aluno} (+20.000 leituras). Porém, como o índice secundário em \texttt{cod\_\allowbreak{}curso} foi construído varrendo o arquivo de \texttt{Aluno} em ordem física de blocos, as referências associadas a um mesmo curso saem ordenadas por \texttt{block\_\allowbreak{}no}, e leituras consecutivas atingem o mesmo bloco ainda residente na \texttt{Area.\allowbreak{}DATA} (16 frames). \\ \addlinespace[3pt]
+\textbf{9 medições:} Operações com tabela organizada em Hash estático & Nested-Loop com \texttt{Curso} em hash, \texttt{Curso \ensuremath{\bowtie} Aluno} (\texttt{b-\allowbreak{}hash}): \textbf{927 medido} vs. \textbf{1.834 estimado} (e Sort-Merge em \texttt{Curso \ensuremath{\bowtie} Disciplina} \texttt{d-\allowbreak{}hash}: \textbf{43 medido} vs. \textbf{361 estimado}) & A fórmula analítica usa o total de blocos do arquivo hash (\texttt{data\_\allowbreak{}blocks} = 20 buckets para \texttt{Curso}, incluindo buckets vazios e a folga do fator de carga). Na execução real, os buckets vazios do hash da relação externa são lidos no nested-loop, mas não formam lotes. Os blocos com os 10 cursos cabem em um grupo de $M-2=14$ blocos e a relação interna, com 907 blocos de \texttt{Aluno}, é lida uma vez, e a ordenação externa grava as runs compactadas apenas com os registros existentes. \\ \addlinespace[3pt]
+\textbf{2 medições:} Seleção por faixa pelo índice secundário em \texttt{CR} com \texttt{Aluno} em B+ primária por \texttt{DRE} & Faixa larga de 50\% (\texttt{CR \textless{} 5}): \textbf{12.896 medido} vs. \textbf{30.660 estimado} & Para cada um dos \textasciitilde{}10.000 alunos da faixa, \texttt{source.\allowbreak{}read(\allowbreak{}dre)} desce a árvore B+ primária de altura $h = 3$. A fórmula soma 3 leituras por aluno ($3 \times 10.000 \approx 30.000$). Com \textbf{LRU}, a raiz e os nós internos da B+ ficam retidos no pool entre as descidas (58\% de taxa de acerto), lendo quase só as folhas. Ao trocar para \textbf{MRU} (\texttt{results/\allowbreak{}politica.\allowbreak{}csv}), os nós internos são expulsos (1\% de acerto) e o medido sobe para \textbf{30.283 leituras}, confirmando a fórmula! \\ \addlinespace[3pt]
+\textbf{9 medições restantes} & Diferenças entre \textbf{5\% e 19\%} & Em tabelas pequenas, algumas diferenças são de um ou dois blocos, como 13 contra 12 em \texttt{Curso \ensuremath{\bowtie} Disciplina} (\texttt{c-\allowbreak{}B+}). Em cargas maiores, a diferença absoluta pode ser maior. No partition-hash sem índice de \texttt{Aluno \ensuremath{\bowtie} Inscrição} (\texttt{a}), foram 12.584 transferências contra 11.670 estimadas, diferença de 914 blocos (7,8\%). \\ \addlinespace[3pt]
+\end{longtable}
+\endgroup
+
+\subsection{Justificativa da Execução Única por Medição (Determinismo vs. Repetições)}
+A seção 6 do enunciado pede repetir cada medição até a variação ficar abaixo de 5\% (mínimo de 3 repetições). Conforme registrado em \href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/PROPOSTA_ERRATAS.md}{\texttt{PROPOSTA\_\allowbreak{}ERRATAS.\allowbreak{}md}} (orientação do professor em sala) e no \href{https://github.com/drbarros2004/cbd-benchmark/blob/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/docs/adr/0011-formulas-de-custo-e-medicao.md}{ADR 0011}:
+
+\begin{itemize}
+\item
+A matriz gera os dados com \texttt{SEED = 1}. A errata registra que, mantidos dados, código, configuração e ambiente, as contagens de blocos são determinísticas. Os \href{https://github.com/drbarros2004/cbd-benchmark/tree/fbb2a8b76e29a98cdbef554205e2d90754b0cbe0/base/}{CSV da base} preservam os dados exportados para inspeção. A matriz mantém uma execução por configuração, conforme a orientação registrada na errata.
+\item
+O tempo de relógio depende do ambiente e da carga do sistema. Uma execução por configuração fornece um tempo observado, sem estimativa de variabilidade.
+\end{itemize}
 \end{document}

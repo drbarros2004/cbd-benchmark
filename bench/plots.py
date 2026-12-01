@@ -17,6 +17,10 @@ from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.patches import Patch  # noqa: E402
 from matplotlib.ticker import FuncFormatter, LogLocator  # noqa: E402
 
+from bench.experiments import CR_ABOVE, CR_BELOW  # noqa: E402
+from bench.runner import BASE_FRAMES  # noqa: E402
+from minidb.buffer import Area  # noqa: E402
+
 RESULTS = Path("results")
 FIGURES = RESULTS / "figuras"
 BASE = Path("base")
@@ -32,6 +36,25 @@ CONFIGURATIONS = {
     "d-B+": "B+ na mestre + índice secundário",
     "d-hash": "hash na mestre + índice secundário",
     "e": "índice secundário nas duas",
+}
+# nomes legíveis dos casos de estresse, os mesmos no gráfico e na tabela do apêndice
+STRESS_NAMES = {
+    "hash-reparticiona": "Hash join que reparticiona",
+    "hash-chave-frequente": "Hash join com chave frequente",
+    "hash-chaves-iguais": "Hash join com chaves iguais",
+    "ordenacao-multipassada": "Ordenação em várias passadas",
+    "sort-merge-m3": "Sort-merge com M = 3",
+    "hash-overflow-longo": "Hash com overflow longo",
+    "selecao-bplus": "Igualdade na árvore B+",
+    "nested-loop-chave-nula": "Nested-loop com chave nula",
+    "sort-merge-chave-nula": "Sort-merge com chave nula",
+    "hash-chave-nula": "Hash join com chave nula",
+    "faixa-cr-nulo": "Faixa com CR nulo",
+    "igualdade-para-no-registro": "Igualdade que para no registro",
+    "ordenacao-cr-nulo": "Ordenação com CR nulo",
+    "ordenacao-tamanho-variavel": "Ordenação de tamanho variável",
+    "hash-particoes-em-listas": "Hash join com partições em listas",
+    "ordenacao-entrada-em-listas": "Ordenação com entrada em listas",
 }
 SERIES = ("#2a78d6", "#eb6834", "#1baf7a", "#eda100")  # paleta validada para daltonismo
 INK, MUTED = "#1f1f1e", "#8a8986"
@@ -250,8 +273,7 @@ def slide_data() -> None:
     picks = read("selecoes.csv")
     policy = {(r["operation"], r["policy_data"]): r for r in read("politica.csv")}
     space = {(r["structure"], r["stage"]): r for r in read("ocupacao.csv")}
-    fixed = "hash-particoes-em-listas"
-    stress = {r["version"]: r for r in read("estresse.csv") if r["case"] == fixed}
+    stress = {(r["case"], r["version"]): r for r in read("estresse.csv")}
 
     def join(label, size, scenario, algorithm):
         r = joins[(size, scenario, algorithm)]
@@ -285,18 +307,6 @@ def slide_data() -> None:
             join("Sort-merge", gg, "a", "sort-merge"),
             join("Hash join", gg, "a", "partition-hash"),
         ],
-        "grande-organizadas": [
-            join("Sort-merge, dois heaps", gg, "a", "sort-merge"),
-            join("Sort-merge, duas B+ por DRE", gg, "c-B+", "sort-merge"),
-            join("Hash join, dois heaps", gg, "a", "partition-hash"),
-            join("Hash join, dois hashes por DRE", gg, "c-hash", "partition-hash"),
-        ],
-        "grande-piora": [
-            join("Nested-loop, dois heaps", gg, "a", "nested-loop"),
-            join("Nested-loop, duas B+ por DRE", gg, "c-B+", "nested-loop"),
-            join("Sort-merge, dois heaps", gg, "a", "sort-merge"),
-            join("Sort-merge, Inscrição pelo índice", gg, "e", "sort-merge"),
-        ],
         "pequena-grande": [
             join("Nested-loop", pg, "a", "nested-loop"),
             join("Sort-merge", pg, "a", "sort-merge"),
@@ -306,7 +316,7 @@ def slide_data() -> None:
             selection("Heap, scan", "a"),
             selection("B+ por DRE", "b-B+"),
             selection("Hash por DRE", "b-hash"),
-            selection("Heap com índice hash", "c"),
+            selection("Heap com índice hash em DRE", "c"),
         ],
         "faixa-1": [
             selection("B+ por CR", "b-B+", "1%"),
@@ -316,17 +326,18 @@ def slide_data() -> None:
         ],
         "faixa-50": [
             selection("B+ por CR", "b-B+", "50%"),
-            selection("Heap, scan", "a", "50%"),
             selection("Heap com índice B+ em CR", "c-heap", "50%"),
+            selection("Heap, scan", "a", "50%"),
+            selection("Hash por CR, scan", "b-hash", "50%"),
         ],
         "bplus-folhas": [
             used("Heap de Aluno", "aluno.heap"),
             ("Folhas da B+ por DRE", leaves, None, None),
         ],
         "hash-overflow": [
-            ("Hash por DRE, função uniforme", predicted, None, "b"),
-            ("Hash por DRE, CRC32", int(hashed["overflow_blocks"]), None, "a"),
-            ("Hash por CR, CRC32", by_cr, None, "a"),
+            ("Hash por DRE", int(hashed["overflow_blocks"]), None, "a"),
+            ("Hash por DRE", predicted, None, "b"),
+            ("Hash por CR", by_cr, None, "a"),
         ],
     }
     out = {
@@ -337,6 +348,17 @@ def slide_data() -> None:
         for name, bars in charts.items()
     }
     blocks = {(r["structure"], r["stage"]): int(r["used_blocks"]) for r in read("ocupacao.csv")}
+
+    def before_after(case, columns):
+        return (
+            "antes",
+            "depois",
+            [
+                (label, int(stress[(case, "antes")][c]), int(stress[(case, "depois")][c]))
+                for label, c in columns
+            ],
+        )
+
     pairs = {
         # o mesmo par de medições lado a lado: antes e depois de uma mudança
         "politica": (
@@ -344,7 +366,42 @@ def slide_data() -> None:
             "MRU",
             [
                 (label, int(policy[(op, "LRU")]["reads"]), int(policy[(op, "MRU")]["reads"]))
-                for label, op in (("Nested-loop", "natural-join"), ("Faixa pelo índice", "faixa"))
+                for label, op in (
+                    ("Nested-loop", "natural-join"),
+                    ("Faixa larga, B+ por DRE", "faixa"),
+                )
+            ],
+        ),
+        "organizadas": (
+            "sem índice",
+            "organizadas por DRE",
+            [
+                (
+                    label,
+                    int(joins[(gg, "a", a)]["transfers"]),
+                    int(joins[(gg, s, a)]["transfers"]),
+                    CONFIGURATIONS[s],
+                )
+                for label, s, a in (
+                    ("Sort-merge", "c-B+", "sort-merge"),
+                    ("Hash join", "c-hash", "partition-hash"),
+                )
+            ],
+        ),
+        "piora": (
+            "sem índice",
+            "com B+ ou índice",
+            [
+                (
+                    label,
+                    int(joins[(gg, "a", a)]["transfers"]),
+                    int(joins[(gg, s, a)]["transfers"]),
+                    CONFIGURATIONS[s],
+                )
+                for label, s, a in (
+                    ("Nested-loop", "c-B+", "nested-loop"),
+                    ("Sort-merge", "e", "sort-merge"),
+                )
             ],
         ),
         "ocupacao": (
@@ -359,12 +416,22 @@ def slide_data() -> None:
                 )
             ],
         ),
-        "defeito": (
+        "defeito": before_after(
+            "hash-particoes-em-listas", (("Leituras", "reads"), ("Gravações", "writes"))
+        ),
+        "estresse": (
             "antes",
             "depois",
             [
-                (label, int(stress["antes"][column]), int(stress["depois"][column]))
-                for label, column in (("Leituras", "reads"), ("Gravações", "writes"))
+                (
+                    label,
+                    int(stress[(case, "antes")]["reads"]),
+                    int(stress[(case, "depois")]["reads"]),
+                )
+                for label, case in (
+                    (STRESS_NAMES[case], case)
+                    for case in ("selecao-bplus", "hash-chave-nula", "hash-overflow-longo")
+                )
             ],
         ),
     }
@@ -372,8 +439,23 @@ def slide_data() -> None:
         out[f"pares-{name}"] = {
             "de": left,
             "para": right,
-            "itens": [{"label": label, "de": a, "para": b} for label, a, b in items],
+            # o quarto campo, quando existe, nomeia a configuração da ponta da direita
+            "itens": [
+                {"label": label, "de": a, "para": b, "nome": rest[0] if rest else None}
+                for label, a, b, *rest in items
+            ],
         }
+    grades = [float(r["cr"]) for r in read_base("aluno") if r["cr"]]
+    width = 0.25
+    counts = [0] * round(10 / width)
+    for grade in grades:
+        counts[min(int(grade / width), len(counts) - 1)] += 1  # CR 10 fica na última faixa
+    out["cr"] = {
+        "largura": width,
+        "contagens": counts,
+        "abaixo": 100 * sum(g < CR_BELOW for g in grades) / len(grades),
+        "acima": 100 * sum(g > CR_ABOVE for g in grades) / len(grades),
+    }
     out["mapa-juncoes"] = {
         "configuracoes": list(CONFIGURATIONS.values()),
         "algoritmos": ["Nested-loop", "Sort-merge", "Hash join"],
@@ -393,6 +475,7 @@ def slide_data() -> None:
     SLIDE_DATA.write_text(json.dumps(out, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     tables = {f"juncoes-{size}": join_table(joins, size) for size in SIZES}
     tables |= {
+        "tamanhos": size_table(space),
         "selecoes": selection_table(picks),
         "ocupacao": occupancy_table(read("ocupacao.csv")),
         "estresse": stress_table(read("estresse.csv")),
@@ -421,11 +504,11 @@ def join_table(joins: dict, size: str) -> dict:
                 for r in cells
             ]
         )
-    return {"columns": ["Cenário", "Nested-loop", "Sort-merge", "Hash join"], "rows": rows}
+    return {"columns": ["Configuração", "Nested-loop", "Sort-merge", "Hash join"], "rows": rows}
 
 
 def selection_table(picks: list[dict]) -> dict:
-    """Leituras por caminho de acesso: a igualdade é a média das chaves."""
+    """Leituras medidas e, entre parênteses, estimadas, por caminho de acesso."""
 
     def reads(scenario: str, selectivity: str = "") -> str:
         rows = [
@@ -433,20 +516,35 @@ def selection_table(picks: list[dict]) -> dict:
             for r in picks
             if r["scenario"] == scenario and r.get("selectivity", "") == selectivity
         ]
-        return number(round(sum(int(r["reads"]) for r in rows) / len(rows), 1)) if rows else "—"
+        measured = round(sum(int(r["reads"]) for r in rows) / len(rows), 1)  # média das chaves
+        return f"{number(measured)} ({number(int(rows[0]['estimated_reads']))})"
 
+    # os nomes dos slides: a igualdade é em DRE, e a faixa, em CR
     paths = (
         ("Heap, scan", "a", "a"),
-        ("B+ pelo campo", "b-B+", "b-B+"),
-        ("Hash pelo campo", "b-hash", "b-hash"),
-        ("Heap com índice", "c", "c-heap"),
+        ("B+ por DRE", "b-B+", None),
+        ("Hash por DRE", "b-hash", None),
+        ("Heap com índice hash em DRE", "c", None),
+        ("B+ por CR", None, "b-B+"),
+        ("Hash por CR, scan", None, "b-hash"),
+        ("Heap com índice B+ em CR", None, "c-heap"),
         ("B+ por DRE com índice em CR", None, "c-B+"),
         ("Hash por DRE com índice em CR", None, "c-hash"),
     )
     return {
-        "columns": ["Caminho de acesso", "Igualdade em DRE", "Faixa em CR, 1%", "Faixa em CR, 50%"],
+        "columns": [
+            "Caminho de acesso",
+            "Igualdade em DRE, média de 10 chaves",
+            "Faixa em CR, 1%",
+            "Faixa em CR, 50%",
+        ],
         "rows": [
-            [label, reads(equal) if equal else "—", reads(ranged, "1%"), reads(ranged, "50%")]
+            [
+                label,
+                reads(equal) if equal else "—",
+                reads(ranged, "1%") if ranged else "—",
+                reads(ranged, "50%") if ranged else "—",
+            ]
             for label, equal, ranged in paths
         ],
     }
@@ -455,20 +553,58 @@ def selection_table(picks: list[dict]) -> dict:
 def occupancy_table(rows: list[dict]) -> dict:
     """Blocos usados das estruturas de Aluno antes e depois da manutenção, com o overflow."""
     by = {(r["structure"], r["stage"]): r for r in rows}
-    names = [r["structure"] for r in rows if r["stage"] == "manutencao"]
+    # as estruturas por curso só servem às junções com Curso e ficam fora
+    names = [
+        r["structure"]
+        for r in rows
+        if r["stage"] == "manutencao" and "cod_curso" not in r["structure"]
+    ]
+
+    def cell(name: str, stage: str) -> str:
+        r = by[(name, stage)]
+        overflow = int(r["overflow_blocks"])
+        extra = f" ({number(overflow)} de overflow)" if overflow else ""
+        return number(int(r["used_blocks"])) + extra
+
     return {
-        "columns": ["Estrutura", "Após a carga", "Após a manutenção", "Overflow (carga → manut.)"],
+        "columns": ["Estrutura", "Após a carga", "Após a manutenção"],
         "rows": [
-            [
-                name,
-                number(int(by[(name, "carga")]["used_blocks"])),
-                number(int(by[(name, "manutencao")]["used_blocks"])),
-                f"{by[(name, 'carga')]['overflow_blocks']} → "
-                f"{by[(name, 'manutencao')]['overflow_blocks']}",
-            ]
-            for name in names
+            [structure_label(name), cell(name, "carga"), cell(name, "manutencao")] for name in names
         ],
     }
+
+
+def size_table(space: dict) -> dict:
+    """Registros e blocos de cada tabela em heap, com a categoria pelo M da área de trabalho."""
+    rows = []
+    for table, label in (
+        ("curso", "Curso"),
+        ("disciplina", "Disciplina"),
+        ("aluno", "Aluno"),
+        ("inscricao", "Inscrição"),
+    ):
+        records = len(read_base(table))
+        blocks = int(space[(f"{table}.heap", "carga")]["used_blocks"])
+        category = "pequena" if blocks <= BASE_FRAMES[Area.WORK] else "grande"
+        rows.append(
+            [label, number(records), number(blocks), number(round(records / blocks)), category]
+        )
+    return {
+        "columns": ["Tabela", "Registros", "Blocos", "Registros por bloco", "Categoria"],
+        "rows": rows,
+    }
+
+
+def structure_label(name: str) -> str:
+    """Nome legível: aluno.bplus.dre.idx.cr vira "B+ por DRE, índice em CR"."""
+    fields = {"dre": "DRE", "cr": "CR", "cod_curso": "curso"}
+    _, organization, *rest = name.split(".")
+    label = {"heap": "Heap", "bplus": "B+", "hash": "Hash"}[organization]
+    if rest and rest[0] != "idx":
+        label += f" por {fields[rest.pop(0)]}"
+    if rest:
+        label += f", índice em {fields[rest[1]]}"
+    return label
 
 
 def stress_table(rows: list[dict]) -> dict:
@@ -485,7 +621,7 @@ def stress_table(rows: list[dict]) -> dict:
         "columns": ["Caso", "Condição", "Antes", "Depois"],
         "rows": [
             [
-                case,
+                STRESS_NAMES[case],
                 by[(case, "antes")]["condition"],
                 cell(by[(case, "antes")]),
                 cell(by[(case, "depois")]),

@@ -2,11 +2,10 @@
 // tabelas da base com a chave primária; cada linha vai do lado N (pé de galinha) ao lado 1 (traço)
 const tabelas = [
   { nome: 'Curso', chave: 'cod_curso', x: 10, y: 110 },
-  { nome: 'Aluno', chave: 'dre · cpf', x: 270, y: 110 },
+  { nome: 'Aluno', chave: 'dre, cpf', x: 270, y: 110 },
   { nome: 'Detalhes_do_Aluno', chave: 'cpf', x: 530, y: 110, apoio: true },
   { nome: 'Disciplina', chave: 'cod_disciplina', x: 10, y: 270 },
   { nome: 'Inscrição', chave: 'dre, num_turma', x: 270, y: 270 },
-  { nome: 'Professor', chave: 'siape', x: 530, y: 270, apoio: true },
   { nome: 'Turma', chave: 'num_turma', x: 140, y: 410, apoio: true },
 ]
 // em: posição do rótulo; ancora: lado do texto em relação a ela; um: relação 1:1
