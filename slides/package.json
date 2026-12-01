@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "slidev --open",
     "build": "slidev build",
-    "export": "slidev export --per-slide --wait 1500 --wait-until networkidle",
+    "export": "slidev export --per-slide --wait 1500 --wait-until networkidle --output ../entrega/apresentacao",
     "export:pptx": "slidev export --format pptx --per-slide --wait 1500 --wait-until networkidle"
   },
   "dependencies": {
