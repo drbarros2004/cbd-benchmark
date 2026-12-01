@@ -8,6 +8,17 @@ Bancada de teste para avaliação de desempenho de junções e seleções. A mé
 - `docs/adr/`: decisões de projeto e suas justificativas
 - [AGENTS.md](AGENTS.md): arquitetura, invariantes e convenções (lido pelos agentes de IA)
 
+## Entrega
+
+Os PDFs entregues ficam em [`entrega/`](entrega/): relatório técnico, relatório de IA, apresentação e folha de rosto. Cada um é gerado direto lá a partir das fontes em `docs/` e `slides/`; a folha de rosto é a primeira página do relatório técnico, então vem depois dele:
+
+```bash
+(cd docs/relatorio && latexmk -pdf relatorio-tecnico.tex)
+(cd docs/relatorio-ia && latexmk -pdf relatorio-ia.tex)
+(cd docs && latexmk -pdf folha-de-rosto.tex)
+(cd slides && npm run export)
+```
+
 ## Base de dados
 
 A base de teste, uma universidade com 7 tabelas, está em [`base/`](base/), um CSV por tabela, gerada com a seed 1 e `scale` = 1. Listas aparecem em JSON e datas em ISO. O esquema e as escolhas por trás dele estão no [ADR 0008](docs/adr/0008-base-de-dados.md).

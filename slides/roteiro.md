@@ -131,3 +131,9 @@ Para igualdade na chave, qualquer estrutura pela chave resolve em poucos blocos.
 ## Perguntas
 
 Abrimos para perguntas. O apêndice tem as tabelas completas.
+
+> **Limites, se perguntarem.**
+> - A organização primária de um lado só fica sempre na mestre. A proposta pede que só um lado use a organização primária, sem dizer qual. Organizar a detalhe, o lado maior, pouparia ordená-la no sort-merge, e esse caso não foi medido.
+> - M ficou fixo em 16, para que as tabelas grandes passem de M² = 256 blocos e forcem particionamento e mais de uma passada de ordenação. Não variamos a área de trabalho.
+> - LRU e MRU foram comparadas em duas consultas: o nested-loop de Aluno e Inscrição e a faixa de 50% pelo índice secundário. O resto da matriz usa só LRU.
+> - Usamos uma seed só. Com a seed fixa a contagem de blocos não varia entre execuções, mas não testamos se as conclusões mudam com outra base.

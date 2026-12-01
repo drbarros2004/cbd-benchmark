@@ -1,0 +1,3 @@
+# o PDF vai para a pasta de entrega; os auxiliares ficam aqui
+$out_dir = '../entrega';
+$aux_dir = '.';

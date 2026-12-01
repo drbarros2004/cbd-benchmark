@@ -14,7 +14,7 @@ Depois:
 
 ```bash
 npm run dev       # http://localhost:3030, atualiza a cada edição do slides.md
-npm run export    # gera slides-export.pdf
+npm run export    # gera ../entrega/apresentacao.pdf
 ```
 
 Não remova as flags `--per-slide --wait --wait-until` do script de export: sem elas, o PDF sai com o conteúdo deslocado uma página.

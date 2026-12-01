@@ -21,3 +21,11 @@ node_modules/
 !slides/data/
 slides/dist/
 slides/.slidev/
+
+# artefatos de compilação do LaTeX; o PDF fica versionado
+docs/**/*.aux
+docs/**/*.log
+docs/**/*.toc
+docs/**/*.out
+docs/**/*.fls
+docs/**/*.fdb_latexmk

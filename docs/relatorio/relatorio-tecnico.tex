@@ -1,0 +1,492 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[brazilian]{babel}
+\usepackage[a4paper,margin=2.5cm]{geometry}
+\usepackage{setspace}
+\setstretch{1.15}
+\usepackage{amsmath,amssymb,graphicx,booktabs,longtable,tabularx,array}
+\usepackage{float}
+\usepackage{pdflscape}
+\usepackage[colorlinks=true,allcolors=black,breaklinks=true]{hyperref}
+\usepackage{microtype}
+\microtypesetup{expansion=false}
+\setlength{\emergencystretch}{2em}
+\setlength{\parskip}{4pt}
+\setcounter{tocdepth}{2}
+\graphicspath{{../../results/figuras/}}
+
+
+\begin{document}
+\hypersetup{pageanchor=false}\begin{titlepage}\centering
+{\large Universidade Federal do Rio de Janeiro\\Instituto de Matemática\\Construção de Bancos de Dados\par}
+\vfill
+{\large Avaliação 2\par}
+\vspace{0.5cm}
+{\LARGE\bfseries Indexação e Processamento de Consultas\par}
+\vspace{0.6cm}
+{\large Bancada de teste para organizações físicas,\\índices e processamento relacional\par}
+\vfill
+\begin{tabular}{@{}l@{\hspace{2.5em}}l@{}}
+Daniel Rebouças de Sousa Barros & DRE 123273542\\
+Hugo Leandro Antunes & DRE 123143543\\
+Jeson Wen Chen & DRE 123051893\\
+João Batista Brasil Junior & DRE 121091172\\
+Pedro Cintra Silveira & DRE 123419342
+\end{tabular}
+\vfill
+Prof. Milton Ramirez\par
+\vspace{0.3cm}
+Rio de Janeiro, novembro de 2026\par
+\end{titlepage}\hypersetup{pageanchor=true}
+\tableofcontents\clearpage
+
+\section*{Resumo}\addcontentsline{toc}{section}{Resumo}
+Este relatório documenta o projeto, a execução e a avaliação de uma bancada de teste para organizações físicas e algoritmos de processamento de consultas. A implementação simula disco por arquivos em blocos, centraliza as transferências no gerente de buffer pool, oferece heap, árvore B+ e hash estático, índices secundários, ordenação externa, seleções e três algoritmos de junção. A configuração-base usa blocos de 4~KB, páginas de um bloco e 42 frames repartidos entre dados, índices, catálogo e trabalho. Os experimentos registram transferências, seeks, métricas do buffer, ocupação e custos estimados. Os resultados são validados contra uma implementação de referência e incluem testes de estresse. No par Aluno--Inscrição, o hash join sobre heap transferiu 12.584 blocos e o reuso de buckets compatíveis reduziu o total para 3.268. Na faixa de CR com 192 linhas de resposta, a B+ primária leu 15 blocos ante 907 no heap. Para a faixa de 10.059 linhas, seguir um índice secundário custou de 10.348 a 12.896 leituras. As recomendações de organização, índice e buffer consideram também o crescimento de blocos após a manutenção.
+
+\section{Introdução e objetivo}
+O trabalho busca responder qual configuração física de um sistema de banco de dados é mais adequada para uma determinada base e carga de trabalho. Para isso, foi construída uma bancada em quatro camadas: orquestrador de experimentos, mini monitor de execução, gerente de armazenamento e, na base, gerente de arquivos com gerente de buffer pool. A métrica central é o número de blocos transferidos entre o disco simulado e o buffer pool, acompanhado de seeks (transferências de um bloco que não segue o último bloco transferido), requisições, acertos, faltas e gravações. O código, a base de teste e os resultados estão em \url{https://github.com/drbarros2004/cbd-benchmark}.
+
+O relatório segue o percurso de montagem e avaliação, das escolhas físicas à execução, à leitura dos resultados e às recomendações por carga.
+
+\subsection{Escopo do trabalho}
+O trabalho pede uma bancada que permita escolher a configuração física de um banco de dados a partir de resultados medidos. O grupo precisa descrever e justificar o formato dos arquivos e registros, a blocagem, a alocação e o reuso de blocos, a organização do buffer pool, o esquema físico e as escolhas de ordenação, hash e índices. O conjunto mínimo de organizações é heap, B+ primária e hash externo estático, cada uma das duas últimas em versões UNIQUE e NOT UNIQUE. Os caminhos secundários previstos são hash para igualdade em chave única do heap e B+ com listas de referências para campos não únicos.
+
+A operação central é a junção natural mestre--detalhe pela chave primária e a estrangeira correspondente. É preciso comparar nested-loop em blocos, sort-merge e hash join em pares pequena--pequena, pequena--grande e grande--grande. Para cada par, os caminhos físicos vão de dois heaps sem índice a organizações primárias alinhadas ou índices secundários disponíveis. A seleção precisa cobrir igualdade em chave única e faixa em atributo não único, com metas de aproximadamente 1\% e 50\% para as faixas. As junções opcionais em outros atributos ficam fora da matriz principal.
+
+A entrega técnica precisa apresentar as escolhas e alternativas, os indicadores medidos ao lado dos custos estimados e recomendações de organização, índices e buffer por carga. A ocupação deve ser observada antes e depois da manutenção, separando estruturas auxiliares e overflow. As orientações complementares estabelecem duas políticas implementadas, uma para a matriz principal e uma para o comparativo dirigido. Também aceitam uma execução por combinação com seed fixa, pois a contagem modelada de blocos é determinística; o tempo de relógio é auxiliar.
+
+\subsection{Questão experimental e controle de fatores}
+A comparação mantém o resultado lógico e varia a organização física e a primitiva executada. A pergunta para cada célula é quantos blocos essa combinação exige quando a base, o predicado e o orçamento de frames são conhecidos. A ocupação estende a análise para o estado após manutenção. Sempre que duas células leem a mesma relação em organizações diferentes, os registros lógicos são os mesmos, mas o número de blocos pode mudar por causa da ocupação das folhas, do diretório e das cadeias de overflow.
+
+Uma transferência é a leitura ou gravação de um bloco no disco simulado. Sua contagem é independente do tempo gasto pelo Python, pelo sistema de arquivos e pela validação em SQLite. O custo em tempo pode ser influenciado por serialização, CPU e estado do cache do sistema operacional, enquanto o custo em blocos descreve o trabalho atribuído ao modelo de armazenamento. As equações usam o mesmo conceito de bloco contado pelo gerente de arquivos.
+
+\subsection{Percurso de uma consulta}
+\begin{enumerate}
+\item A bancada cria as organizações e índices da configuração, insere os mesmos registros e registra os descritores no catálogo.
+\item O orquestrador escolhe a primitiva e fornece o predicado, as organizações e o índice que o algoritmo pode consumir. O Monitor tem uma interface de iterador e a bancada escolhe o plano explicitamente.
+\item A primitiva chama o armazenamento para buscar, varrer ou percorrer registros ordenados. Quando precisa materializar uma run ou partição, os temporários também representam arquivos do disco simulado.
+\item O armazenamento requisita páginas do pool. Em um acerto, reaproveita o frame. Em uma falta, o pool decide se precisa liberar um frame e pede os blocos ao gerente de arquivos.
+\item A bancada consome o fluxo de saída, confere o resultado lógico e registra o delta dos contadores. A referência usa o mesmo conteúdo em SQLite, fora da janela medida.
+\end{enumerate}
+
+\section{Arquitetura, armazenamento em blocos e base}
+\subsection{Arquitetura e interfaces entre camadas}
+As camadas superiores utilizam as interfaces da camada imediatamente inferior. O acesso físico a blocos é concentrado no gerente de buffer pool, permitindo que as métricas de E/S permaneçam comparáveis. As primitivas do mini monitor são iteradores, evitando materializar relações intermediárias inteiras na memória.
+
+\subsection{Gerente de arquivos}
+O disco é simulado por um arquivo do sistema operacional para cada estrutura. O bloco padrão tem 4.096 bytes e a alocação é contígua. Blocos de 2~KB foram preteridos por aproximarem registros maiores do limite de uma página e blocos de 8~KB aumentariam o volume necessário para preservar as categorias de tamanho dos experimentos em Python. O tamanho continua parametrizável.
+
+O bloco 0 é o cabeçalho e armazena quatro inteiros de 32 bits: quantidade de blocos, primeiro bloco livre, quantidade de blocos livres e tamanho de bloco. Os blocos livres formam uma lista encadeada. Leituras, gravações e seeks são contabilizados por arquivo e globalmente. A organização, o esquema e a cardinalidade ficam no catálogo, evitando duplicação de metadados.
+
+\subsection{Operações de arquivo}
+As organizações primárias e os índices oferecem operações registro a registro \texttt{Open}, \texttt{Reset}, \texttt{Find}, \texttt{FindNext}, \texttt{Read}, \texttt{Insert}, \texttt{Delete}, \texttt{Close} e \texttt{Scan}, além de \texttt{FindAll} e \texttt{FindOrdered} para operações conjunto a conjunto. Os cursores mantêm a posição entre chamadas e liberam a página ao final de cada acesso. A operação \texttt{Reorganize} não é implementada como chamada independente: a compactação do heap ocorre durante a remoção, a B+ se reequilibra em inserções e remoções e a configuração do hash é definida na criação do arquivo.
+
+\subsection{Formato de registros e blocagem}
+Todas as páginas de dados usam \emph{slotted pages}. O registro possui região fixa, \emph{null bitmap} e região variável. Campos variáveis são representados por deslocamento e tamanho, enquanto listas registram quantidade e elementos. Deslocamentos, tamanhos e slots usam 16 bits.
+
+A blocagem é \emph{unspanned}. Um registro deve caber integralmente em um bloco, condição satisfeita pelos limites definidos para a base mesmo com blocos de 2~KB. Essa escolha evita representar continuações e manter duas páginas simultaneamente para ler uma linha. O custo é eventual espaço livre no fim do bloco.
+
+\subsection{Buffer pool}
+A configuração-base possui 42 frames de um bloco, repartidos em 16 frames de dados, 8 de índices, 2 de catálogo e 16 de trabalho. Assim, a área de trabalho tem $M=16$ e $M^2=256$ blocos. A separação permite que algoritmos de ordenação e junção tenham memória explicitamente limitada sem esconder dados em estruturas auxiliares da linguagem.
+
+As medições principais usam LRU. MRU é avaliada separadamente em cargas escolhidas para expor a diferença entre políticas. O pool implementa \emph{pin/unpin}, páginas \emph{dirty}, gravação forçada e retenção preferencial de páginas de índice e catálogo por áreas fixas. O \emph{toss-immediate} foi dispensado, pois a repartição isola os blocos mantidos pelos operadores dos blocos de passagem. A leitura antecipada não é usada na configuração experimental principal, mantendo a correspondência direta entre faltas e transferências medidas.
+
+\subsection{Layout do arquivo e exemplo de acesso}
+O bloco de número $j$ começa no deslocamento $4096j$. O primeiro bloco de dados de um heap está no deslocamento 4.096. O bloco 0 usa 16 bytes para os quatro inteiros sem sinal do descritor, em ordem little-endian. O ponteiro inicial da lista de blocos livres permite reaproveitar blocos descartados antes de estender o arquivo. Enquanto o arquivo está aberto, o pool conserva o descritor fora dos frames de dados, conta a leitura inicial e grava as alterações no fechamento ou na gravação forçada.
+
+Uma sequência de acessos aos blocos 4, 5 e 8 do mesmo arquivo tem um acesso consecutivo e, partindo sem antecessor, dois seeks. O critério compara cada transferência ao bloco anterior global, inclusive quando há troca de arquivo. O cabeçalho e o bloco de overflow seguem a mesma contabilidade. A alocação contígua fornece endereçamento direto. Encadeamento ou extents exigiriam outro mapeamento lógico e acrescentariam um fator físico à comparação.
+
+\subsection{Codificação e fator de blocagem}
+O layout adotado segue o modelo de organização em blocos e registros discutido por Silberschatz, Korth e Sudarshan \cite[cap.~13]{silberschatz}. A página de heap começa com um cabeçalho de 4 bytes contendo a quantidade de slots e a posição de início dos registros. Cada entrada do diretório ocupa 4 bytes. Os slots crescem a partir do cabeçalho e os registros, a partir do fim do bloco. A leitura usa o par bloco e slot e valida intervalo e tamanho antes de decodificar. Remover compacta os bytes dos sobreviventes e conserva seus números de slot.
+
+Na parte fixa do registro, INT e DATE ocupam 4 bytes e REAL ocupa 8. CHAR reserva o tamanho declarado e completa o espaço com zeros. VARCHAR e listas usam na parte fixa um par de inteiros de 16 bits, que informa deslocamento e comprimento dos bytes variáveis. O mapa de nulos ocupa $\lceil F/8\rceil$ bytes para $F$ campos. Nas listas, a parte variável começa com a quantidade de elementos e cada elemento traz comprimento e conteúdo. O endereço é representado por campos escalares, e o CR é armazenado como atributo da base de teste.
+
+Em Inscrição, dois inteiros, dois reais e o mapa de nulos somam $4+4+8+8+1=25$ bytes. Com o slot, a entrada ocupa 29 bytes. Descontado o cabeçalho de 4 bytes da página, cabem 141 inscrições em um bloco de heap, e as 199.440 inscrições ocupam 1.415 blocos, exatamente a quantidade lida por um scan do heap:
+\[ \left\lfloor \frac{4096-4}{29} \right\rfloor = 141, \qquad \left\lceil \frac{199440}{141} \right\rceil = 1415. \]
+ Para Aluno, com textos e listas variáveis, o fator observado é $20000/907\approx22{,}05$ linhas por bloco. Reservar 474 bytes para cada registro, o máximo admitido pelo esquema, reduziria esse aproveitamento.
+
+\subsection{Divisão de memória e vida de uma página}
+\begin{center}
+\begin{tabular}{lrrp{7.5cm}}\toprule
+Área & Frames & KiB & Uso principal\\ \midrule
+Dados & 16 & 64 & Scans de passagem e recuperação de registros base.\\
+Índices & 8 & 32 & Nós e listas dos índices secundários.\\
+Catálogo & 2 & 8 & Metadados das relações e estruturas montadas.\\
+Trabalho & 16 & 64 & Blocos retidos da externa, runs e partições.\\
+Total & 42 & 168 & Capacidade nominal de blocos nos frames.\\ \bottomrule
+\end{tabular}
+\end{center}
+
+A divisão fixa isola a pressão sobre índices e catálogo. Um pool compartilhado permitiria emprestar frames ociosos, mas faria o orçamento dos operadores variar conforme a carga anterior. A banda de trabalho fixa torna as passadas comparáveis. Páginas fixadas com pin ficam inelegíveis para expulsão. O acesso protegido marca escrita e devolve o pin ao sair. Uma página suja produz gravação se for expulsa ou forçada. A recência é atualizada no unpin. Com páginas de mais de um bloco, uma falta pode ler vários blocos já alocados. A matriz fixa um bloco por página para conservar a unidade das fórmulas.
+
+\subsection{Heap e catálogo}
+O heap utiliza mapa de espaço livre e compactação das \emph{slotted pages}. O catálogo registra esquemas, organizações e índices no disco simulado e é acessado pela mesma infraestrutura de páginas. A escolha mantém metadados necessários à execução sem replicá-los nos cabeçalhos dos arquivos.
+
+As cinco organizações primárias avaliadas são heap, B+ UNIQUE, B+ NOT UNIQUE, hash estático UNIQUE e hash estático NOT UNIQUE. A variante UNIQUE usa a chave de organização como identificador do registro. Na variante NOT UNIQUE, a chave primária completa desempata valores repetidos na B+ e os valores repetidos compartilham o bucket e sua cadeia de overflow no hash.
+
+\subsection{Base de dados}
+A base segue o domínio universitário proposto. Na escala 1 são gerados 10 cursos, 500 professores, 250 disciplinas, 5.000 turmas, 20.000 alunos, 20.000 registros de detalhes e 199.440 inscrições. Há relações pequenas, médias e grandes em relação a $M$, além de atributos UNIQUE e NOT UNIQUE adequados às organizações e seleções avaliadas.
+
+\subsection{Esquema físico das relações}
+O esquema físico contém Professor, Curso, Disciplina, Turma, Aluno, Detalhes\_do\_Aluno e Inscrição. As chaves primárias e estrangeiras seguem os relacionamentos do domínio universitário. Campos opcionais são representados pelo \emph{null bitmap}, e atributos multivalorados, como listas de e-mails, telefones e pré-requisitos, são codificados na região variável do registro. Essa distribuição produz relações que cabem integralmente na área reservada e relações muito maiores que ela, requisito necessário para discriminar os algoritmos de junção.
+
+\section{Organizações primárias, índices e seleção}
+\subsection{Árvore B+}
+A árvore B+ é usada como organização primária UNIQUE e NOT UNIQUE e também como índice secundário. Nós internos e folhas ocupam blocos, as folhas são encadeadas e as divisões podem propagar até a raiz. A ordem efetiva deriva da capacidade do bloco e do formato das entradas, em vez de ser um número arbitrário independente do tamanho físico.
+
+\subsection{Capacidade e ocupação dos nós}
+Com bloco de 4.096 bytes, uma folha dispõe de 4.087 bytes para entradas. A capacidade do nó interno depende do maior separador codificado. Em Aluno por DRE são 314 separadores e fan-out 315; por \texttt{cod\_curso}, 177 separadores e fan-out 178; por CR, 194 separadores e fan-out 195. Na B+ de Inscrição por DRE e no índice secundário de CR são 240 separadores e fan-out 241. O maior registro de Aluno ocupa 474 bytes e o de Inscrição 25 bytes, portanto ambos respeitam a blocagem não estendida.
+
+As árvores são carregadas por inserções registro a registro sobre dados embaralhados. Na carga inicial, a B+ de Aluno por DRE ocupa 1.320 blocos usados, distribuídos em 1 bloco de raiz, 8 internos e 1.311 folhas. O heap da mesma relação ocupa 907 blocos de dados. A diferença decorre da ocupação parcial natural após divisões. A carga em massa produziria folhas mais cheias, mas introduziria outro algoritmo de construção e não representaria o estado obtido após a manutenção incremental.
+
+\subsection{Hash estático}
+O hash externo é estático e usa buckets com cadeias de overflow. Buscas e remoções percorrem a cadeia completa necessária. O número de buckets é escolhido conforme a estrutura e a carga de teste, e os blocos de overflow aparecem explicitamente na ocupação.
+
+\subsection{Função de hash e dimensionamento dos buckets}
+As chaves são serializadas de forma determinística antes do espalhamento. Para DRE, a distribuição uniforme dos dígitos finais permite boa dispersão. O hash de Aluno por DRE usa 1.089 buckets. Com 20.000 alunos, a média é 18,4 registros por bucket e foram observados 188 blocos de overflow. Em campos NOT UNIQUE, todos os registros com o mesmo valor precisam permanecer no mesmo bucket. Isso explica o \emph{skew} de \texttt{cod\_curso}, com 891 blocos de overflow, e de CR, com 612, mesmo com tabela dimensionada para a carga. Para a junção por DRE, Inscrição usa o mesmo particionamento de Aluno quando o hash primário pode ser reutilizado pelo hash join.
+
+\subsection{Índices secundários}
+O heap recebe índice hash para acesso UNIQUE e árvore B+ para campos NOT UNIQUE. Organizações primárias B+ e hash também podem receber B+ secundária sobre campo NOT UNIQUE. Nas folhas da B+ secundária, uma chave pode apontar para uma lista de referências, evitando repetição desnecessária da chave.
+
+\subsection{Ordenação externa}
+A ordenação externa respeita a área de trabalho do buffer pool. Runs iniciais são produzidas com até $M$ blocos e depois intercaladas em passadas compatíveis com a memória disponível. Arquivos temporários também passam pelo buffer pool, de modo que suas transferências entram nas métricas.
+
+\subsection{Seleções}
+A igualdade em campo UNIQUE compara scan, B+ primária, hash primário e índice secundário. O scan encerra ao encontrar o único registro. A seleção por faixa compara scan, B+ primária e B+ secundária. Como hash não preserva ordem, faixas sobre organização hash exigem scan. Valores NULL não satisfazem desigualdades.
+
+Os experimentos de seleção usam a relação Aluno. A igualdade é feita em DRE e a faixa em CR, com seletividades aproximadas de 1\% e 50\%. Os resultados são conferidos contra SQLite.
+
+\subsection{Como a B+ guarda e recupera registros}
+Uma busca UNIQUE começa na raiz, escolhe um filho em cada nó interno e resolve a chave na folha. Com três níveis e cache vazio, a busca bem-sucedida faz três leituras. Em uma organização NOT UNIQUE, a chave de organização continua sendo o prefixo. A chave primária completa desempata os registros com esse prefixo. A busca de faixa posiciona o cursor no primeiro valor elegível e segue as folhas até o limite superior.
+
+A estrutura de B+ e o tratamento de entradas variáveis seguem o modelo discutido em \cite[seções~14.3 e~14.4]{silberschatz}. O cabeçalho do nó ocupa 5 bytes e o cabeçalho da página com slots, 4. Com 4.096 bytes no bloco, restam 4.087. Para um separador de $s$ bytes, cada entrada do nó interno soma 8 bytes de ponteiro e slot, e a capacidade interna é
+\[ \left\lfloor \frac{4087}{s+8} \right\rfloor. \]
+ O fan-out é a capacidade mais um. Fora da raiz, o mínimo de filhos é metade do fan-out arredondada para cima. Nas folhas, a divisão aproxima o equilíbrio em bytes. A remoção tenta restaurar ocupação com uma irmã e funde quando os registros cabem juntos. O tamanho variável torna meia folha uma meta sujeita ao tamanho indivisível das entradas.
+
+A carga incremental conserva o efeito físico de divisões da organização avaliada. A razão $907/1311\approx69\%$ aproxima o aproveitamento das folhas de Aluno por DRE em relação ao heap carregado sequencialmente. Uma árvore construída por carga em massa teria outra distribuição de espaço. A capacidade interna e as alturas medidas pertencem ao formato desta implementação.
+
+\subsection{Hash estático e referências secundárias}
+Depois do cabeçalho geral, o bloco 1 registra o número $N$ de buckets. O primeiro bloco de cada bucket está reservado no intervalo a partir do bloco 2. Seu deslocamento lógico é
+\[ 2 + \mathrm{CRC32}(\text{chave codificada}) \bmod N. \]
+ Cada bloco do bucket acomoda uma página com slots e um ponteiro de 4 bytes para o próximo bloco. Inserções percorrem a cadeia para achar espaço e acrescentam bloco sob demanda. Quando um bloco de overflow fica vazio, ele retorna à lista livre.
+
+O número de buckets aplica uma folga de 20\% sobre o número de blocos de dados, como orienta \cite[seção~14.5, p.~660]{silberschatz}:
+\[ N = \left\lceil 1{,}2\,\frac{n_r}{f_r} \right\rceil = \lceil 1{,}2 \cdot 907 \rceil = 1089, \]
+em que $n_r$ é o número de linhas e $f_r$ o de linhas por bloco; em Aluno por DRE, $n_r = 20.000$ e $f_r = 20.000/907$. A folga corresponde a uma ocupação alvo de cerca de 83\%, dentro da faixa discutida em \cite[seção~16.8.1, p.~575]{elmasri}. Para o índice hash UNIQUE, a capacidade usa o tamanho da entrada com chave e ponteiro. Os dez códigos de curso usam 20 buckets, pois nessa configuração o CRC32 distribui os dez valores em buckets diferentes. Quando mestre e detalhe são organizadas por hash na chave da junção, a detalhe usa o mesmo número de buckets da mestre. No hash por CR, o conjunto de chaves iguais de cada valor permanece junto mesmo que o diretório cresça.
+
+O CRC32 é determinístico para chaves codificadas de tipos distintos. Módulo aplicado diretamente ao valor seria específico para inteiros. No hash de partições, o algoritmo precisa mudar o espalhamento entre níveis e usa BLAKE2b com o nível como sal. A organização estática continua usando CRC32, inclusive quando a junção consome buckets já compatíveis.
+
+O hash secundário UNIQUE guarda um ponteiro físico em heap. A B+ secundária guarda uma entrada por valor e uma lista de referências para as ocorrências. Sobre heap ou hash primários, a referência dá o bloco e o slot. Sobre B+ primária, guarda a chave completa, pois divisões podem mover registros. Recuperar a linha então exige uma descida na árvore de dados. Essa diferença explica por que um mesmo índice de CR tem custos diferentes sobre as três organizações.
+
+\subsection{Passadas da ordenação externa}
+\begin{enumerate}
+\item Ler um lote limitado pelos frames de trabalho, identificar a chave de ordenação e ordenar os registros do lote.
+\item Gravar cada lote ordenado em um arquivo temporário, a run. Encerrar ou forçar as gravações antes de ler a passada seguinte.
+\item Intercalar até $M-1$ runs por grupo, usando o frame restante para saída. Manter o menor registro disponível de cada entrada na comparação.
+\item Quando houver mais runs que o fan-in, materializar outra passada. Entregar os registros da run final pelo iterador.
+\end{enumerate}
+O modelo de formação e intercalação das runs segue \cite[seção~15.4.2, p.~702--703]{silberschatz}. Com $b=1415$ blocos e $M=16$, a estimativa inicial é de $\lceil1415/16\rceil=89$ runs, depois 6, depois 1. São três passadas incluindo a formação. A conta ideal de uma ordenação materializada dá $3b$ leituras e $3b$ gravações. A junção que percorre essa saída soma mais $b$ leituras. Registros variáveis, arredondamento de páginas e cabeçalhos podem fazer as runs ocuparem outro número de blocos.
+
+\section{Algoritmos de junção e matriz experimental}
+\subsection{Nested-loop em blocos}
+O algoritmo mantém blocos da relação externa na área de trabalho e percorre a relação interna pela área de dados. A escolha da relação externa considera os tamanhos para reduzir releituras. A memória usada pelo operador permanece limitada pelos frames reservados.
+
+\subsection{Sort-merge join}
+O sort-merge segue o processamento por entradas ordenadas de \cite[seção~15.5.4, p.~710--712]{silberschatz} e \cite[seção~18.4, p.~669]{elmasri}. Usa ordenação externa quando a entrada não está disponível na ordem da chave. Quando uma B+ primária já fornece a ordem necessária, a ordenação correspondente pode ser evitada. O mesmo princípio é aplicado quando o caminho de acesso secundário fornece as chaves em ordem, contabilizando o custo de buscar as referências.
+
+\subsection{Hash join}
+O hash join usa $M-1$ partições quando a construção não cabe na memória. Partições são arquivos temporários manipulados pelo buffer pool. Quando a relação de construção cabe na área de trabalho, o particionamento é evitado. Casos de \emph{skew} e reparticionamento foram incluídos nos testes de estresse.
+
+\subsection{Matriz de experimentos}
+A matriz inclui Curso $\bowtie$ Disciplina, Curso $\bowtie$ Aluno e Aluno $\bowtie$ Inscrição, cobrindo pequena--pequena, pequena--grande e grande--grande. Para cada cenário são comparados nested-loop em blocos, sort-merge e hash join. O conjunto final contém 72 medições principais de junção.
+
+Os caminhos de acesso cobrem as cinco combinações exigidas na proposta. No cenário (a), nenhum lado usa índice. No (b), somente um lado usa a organização primária. No (c), ambos usam a organização primária. No (d), um lado usa a organização primária e o outro um índice secundário. No (e), ambos usam índices secundários. Cada combinação é avaliada nas três relações de tamanho, respeitando a área de trabalho reservada. A tabela de resultados registra o algoritmo, o cenário, as relações, os blocos de entrada e as métricas de cada execução.
+
+\subsection{Cenários físicos e caminhos efetivamente usados}
+A letra de cada cenário segue a combinação da proposta, e o sufixo diz qual organização primária a mestre usa: árvore B+ ou hash.
+\begin{center}\small
+\begin{tabularx}{\textwidth}{@{}lll>{\raggedright\arraybackslash}p{3cm}>{\raggedright\arraybackslash}X@{}}\toprule
+Cenário & Mestre & Detalhe & Índice secundário & O que os algoritmos aproveitam\\ \midrule
+a & heap & heap & nenhum & Nada: os dois lados são lidos por scan.\\
+b-B+ & B+ UNIQUE & heap & nenhum & O sort-merge lê a mestre em ordem.\\
+b-hash & hash UNIQUE & heap & nenhum & Nada: o hash de um lado só não forma partições.\\
+c-B+ & B+ UNIQUE & B+ NOT UNIQUE & nenhum & O sort-merge lê os dois lados em ordem.\\
+c-hash & hash UNIQUE & hash NOT UNIQUE & nenhum & O hash join usa os buckets como partições.\\
+d-B+ & B+ UNIQUE & heap & B+ na detalhe & O sort-merge lê a mestre em ordem e a detalhe pelo índice.\\
+d-hash & hash UNIQUE & heap & B+ na detalhe & O sort-merge ordena a mestre e lê a detalhe pelo índice.\\
+e & heap & heap & hash na mestre, B+ na detalhe & O sort-merge ordena a mestre e lê a detalhe pelo índice.\\ \bottomrule
+\end{tabularx}
+\end{center}
+
+No cenário e, o hash secundário da mestre está disponível para igualdade UNIQUE, mas não produz a ordem necessária ao sort-merge. O sort-merge usa o índice B+ secundário da detalhe e ordena a mestre. O nested-loop em blocos faz scans. O hash join reaproveita buckets no cenário c-hash e, nos demais, usa seu próprio plano de construção e sondagem. 
+
+O tamanho físico é medido para cada organização. A classificação dos três pares vem das tabelas de referência em heap: Curso e Disciplina têm 1 e 9 blocos, Curso e Aluno, 1 e 907, e Aluno e Inscrição, 907 e 1.415. A tabela pequena cabe em $M=16$. O limiar indicativo de média é $M^2=256$, e a matriz principal usa pares que distinguem entradas muito pequenas das grandes. A mudança de organização pode alterar o número de blocos do par sem alterar sua identificação lógica.
+
+\subsection{Passos e custo de cada junção}
+No nested-loop, a bancada usa o lado de menor tamanho físico como externa. O operador agrupa registros de até $M-2$ blocos externos lidos na área de trabalho. Associa os registros do grupo às chaves e percorre a interna na área de dados. Depois de emitir as correspondências, avança para o próximo grupo. Com $b_E$ blocos na externa e $b_I$ na interna, a aproximação de \cite[seção~15.5.2, p.~707]{silberschatz}, com os números do caso grande--grande sobre heap, é
+\[ b_E + \left\lceil \frac{b_E}{M-2} \right\rceil b_I = 907 + \left\lceil \frac{907}{14} \right\rceil \cdot 1415 = 92882. \]
+O reaproveitamento da interna explica quando a medida fica abaixo da fórmula.
+
+No sort-merge, a mestre fica à esquerda. A ordem pode vir da B+ primária, da B+ secundária na detalhe ou de uma ordenação externa. Os cursores avançam a chave menor e emitem todas as linhas da detalhe associadas à chave da mestre. Para estimar o trabalho, somamos as leituras e gravações das ordenações necessárias e o percurso dos lados. Um percurso secundário inclui os blocos do índice e o custo de seguir as referências. No cenário c-B+ grande-grande, a fórmula soma 3.370 leituras e a execução registra 3.374. Com ambos os lados já ordenados, o experimento não registrou gravações.
+
+No hash join, a menor entrada é a construção. Se cabe em $M-1$ frames, a primitiva monta a tabela hash em memória e percorre a sondagem com o frame restante. Se as duas organizações usam buckets compatíveis, cada par de buckets já serve como partição inicial. Nos demais casos, o operador cria $M-1$ partições por entrada e aplica o mesmo espalhamento aos dois lados. Pares que ainda excedem a capacidade são reparticionados com outro nível de hash. Quando a maior partição deixa de diminuir, um nested-loop em blocos no par assegura término.
+
+A estimativa se apoia no modelo de hash join de \cite[seção~15.5.5, p.~714--717]{silberschatz}. Com $B=b_r+b_s$ e $p$ passadas de partição, o programa aproxima
+\[ \text{leituras} = (p+1)B + 2(M-1), \qquad \text{gravações} = pB + 2(M-1). \]
+ O ajuste total de $4(M-1)$ modela extremidades parciais das partições. Sem partição, a estimativa fica em $B$ e zero gravações. Para o cenário a grande-grande, $B=2322$ e $p=2$: a fórmula dá 6.996 leituras e 4.674 gravações. A execução registrou 7.213 e 5.371, diferença de 914 transferências. Os blocos temporários e seus cabeçalhos entram no gerente de arquivos, e o modelo de partições não antecipa exatamente a ocupação ou releitura de cada temporário.
+
+\section{Método de medição e resultados}
+\subsection{Metodologia}
+Cada execução registra leituras e gravações físicas, transferências, seeks, requisições, acertos, faltas, gravações por expulsão, gravações forçadas e taxa de acerto. Custos estimados são calculados com os parâmetros reais e registrados ao lado das medidas. A correção lógica das primitivas é confrontada com SQLite.
+
+A proposta sugere ao menos três repetições até variação inferior a 5\%. Com seed e configuração fixas, a contagem de blocos é determinística e as repetições produzem os mesmos contadores. Por isso a matriz principal mantém uma execução por medição. O tempo de relógio é registrado apenas como informação auxiliar e não substitui a contagem de E/S.
+
+\subsection{Protocolo passo a passo}
+\begin{enumerate}
+\item Gerar a base de escala 1 e seed 1. Construir arquivos e índices e carregar as mesmas tabelas na referência.
+\item Registrar a quantidade de blocos de cada lado e calcular o custo esperado para a configuração. As etapas de carga e cálculo ficam fora do cronômetro da primitiva.
+\item Forçar gravações pendentes e limpar os frames de dados, índices e trabalho. Preservar o catálogo. Capturar contadores iniciais globais e por área.
+\item Chamar \texttt{open}, capturar o segundo snapshot e consumir \texttt{next} até o fim. A bancada acumula contagem e soma de CRC32 das linhas normalizadas, dispensando guardar toda a saída.
+\item Chamar \texttt{close}, forçar as gravações restantes e capturar os contadores finais. A fase \texttt{next} corresponde ao intervalo entre o fim de \texttt{open} e esse último snapshot.
+\item Conferir contagem e checksum com SQLite. Por construção, a soma independe da ordem de emissão e a conferência de ordenação nos testes específicos complementa essa validação. Registrar métricas e parâmetros da execução.
+\end{enumerate}
+
+Para reproduzir, clone \url{https://github.com/drbarros2004/cbd-benchmark} e execute os comandos abaixo na raiz do projeto, em uma cópia de trabalho se quiser preservar os arquivos de resultados publicados. O script principal recria a área de disco de experimentos. Os dois primeiros comandos preparam o ambiente e exportam a base. Os três seguintes criam matriz, estresse e figuras.
+
+\begin{verbatim}
+uv sync --group plots
+uv run python -m bench.export
+uv run python -m bench.experiments
+uv run python -m bench.stress
+uv run python -m bench.plots
+uv run pytest
+\end{verbatim}
+
+O estresse depende do histórico Git para recuperar as implementações anteriores. A matriz registra uma execução por combinação de parâmetros. A comparação por tempo deve ser lida no contexto daquela rodada, enquanto as escolhas de configuração priorizam os blocos transferidos.
+
+\subsection{Indicadores e leitura das diferenças}
+Leitura e gravação são contadores físicos. Requisição, acerto e falta pertencem ao pool. A taxa de acerto usa acertos divididos por requisições. O seek é uma classificação da ordem de acesso e não acrescenta uma transferência ao total. A diferença entre medido e estimado usa a mesma unidade de bloco e pode ser positiva ou negativa. Ocupação descreve um estado do arquivo após carga ou manutenção. Assim, uma estrutura menor no disco pode ter mais transferências em um operador que volta ao mesmo bloco muitas vezes.
+
+Os modelos de custo de seleção seguem \cite[seção~15.3.1, p.~695--698]{silberschatz}. A estimativa de faixa em B+ secundária adapta \cite[seção~19.4, p.~715]{elmasri}. Para tornar a comparação de seleção explícita, no heap a igualdade UNIQUE tem estimativa $\lceil907/2\rceil=454$. O desenho amostral escolhe o DRE central de cada décimo do heap; o scan termina ao achar a linha. Na B+ primária por DRE, a estimativa é a altura. No hash primário, o CSV usa uma estimativa para o bucket; a execução pode percorrer outra quantidade de blocos conforme a chave. No índice hash secundário, acrescenta-se a recuperação da linha em heap. Na faixa em B+ secundária, a conta inclui nós internos, folhas e listas atravessadas, além de uma parcela por referência. O cache pode evitar várias leituras previstas nessa parcela.
+
+\subsection{Junções: medido versus estimado}
+\begin{figure}[H]\centering
+\includegraphics[width=0.92\textwidth]{juncoes.png}
+\caption{Resultados das junções e comparação entre custos medidos e estimados.}
+\end{figure}
+Diferenças residuais entre fórmulas e medições podem decorrer de blocos parcialmente ocupados, cabeçalhos dos arquivos temporários e organização física concreta das entradas.
+
+No caso grande--grande sem índices, o nested-loop transferiu 92.882 blocos, o sort-merge 16.456 e o hash join 12.584. Quando ambos os lados já oferecem o caminho físico apropriado, o custo cai de forma acentuada: no caso c-B+, o sort-merge mediu 3.374 transferências, e no c-hash, o hash join mediu 3.268. Há também combinações em que o custo de preparar a entrada domina a operação. No caso d-hash grande--grande, por exemplo, o sort-merge chegou a 223.987 transferências. Assim, a comparação deve considerar simultaneamente algoritmo, ordenação/materialização necessária e caminho de acesso disponível.
+
+
+Os três quadros abaixo cobrem as 72 execuções da matriz. Cada célula informa o total de blocos medidos e, após a barra, a estimativa para a mesma configuração. Os cenários indicam as organizações primárias e os índices disponíveis, conforme a matriz da seção anterior.
+
+
+\begin{table}[H]\centering
+\caption{Curso e Disciplina. Cada algoritmo devolveu 250 linhas por cenário.}
+\begin{tabular}{lrrr}
+\toprule
+Cenário & Nested-loop & Sort-merge & Hash join \\
+\midrule
+a & 10/10 & 32/30 & 10/10 \\
+b-B+ & 10/10 & 29/28 & 10/10 \\
+b-hash & 29/29 & 51/127 & 29/29 \\
+c-B+ & 13/12 & 13/12 & 13/12 \\
+c-hash & 40/60 & 62/200 & 30/40 \\
+d-B+ & 10/10 & 21/262 & 10/10 \\
+d-hash & 29/29 & 43/361 & 29/29 \\
+e & 10/10 & 24/264 & 10/10 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]\centering
+\caption{Curso e Aluno. Cada algoritmo devolveu 20.000 linhas por cenário.}
+\begin{tabular}{lrrr}
+\toprule
+Cenário & Nested-loop & Sort-merge & Hash join \\
+\midrule
+a & 908/908 & 6.461/6.352 & 908/908 \\
+b-B+ & 908/908 & 6.458/6.350 & 908/908 \\
+b-hash & 927/1.834 & 6.480/6.449 & 2.791/2.841 \\
+c-B+ & 1.298/1.296 & 1.298/1.296 & 1.298/1.296 \\
+c-hash & 931/1.842 & 6.402/6.477 & 921/931 \\
+d-B+ & 908/908 & 8.202/20.064 & 908/908 \\
+d-hash & 927/1.834 & 8.224/20.163 & 2.791/2.841 \\
+e & 908/908 & 8.205/20.066 & 908/908 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]\centering
+\caption{Aluno e Inscrição. Cada algoritmo devolveu 199.440 linhas por cenário.}
+\begin{tabular}{lrrr}
+\toprule
+Cenário & Nested-loop & Sort-merge & Hash join \\
+\midrule
+a & 92.882/92.882 & 16.456/16.254 & 12.584/11.670 \\
+b-B+ & 134.323/134.321 & 11.314/11.216 & 12.982/13.690 \\
+b-hash & 131.457/131.457 & 16.881/18.844 & 12.954/13.520 \\
+c-B+ & 195.047/194.857 & 3.374/3.370 & 13.628/16.910 \\
+c-hash & 184.449/184.449 & 17.620/22.876 & 3.268/3.268 \\
+d-B+ & 134.323/134.321 & 218.445/220.837 & 12.982/13.690 \\
+d-hash & 131.457/131.457 & 223.987/228.465 & 12.954/13.520 \\
+e & 92.882/92.882 & 223.562/225.875 & 12.584/11.670 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Comparação por tamanho e caminho físico}
+A junção pequena--pequena retorna 250 linhas. No cenário a, nested-loop e hash join usam 10 blocos e sort-merge, 32. A preparação das duas entradas pesa porque elas são curtas. No d-B+, a estimativa de 262 blocos e a medida de 21 revelam o reaproveitamento dos blocos da detalhe na leitura pelo índice.
+
+Na junção pequena--grande, a resposta tem 20.000 linhas. Sobre heap, nested-loop e hash join registram 908 blocos, ante 6.461 do sort-merge. A mestre de um bloco cabe na memória de construção. Trocar a mestre para hash no b-hash aumenta seu tamanho físico para vinte blocos, o hash join começa a criar partições e a E/S sobe para 2.791. A fórmula de nested-loop estima 1.834 nesse caso e a medida é 927. O contador não registra acertos na área de dados. A diferença vem do agrupamento da externa por blocos que entregam registros: os buckets vazios são lidos, mas não geram lotes para reler a interna.
+
+No par grande--grande, o reuso do particionamento reduz a E/S do hash join de 12.584 para 3.268, cerca de 74\%. Duas B+ alinhadas reduzem a E/S do sort-merge de 16.456 para 3.374, cerca de 79\%. Já o sort-merge d-B+ usa 218.445 leituras. A visita em ordem de DRE aponta para registros espalhados da detalhe em heap. O cenário e repete esse custo e acrescenta a ordenação da mestre. O tamanho e a organização explicam por que a disponibilidade de índice, isoladamente, não prevê o melhor caminho.
+
+\subsection{Seleções: medido versus estimado}
+\begin{figure}[H]\centering
+\includegraphics[width=0.92\textwidth]{selecoes.png}
+\caption{Resultados das seleções por igualdade e faixa.}
+\end{figure}
+Na igualdade sem índice, a posição do registro faz o custo observado variar ao redor da expectativa de meio arquivo. B+ e hash reduzem a busca pontual quando o caminho de acesso coincide com o predicado. Para faixas, a B+ fornece percurso ordenado, enquanto o hash não oferece vantagem de ordem.
+
+
+As seleções seguem outra lista da proposta, e por isso as letras não são as das junções: em a, um scan do heap; em b-B+ e b-hash, a organização primária pelo campo do predicado; em c, o índice secundário. Na faixa, o índice de CR é medido sobre três organizações de Aluno: c-heap, c-B+ e c-hash, as duas últimas organizadas por DRE. A igualdade UNIQUE retorna uma linha por DRE, com dez chaves por configuração. As metas de 1\% e 50\% correspondem à faixa NOT UNIQUE em CR.
+
+Na igualdade por DRE, a média de dez consultas foi de 453,4 transferências no heap, 3,0 na B+ primária, 1,3 no hash primário e 2,0 no índice secundário. Na faixa de aproximadamente 1\% em CR, o heap transferiu 907 blocos, a B+ primária 15, o hash primário 1.701 e os caminhos por índice secundário ficaram entre 272 e 343. Na faixa de aproximadamente 50\%, o heap permaneceu em 907, a B+ primária subiu para 664 e os índices secundários custaram entre 10.348 e 12.896 transferências. A leitura das referências individuais torna o índice não clusterizado pouco atraente quando metade da relação é devolvida.
+
+Na faixa $\mathrm{CR} > 9$, a referência encontra 192 alunos, ou 0,96\% da base. Na faixa $\mathrm{CR} < 5$, encontra 10.059, ou 50,295\%. As desigualdades são estritas e os nulos ficam de fora. A B+ secundária sobre B+ por DRE tem estimativa de 30.660 leituras na faixa ampla, mas a execução LRU lê 12.896. A fórmula cobra uma descida por referência. A política mantém parte dos nós superiores e das páginas de dados. Sob MRU, a medida chega a 30.283 leituras para a mesma resposta.
+
+\begin{table}[H]\centering
+\caption{Faixas de CR. Leituras medidas/estimadas, sem gravações.}
+\begin{tabular}{lrr}
+\toprule
+Caminho & $\mathrm{CR} > 9$ & $\mathrm{CR} < 5$ \\
+\midrule
+Scan do heap & 907/907 & 907/907 \\
+B+ primária por CR & 15/15 & 664/664 \\
+Hash primário por CR & 1.701/1.701 & 1.701/1.701 \\
+B+ secundária sobre heap & 272/276 & 10.348/10.541 \\
+B+ secundária sobre B+ por DRE & 343/660 & 12.896/30.660 \\
+B+ secundária sobre hash por DRE & 273/276 & 10.389/10.541 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Políticas do buffer pool}
+\begin{figure}[H]\centering
+\includegraphics[width=0.82\textwidth]{politica.png}
+\caption{Comparação dirigida entre LRU e MRU.}
+\end{figure}
+No nested-loop grande--grande, LRU mediu 92.882 leituras e MRU 91.907. Na faixa de 50\% via B+ secundária, LRU mediu 12.896 leituras e MRU 30.283. O resultado mostra que a política adequada depende do padrão de reutilização e do operador.
+
+\subsection{Ocupação e manutenção}
+\begin{figure}[H]\centering
+\includegraphics[width=0.88\textwidth]{ocupacao.png}
+\caption{Ocupação das estruturas antes e depois da carga de manutenção.}
+\end{figure}
+A carga de manutenção remove 20\% dos alunos e insere 20\% novos, atualizando as estruturas e índices correspondentes. O CSV registra blocos totais, livres, usados, overflow e, nas B+, blocos por nível. Isso permite observar fragmentação e crescimento físico mesmo quando a cardinalidade retorna ao mesmo patamar.
+
+O heap de Aluno permaneceu em 907 blocos usados, evidenciando reaproveitamento do espaço liberado. A B+ por DRE passou de 1.320 para 1.458 blocos usados e a B+ por \texttt{cod\_curso}, de 1.304 para 1.460. O hash por DRE passou de 188 para 238 blocos de overflow e o hash por \texttt{cod\_curso}, de 891 para 896. Já os índices secundários de CR passaram de 968 blocos usados para 956 usados e 12 livres. A manutenção incremental, portanto, preserva a cardinalidade lógica, mas deixa marcas distintas na ocupação física de cada organização.
+
+O ensaio escolhe 4.000 alunos usando a seed da bancada e cria 4.000 substitutos com DRE e CPF inéditos. Para cada organização de Aluno, remove as referências dos índices antes de excluir o registro. Depois de inserir cada substituto, insere as novas referências. O processo usa chave lógica para registros em B+ e bloco e slot para registros em heap e hash.
+
+O total ocupado inclui cabeçalho e blocos livres. A coluna de blocos usados desconta essas duas parcelas. Em hash, descontar também o diretório e o primeiro bloco de cada bucket dá o overflow. Em B+, a soma dos níveis da raiz às folhas indica a área de nós. No índice secundário, a parte restante corresponde às listas de referências. Em Aluno por DRE, por exemplo, a árvore passa de 1.311 para 1.449 folhas e conserva 1 raiz e 8 nós internos.
+
+\subsection{Testes de estresse e correções}
+\begin{figure}[H]\centering
+\includegraphics[width=0.90\textwidth]{estresse.png}
+\caption{Casos de estresse usados para revelar falhas e medir correções.}
+\end{figure}
+Foram exercitados reparticionamento de hash, chaves frequentes e iguais, ordenação com múltiplas passadas, sort-merge com $M=3$, cadeias longas de overflow, NULL em junções, seleção e ordenação, registros variáveis e restrições de memória. Cada par compara a correção, a E/S, a memória retida e o tempo da versão anterior e da versão posterior.
+
+Os 16 casos foram executados em pares sobre os mesmos dados lógicos. A referência SQLite forneceu a cardinalidade e o checksum esperados, com conferência adicional da ordem para as ordenações. Onze casos passaram na versão anterior e todos os 16 passaram na versão posterior. As cinco falhas anteriores envolveram chaves nulas no nested-loop e no sort-merge, CR nulo em seleção e ordenação e a ordenação de registros de tamanho variável.
+
+O hash que força reparticionamento mantém 100.348 linhas corretas e reduz as transferências de 11.396 para 6.770. Na ordenação multipassada, a E/S permanece em 9.525 e a memória retida estimada cai de 5.327 para 328 KiB. O nested-loop com chave nula passa de 473.978 para 634 linhas com as mesmas 225 leituras. No sort-merge com chave nula, a comparação anterior abortava e a corrigida retorna 312 linhas. No hash de chave frequente, as transferências sobem de 3.099 para 3.307 e ambas as versões têm resultado correto. Os resultados mostram que E/S, conteúdo e memória precisam ser avaliados separadamente.
+
+\section{Decisões de projeto consolidadas}
+\begin{longtable}{@{}p{0.25\textwidth}p{0.31\textwidth}p{0.34\textwidth}@{}}
+\toprule
+\textbf{Decisão} & \textbf{Opção adotada} & \textbf{Justificativa principal} \\ \midrule
+\endfirsthead
+\textbf{Decisão} & \textbf{Opção adotada} & \textbf{Justificativa principal} \\ \midrule
+\endhead
+\bottomrule\endlastfoot
+Bloco & 4 KB & Mantém escala experimental prática e permanece no intervalo proposto. \\
+Página & 1 bloco nas medições & Faz a falta corresponder diretamente à unidade das fórmulas. \\
+Registro & Slotted page, unspanned & Unifica registros fixos/variáveis e mantém referências estáveis após compactação. \\
+Alocação & Contígua por arquivo & Simplicidade e compatibilidade com a unidade de bloco usada nos custos. \\
+Pool & 16 dados, 8 índice, 2 catálogo, 16 trabalho & Separa tipos e fixa $M=16$ para operadores externos. \\
+Substituição & LRU principal; MRU dirigida & LRU serve como base comum e MRU evidencia cargas em que a escolha muda o custo. \\
+Heap & Mapa de espaço livre & Permite localizar espaço sem varrer todo o arquivo. \\
+B+ & Nós em blocos, folhas encadeadas & Suporta igualdade, faixa e ordem física/lógica. \\
+Hash & Estático com overflow & Atende à proposta e expõe colisão e skew nas métricas. \\
+Prefetch & Desativado na matriz & Mantém comparabilidade direta entre faltas e transferências. \\
+\end{longtable}
+
+\section{Validação}
+Os 151 testes automatizados acompanham as camadas: 5 no gerente de arquivos, 19 no buffer pool, 34 no armazenamento, 54 no Monitor e 39 na bancada. Cinco deles são propriedades com Hypothesis, que sorteiam as entradas: as políticas LRU e MRU são comparadas com um modelo de referência, a árvore B+ mantém a ocupação mínima e as folhas encadeadas depois de inserções e remoções, e a ordenação externa e as três junções devolvem o mesmo resultado que o SQLite com área de trabalho de 3 a 5 frames e chaves nulas entre as entradas. A integração contínua roda \texttt{ruff} e \texttt{pytest} em Windows a cada push.
+
+Os defeitos do código gerado pela IA apareceram sobretudo fora da suíte, medindo cada primitiva contra a fórmula de custo e comparando a resposta com a mesma consulta no SQLite. Em Turma $\bowtie$ Inscrição com $M=16$, o hash join media 1.537 leituras e 1.050 gravações contra 1.034 e 517 da fórmula, porque a LRU expulsava fins de partição ainda incompletos. O nested-loop casava chaves nulas e devolvia 473.978 linhas em vez de 634. Os casos de estresse reproduzem esses defeitos na versão anterior de cada primitiva.
+
+
+
+\section{Análise dos resultados e recomendações}
+\subsection{Organização primária}
+Para igualdade em chave, o hash primário foi a organização primária de menor E/S observada, seguido pela árvore B+. Para intervalos, a árvore B+ é a organização mais adequada quando a faixa devolve poucas linhas, pois localiza o primeiro valor e percorre folhas adjacentes. O heap é competitivo em faixas que devolvem grande parte da tabela porque a varredura sequencial lê cada bloco uma única vez. Hash primário deve ser reservado a igualdade: em intervalos ele perde a propriedade de acesso direto e precisa percorrer a estrutura.
+
+\subsection{Índices}
+Índices secundários são recomendados para predicados seletivos. Em CR com cerca de 1\% de resposta, eles reduziram substancialmente a E/S frente ao scan. Com cerca de 50\%, o custo de seguir milhares de referências supera o scan do heap. A B+ secundária continua útil quando a ordem das chaves é necessária, mas a decisão deve considerar o custo de acessar os registros base. Índices sobre campos de baixa cardinalidade também exigem atenção ao tamanho das listas de referências: o índice de Inscrição por DRE chegou a 20.000 blocos de listas, um para cada DRE distinto referenciado.
+
+\subsection{Buffer pool}
+Os experimentos dirigidos já mostram que a política de substituição depende do padrão de acesso. A faixa de cerca de 50\% por índice secundário favoreceu fortemente LRU frente a MRU, enquanto o nested-loop grande--grande apresentou diferença menor e favorável a MRU na contagem de leituras.
+
+
+\subsection{Síntese por carga de trabalho}
+Para cargas dominadas por buscas pontuais em chave, recomenda-se hash primário e, quando também houver intervalos ou necessidade de ordem, B+ primária. Para faixas seletivas, recomenda-se B+ sobre o campo do predicado. Para faixas que retornam grande parte da tabela, recomenda-se scan da organização base em vez de índice secundário não clusterizado. Em junções mestre--detalhe grandes, convém alinhar a organização física ao algoritmo: entradas ordenadas por B+ favorecem sort-merge e hashes compatíveis favorecem hash join. Quando não existe caminho de acesso útil, hash join foi mais barato que sort-merge e nested-loop no cenário grande--grande medido. A configuração-base usa LRU; MRU só deve ser escolhida quando o padrão de reutilização medido justificar a troca.
+
+\subsection{Critério para recomendações e limites}
+A escolha deve considerar as consultas dominantes e a manutenção. Se apenas a busca pontual domina, a vantagem do hash pode justificar o overflow e a ausência de ordem. Se o mesmo campo precisa suportar igualdade e intervalo, uma B+ primária atende ambos sem introduzir uma recuperação adicional por índice secundário. Quando o predicado é pouco seletivo, compare o custo de seguir as referências com o scan do heap. O uso de um índice ordenado para a junção exige a mesma conta, pois ordenar em temporários pode custar menos do que acessar registros espalhados.
+
+Os efeitos de política foram medidos sobre duas consultas e apenas na área de dados. Os 42 frames e as outras áreas ficaram fixos. As recomendações para LRU e MRU são condicionais a esse padrão. A matriz também fixa uma seed e uma estratégia de carga. Alterar distribuição, fator de carga, posição das chaves ou orçamento dos operadores pode mudar o ponto de cruzamento observado. Os valores aqui são contagens do simulador e a metodologia usa o tempo como medida auxiliar.
+
+O orçamento nominal de frames e a memória retida estimada no estresse medem coisas distintas. A segunda vem de amostras de alocações nos módulos do Monitor e do armazenamento, inclui objetos Python e depende dos pontos de amostragem. O total de blocos, a cardinalidade, o veredito de correção e o perfil de memória devem ser lidos em conjunto.
+
+\subsection{Recomendação por padrão de carga}
+\begin{center}
+\begin{tabularx}{\textwidth}{p{3.15cm}p{4.0cm}X}\toprule
+Carga dominante & Configuração recomendada & Evidência e condição\\ \midrule
+Igualdade UNIQUE & Hash primário. Em heap existente, hash secundário. & 1 a 2 leituras no primário e 2 no secundário. Avaliar crescimento do overflow na carga de manutenção.\\
+Igualdade e faixa no mesmo atributo & B+ primária pelo atributo. & Igualdade por altura, faixa por folhas encadeadas. O atributo precisa justificar a ordem física.\\
+Faixa seletiva com outra organização obrigatória & B+ secundária, com LRU na área de dados. & Em CR retornando cerca de 1\%, 272 a 343 leituras frente a 907 do heap.\\
+Faixa pouco seletiva & Scan do heap ou B+ primária no campo, se já instalada. & Na faixa de 50\%, 907 e 664 leituras, frente a 10.348 a 12.896 pelos índices secundários.\\
+Junção mestre--detalhe grande & Sort-merge com duas B+ alinhadas. Hash join com buckets compatíveis. & 3.374 e 3.268 transferências no par grande. Sem organização alinhada, comparar os custos de preparação.\\
+Scans cíclicos da interna & LRU de base. Considerar MRU na área de dados se confirmado por medição. & MRU reduz de 92.882 para 91.907 as leituras do caso dirigido, mas perde na faixa por índice.\\ \bottomrule
+\end{tabularx}
+\end{center}
+
+\section{Conclusão}
+A bancada implementa as estruturas e operações necessárias para comparar configurações físicas por E/S de blocos, preservando a memória limitada dos operadores e a contabilização centralizada no buffer pool. Os resultados confirmam que não há uma única organização vencedora para todas as cargas. Hash primário é especialmente eficiente para igualdade, B+ oferece o melhor compromisso quando igualdade e intervalos coexistem, e o scan continua importante em respostas pouco seletivas. Nas junções, reutilizar a ordem ou o particionamento já presente na organização física reduziu o custo de 4 a 5 vezes no par grande--grande frente a particionar ou ordenar novamente as entradas. A ocupação e os testes de manutenção também mostram que desempenho de consulta deve ser avaliado junto do crescimento físico, overflow e fragmentação. Por isso, a configuração recomendada deve ser escolhida a partir da carga de trabalho observada e das medições da própria bancada.
+
+
+
+\clearpage
+\renewcommand{\refname}{Referências}
+\phantomsection
+\addcontentsline{toc}{section}{Referências}
+\begin{thebibliography}{9}
+
+\bibitem{silberschatz}
+Silberschatz, Abraham; Korth, Henry F.; Sudarshan, S.
+\emph{Database System Concepts}. 7ª ed. McGraw Hill.
+Caps. 13--15.
+
+\bibitem{elmasri}
+Elmasri, Ramez; Navathe, Shamkant B.
+\emph{Fundamentals of Database Systems}. 7ª ed. Pearson.
+Seções 16.8.1, 18.4 e 19.4.
+
+\end{thebibliography}
+
+\end{document}

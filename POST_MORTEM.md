@@ -105,7 +105,7 @@ Nos testes de estresse:
 - em `hash-overflow-longo` (4 buckets para 10.000 alunos), de 453 (scan do arquivo) para 112 (a cadeia de overflow do bucket procurado);
 - em `igualdade-para-no-registro` (DRE no meio do heap, sem índice), de 450 ($b_r$) para 226 ($\lceil b_r / 2 \rceil$).
 
-### Caso 2: fins de partição expulsos e listas fora do pool no partition-hash join (PR #66 e PR #69)
+### Caso 2: fins de partição expulsos e listas fora do pool no hash join (PR #66 e PR #69)
 
 - **Prompt-chave:** [`ia-log/2026-11-15-partition-hash-join.md`](ia-log/2026-11-15-partition-hash-join.md)  
   > *"Continue a issue #30 com o partition-hash join. Use M-1 partições por nível, materializadas como HeapFile em Area.WORK e acessadas apenas pelo BufferPool. A bancada deve escolher explicitamente qual lado é a relação de construção. Quando uma partição da construção tiver no máximo M-1 blocos, carregue somente essa partição em uma tabela hash em memória e sonde a partição correspondente do outro lado..."*
