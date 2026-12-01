@@ -59,6 +59,8 @@ STRESS_NAMES = {
 SERIES = ("#2a78d6", "#eb6834", "#1baf7a", "#eda100")  # paleta validada para daltonismo
 INK, MUTED = "#1f1f1e", "#8a8986"
 ALGORITHMS = ("nested-loop", "sort-merge", "partition-hash")
+# nome do algoritmo no CSV -> nome usado no texto e nas legendas
+LABELS = {"partition-hash": "hash join"}
 SIZES = ("pequena-pequena", "pequena-grande", "grande-grande")
 
 
@@ -82,7 +84,7 @@ def style(ax, title: str, ylabel: str) -> None:
 
 def swatches(names) -> list[Patch]:
     """Amostras de cor da legenda, uma por série, mesmo para a série sem barra."""
-    return [Patch(color=SERIES[j], label=name) for j, name in enumerate(names)]
+    return [Patch(color=SERIES[j], label=LABELS.get(name, name)) for j, name in enumerate(names)]
 
 
 def bars(ax, groups, series, measured, estimated) -> None:
